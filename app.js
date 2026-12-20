@@ -1,0 +1,671 @@
+import {
+  FORBIDDEN_COLORS, RECOMMENDED_COLORS, PERSONAL_TYPES,
+  isForbidden, forbiddenColorOf, tempBand, recommendOutfits,
+  analyzePixels, classifyPersonalColor, rgbToHex,
+} from './engine.js';
+
+const $ = (id) => document.getElementById(id);
+const JAMSIL = { lat: 37.5133, lon: 127.1001, label: '서울 잠실 (기본값)' };
+const COLOR_HEX = {
+  '버건디': '#6e1423', '다크 브라운': '#3b2416', '블랙': '#111111', '데님': '#2e4a6b',
+  '그레이': '#7d7d7d', '네이비': '#1d2a4a', '화이트': '#f5f5f5', '브라운': '#6b4a2f',
+  '크림': '#f3ead8', '오트밀': '#d8cbb8', '베이지': '#c8a97e', '카키': '#7a7a52', '하늘색': '#a8c8e8',
+};
+const FIT_OPTIONS = {
+  '하의': ['투턱', '원턱', '논플리츠'],
+  '아우터': ['슬림', '레귤러', '오버'],
+  '상의': ['슬림', '레귤러', '오버'],
+  '목도리': ['레귤러'],
+};
+
+let items = [];
+let profile = loadJson('wardrobe-profile', { typeKey: 'deep-dark-common' });
+let weather = { temp: 2, feelsLike: 0, min: -2, max: 6, precipProb: 10, label: '날씨 불러오는 중…' };
+let closetFilter = '전체';
+let editingId = null;
+let pendingImage = null; // dataURL for the form
+let pendingTransparency = null;
+
+/* ---------- storage ---------- */
+function loadJson(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+}
+function saveJson(key, value) { localStorage.setItem(key, JSON.stringify(value)); }
+
+const dbPromise = new Promise((resolve, reject) => {
+  const req = indexedDB.open('wardrobe-db', 1);
+  req.onupgradeneeded = () => req.result.createObjectStore('items', { keyPath: 'id' });
+  req.onsuccess = () => resolve(req.result);
+  req.onerror = () => reject(req.error);
+});
+
+async function idb(mode, fn) {
+  const db = await dbPromise;
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('items', mode);
+    const store = tx.objectStore('items');
+    const req = fn(store);
+    tx.oncomplete = () => resolve(req?.result);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+const dbAll = () => idb('readonly', (s) => s.getAll());
+const dbPut = (item) => idb('readwrite', (s) => s.put(item));
+const dbDelete = (id) => idb('readwrite', (s) => s.delete(id));
+const dbClear = () => idb('readwrite', (s) => s.clear());
+
+async function reloadItems() {
+  items = (await dbAll()) || [];
+  items.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+}
+
+/* ---------- ui helpers ---------- */
+let toastTimer;
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+}
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function visualHtml(item) {
+  if (item.image) return `<div class="visual checkerboard"><img src="${item.image}" alt="${esc(item.name)}"></div>`;
+  return `<div class="visual" style="background:${esc(item.hex || '#333')}"><span class="block-label">${esc(item.subtype || item.category)}</span></div>`;
+}
+function openModal(html) {
+  $('modal-content').innerHTML = html;
+  $('modal-backdrop').hidden = false;
+}
+function closeModal() { $('modal-backdrop').hidden = true; }
+$('modal-backdrop').addEventListener('click', (e) => {
+  if (e.target === $('modal-backdrop')) closeModal();
+});
+
+function switchView(name) {
+  document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${name}`));
+  document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
+  window.scrollTo({ top: 0 });
+}
+document.querySelectorAll('.nav-btn').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
+
+/* ---------- weather (Open-Meteo, no key) ---------- */
+async function fetchWeather(lat, lon, label) {
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
+    + '&current=temperature_2m,apparent_temperature,precipitation'
+    + '&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max'
+    + '&timezone=Asia%2FSeoul&forecast_days=1';
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`weather ${res.status}`);
+  const data = await res.json();
+  weather = {
+    temp: Math.round(data.current.temperature_2m),
+    feelsLike: Math.round(data.current.apparent_temperature),
+    min: Math.round(data.daily.temperature_2m_min[0]),
+    max: Math.round(data.daily.temperature_2m_max[0]),
+    precipProb: data.daily.precipitation_probability_max?.[0] ?? 0,
+    label,
+  };
+}
+
+async function loadWeather() {
+  $('w-desc').textContent = '날씨 불러오는 중…';
+  const useFallback = async (reason) => {
+    try {
+      await fetchWeather(JAMSIL.lat, JAMSIL.lon, `${JAMSIL.label}${reason ? ` · ${reason}` : ''}`);
+    } catch {
+      weather = { ...weather, label: '날씨 조회 실패 — 수동 기온으로 테스트하세요' };
+    }
+    renderWeather(); renderRecommendations();
+  };
+  if (!navigator.geolocation) return useFallback('위치 미지원');
+  navigator.geolocation.getCurrentPosition(
+    async (pos) => {
+      try {
+        await fetchWeather(pos.coords.latitude.toFixed(4), pos.coords.longitude.toFixed(4), '현재 위치 · Open-Meteo');
+        renderWeather(); renderRecommendations();
+      } catch { useFallback('조회 실패'); }
+    },
+    () => useFallback('위치 권한 없음'),
+    { timeout: 6000 },
+  );
+}
+
+function effectiveWeather() {
+  if ($('manual-on').checked) {
+    const t = Number($('manual-temp').value);
+    return { ...weather, temp: t, feelsLike: t };
+  }
+  return weather;
+}
+
+function renderWeather() {
+  const w = effectiveWeather();
+  const band = tempBand(w.feelsLike);
+  $('w-temp').textContent = w.temp;
+  $('w-desc').textContent = $('manual-on').checked ? '수동 기온 테스트 중' : weather.label;
+  $('w-feels').textContent = `${w.feelsLike}℃`;
+  $('w-minmax').textContent = `${weather.min}℃ / ${weather.max}℃`;
+  $('w-precip').textContent = `${weather.precipProb}%`;
+  $('w-band').textContent = band.label;
+  $('manual-temp-label').textContent = `${$('manual-temp').value}℃`;
+}
+$('w-refresh').addEventListener('click', loadWeather);
+$('manual-temp').addEventListener('input', () => { renderWeather(); renderRecommendations(); });
+$('manual-on').addEventListener('change', () => { renderWeather(); renderRecommendations(); });
+
+/* ---------- home: recommendations ---------- */
+const BREAKDOWN_LABELS = [
+  ['personal', '퍼스널 컬러', 40], ['weather', '날씨', 30],
+  ['harmony', '컬러 조화', 15], ['fit', '핏·언턱', 10], ['recency', '최근 미착용', 5],
+];
+
+function renderRecommendations() {
+  const box = $('recommendations');
+  if (!items.length) {
+    box.innerHTML = `<div class="card empty">
+      <p><strong>아직 등록된 옷이 없습니다.</strong></p>
+      <p class="muted">등록 탭에서 누끼 이미지로 내 옷을 등록하거나,<br>샘플 옷장으로 추천 동작부터 확인해 보세요. 샘플은 실제 옷이 아닙니다.</p>
+      <div class="btn-row" style="justify-content:center">
+        <button class="btn primary" id="sample-btn" type="button">샘플 옷장 불러오기</button>
+        <button class="btn ghost" id="go-register" type="button">내 옷 등록하기</button>
+      </div></div>`;
+    $('sample-btn').addEventListener('click', loadSamples);
+    $('go-register').addEventListener('click', () => switchView('register'));
+    return;
+  }
+  const { outfits, band, missing } = recommendOutfits(items, effectiveWeather(), profile);
+  if (!outfits.length) {
+    box.innerHTML = `<div class="card empty">
+      <p><strong>추천할 조합이 없습니다.</strong></p>
+      <p class="muted">${missing.length ? `${missing.join(', ')} 아이템이 부족합니다.` : '착용 가능 상태인 상의·하의가 있는지, 금지 컬러만 등록되어 있지 않은지 확인하세요.'}</p>
+    </div>`;
+    return;
+  }
+  box.innerHTML = outfits.map((o, idx) => `
+    <article class="card outfit-card">
+      <div class="outfit-head">
+        <strong>추천 ${idx + 1} · ${esc(band.label)} 구간</strong>
+        <span class="outfit-score">${o.total}점</span>
+      </div>
+      <div class="outfit-items">
+        ${o.items.map((i) => `<div class="outfit-item">${visualHtml(i)}<div class="name">${esc(i.name)}</div></div>`).join('')}
+      </div>
+      <div class="breakdown">
+        ${BREAKDOWN_LABELS.map(([key, label, max]) => `
+          <div class="breakdown-row"><span>${label}</span>
+            <div class="bar"><div style="width:${Math.round((o.breakdown[key] / max) * 100)}%"></div></div>
+            <span>${o.breakdown[key]}/${max}</span></div>`).join('')}
+      </div>
+      <ul class="reasons">${o.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
+      <div class="btn-row">
+        <button class="btn primary wear-btn" data-idx="${idx}" type="button">오늘 입기</button>
+      </div>
+    </article>`).join('');
+  box.querySelectorAll('.wear-btn').forEach((btn) => btn.addEventListener('click', async () => {
+    const outfit = outfits[Number(btn.dataset.idx)];
+    const now = new Date().toISOString();
+    for (const i of outfit.items) {
+      i.lastWornAt = now;
+      i.wearCount = (i.wearCount || 0) + 1;
+      await dbPut(i);
+    }
+    const log = loadJson('wardrobe-wearlog', []);
+    log.push({ date: now, itemIds: outfit.items.map((i) => i.id), score: outfit.total });
+    saveJson('wardrobe-wearlog', log);
+    toast('착용 기록 저장됨 — 다음 추천에서 반복을 줄입니다');
+    renderRecommendations(); renderCloset();
+  }));
+}
+
+async function loadSamples() {
+  const samples = [
+    ['샘플 블랙 발마칸 코트', '아우터', '발마칸 코트', '블랙', 5, '레귤러', '롱', false],
+    ['샘플 다크 브라운 싱글 코트', '아우터', '싱글 코트', '다크 브라운', 5, '레귤러', '롱', false],
+    ['샘플 블랙 블루종', '아우터', '블루종', '블랙', 3, '레귤러', '레귤러', false],
+    ['샘플 데님 청자켓', '아우터', '청자켓', '데님', 2, '레귤러', '레귤러', false],
+    ['샘플 버건디 터틀넥', '상의', '터틀넥', '버건디', 4, '슬림', '레귤러', true],
+    ['샘플 블랙 모크넥 니트', '상의', '모크넥 니트', '블랙', 3, '레귤러', '레귤러', true],
+    ['샘플 크림 니트 (금지 컬러 확인용)', '상의', '니트', '크림', 3, '레귤러', '레귤러', true],
+    ['샘플 블랙 투턱 슬랙스', '하의', '슬랙스', '블랙', 2, '투턱', '레귤러', false],
+    ['샘플 데님 팬츠', '하의', '데님 팬츠', '데님', 2, '논플리츠', '레귤러', false],
+    ['샘플 버건디 목도리', '목도리', '목도리', '버건디', 2, '레귤러', '롱', false],
+  ];
+  for (const [name, category, subtype, colorName, warmth, fit, length, untuck] of samples) {
+    await dbPut({
+      id: crypto.randomUUID(), name, category, subtype, colorName,
+      hex: COLOR_HEX[colorName], warmth, fit, length, untuck,
+      formality: '스마트 캐주얼', status: '착용 가능', image: null,
+      sample: true, wearCount: 0, lastWornAt: null, createdAt: new Date().toISOString(),
+    });
+  }
+  await reloadItems();
+  toast('샘플 옷장 불러옴 (크림 니트는 금지 컬러라 추천에서 제외됩니다)');
+  renderRecommendations(); renderCloset();
+}
+
+/* ---------- closet ---------- */
+function renderCategoryChips() {
+  const cats = ['전체', '아우터', '상의', '하의', '목도리'];
+  $('category-chips').innerHTML = cats.map((c) =>
+    `<button class="chip-btn ${c === closetFilter ? 'active' : ''}" data-cat="${c}" type="button">${c}</button>`).join('');
+  $('category-chips').querySelectorAll('.chip-btn').forEach((b) => b.addEventListener('click', () => {
+    closetFilter = b.dataset.cat;
+    renderCategoryChips(); renderCloset();
+  }));
+}
+
+function renderCloset() {
+  const q = $('search').value.trim().toLowerCase();
+  const list = items.filter((i) =>
+    (closetFilter === '전체' || i.category === closetFilter)
+    && (!q || `${i.name} ${i.subtype} ${i.colorName}`.toLowerCase().includes(q)));
+  const grid = $('closet-grid');
+  if (!list.length) {
+    grid.innerHTML = '<p class="muted">표시할 아이템이 없습니다.</p>';
+    return;
+  }
+  grid.innerHTML = list.map((i) => {
+    const forbidden = forbiddenColorOf(i);
+    return `<button class="item-card" data-id="${i.id}" type="button">
+      ${visualHtml(i)}
+      <div class="name">${esc(i.name)}</div>
+      <div class="meta">${esc(i.category)} · ${esc(i.subtype || '-')} · ${esc(i.colorName)}<br>
+      보온성 ${i.warmth}/5 · ${esc(i.fit || '')} · 착용 ${i.wearCount || 0}회</div>
+      ${forbidden ? `<span class="badge forbidden">금지 컬러(${esc(forbidden.label)}) · 추천 제외</span>` : ''}
+      ${i.status !== '착용 가능' ? `<span class="badge status">${esc(i.status)}</span>` : ''}
+      ${i.sample ? '<span class="badge status">샘플</span>' : ''}
+    </button>`;
+  }).join('');
+  grid.querySelectorAll('.item-card').forEach((card) => card.addEventListener('click', () => {
+    const item = items.find((i) => i.id === card.dataset.id);
+    if (item) showItemDetail(item);
+  }));
+}
+$('search').addEventListener('input', renderCloset);
+
+function showItemDetail(item) {
+  const forbidden = forbiddenColorOf(item);
+  openModal(`
+    ${visualHtml(item)}
+    <h3 style="margin:0 0 8px">${esc(item.name)}</h3>
+    <p class="muted">
+      ${esc(item.category)} · ${esc(item.subtype || '-')} · ${esc(item.colorName)} (${esc(item.hex)})<br>
+      보온성 ${item.warmth}/5 · 핏 ${esc(item.fit || '-')} · 기장 ${esc(item.length || '-')} · 언턱 ${item.untuck ? '적합' : '부적합'}<br>
+      격식도 ${esc(item.formality || '-')} · 상태 ${esc(item.status)} · 착용 ${item.wearCount || 0}회
+      ${item.lastWornAt ? `<br>마지막 착용 ${esc(item.lastWornAt.slice(0, 10))}` : ''}
+    </p>
+    ${forbidden ? `<p class="warn">금지 컬러(${esc(forbidden.label)})라 추천 후보에서 전면 제외됩니다. 등록·보관은 가능합니다.</p>` : ''}
+    <div class="btn-row">
+      <button class="btn primary" id="m-edit" type="button">수정</button>
+      <button class="btn danger" id="m-delete" type="button">삭제</button>
+      <button class="btn ghost" id="m-close" type="button">닫기</button>
+    </div>`);
+  $('m-close').addEventListener('click', closeModal);
+  $('m-edit').addEventListener('click', () => { closeModal(); startEdit(item); });
+  $('m-delete').addEventListener('click', async () => {
+    if (!confirm(`"${item.name}"을(를) 삭제할까요?`)) return;
+    await dbDelete(item.id);
+    await reloadItems();
+    closeModal();
+    toast('삭제됨');
+    renderCloset(); renderRecommendations();
+  });
+}
+
+/* ---------- register form ---------- */
+function syncFitOptions() {
+  const cat = $('f-category').value;
+  const prev = $('f-fit').value;
+  $('f-fit').innerHTML = FIT_OPTIONS[cat].map((f) => `<option>${f}</option>`).join('');
+  if (FIT_OPTIONS[cat].includes(prev)) $('f-fit').value = prev;
+}
+$('f-category').addEventListener('change', syncFitOptions);
+$('f-warmth').addEventListener('input', () => { $('warmth-label').textContent = $('f-warmth').value; });
+
+function currentColorName() {
+  return $('f-color-name').value === '__custom'
+    ? $('f-color-custom').value.trim()
+    : $('f-color-name').value;
+}
+function syncForbiddenWarn() {
+  const probe = { colorName: currentColorName(), hex: $('f-hex').value };
+  const forbidden = forbiddenColorOf(probe);
+  const el = $('forbidden-warn');
+  if (forbidden) {
+    el.hidden = false;
+    el.textContent = `금지 컬러(${forbidden.label})입니다. 등록은 가능하지만 추천 후보에서 전면 제외됩니다.`;
+  } else el.hidden = true;
+}
+$('f-color-name').addEventListener('change', () => {
+  const v = $('f-color-name').value;
+  $('custom-color-wrap').hidden = v !== '__custom';
+  if (COLOR_HEX[v]) $('f-hex').value = COLOR_HEX[v];
+  syncForbiddenWarn();
+});
+$('f-color-custom').addEventListener('input', syncForbiddenWarn);
+$('f-hex').addEventListener('input', syncForbiddenWarn);
+
+async function analyzeImageFile(file) {
+  const bitmap = await createImageBitmap(file);
+  const maxSide = 512;
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const { transparencyRatio, dominantHex } = analyzePixels(
+    ctx.getImageData(0, 0, canvas.width, canvas.height).data,
+  );
+  // Store a downscaled copy to keep IndexedDB small.
+  const storeCanvas = document.createElement('canvas');
+  const s2 = Math.min(1, 800 / Math.max(bitmap.width, bitmap.height));
+  storeCanvas.width = Math.round(bitmap.width * s2);
+  storeCanvas.height = Math.round(bitmap.height * s2);
+  storeCanvas.getContext('2d').drawImage(bitmap, 0, 0, storeCanvas.width, storeCanvas.height);
+  return { transparencyRatio, dominantHex, dataUrl: storeCanvas.toDataURL('image/png') };
+}
+
+$('f-image').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const { transparencyRatio, dominantHex, dataUrl } = await analyzeImageFile(file);
+    pendingImage = dataUrl;
+    pendingTransparency = transparencyRatio;
+    $('image-preview').innerHTML = `<img src="${dataUrl}" alt="미리보기">`;
+    const warn = $('transparency-warn');
+    if (transparencyRatio < 0.05) {
+      warn.hidden = false;
+      warn.textContent = `투명 픽셀이 ${Math.round(transparencyRatio * 100)}%뿐입니다. 누끼(투명 배경) 이미지가 아닐 수 있습니다. 등록은 가능합니다.`;
+    } else {
+      warn.hidden = false;
+      warn.textContent = `투명 픽셀 ${Math.round(transparencyRatio * 100)}% — 누끼 이미지로 보입니다.`;
+    }
+    if (dominantHex) {
+      $('f-hex').value = dominantHex;
+      syncForbiddenWarn();
+      toast('이미지에서 대표 컬러를 추출했습니다');
+    }
+  } catch {
+    toast('이미지를 읽지 못했습니다');
+  }
+});
+
+$('extract-btn').addEventListener('click', () => {
+  if (!pendingImage) { toast('먼저 이미지를 선택하세요'); return; }
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width; canvas.height = img.height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0);
+    const { dominantHex } = analyzePixels(ctx.getImageData(0, 0, canvas.width, canvas.height).data);
+    if (dominantHex) { $('f-hex').value = dominantHex; syncForbiddenWarn(); toast('대표 컬러 추출 완료'); }
+  };
+  img.src = pendingImage;
+});
+
+function resetForm() {
+  editingId = null;
+  pendingImage = null;
+  pendingTransparency = null;
+  $('item-form').reset();
+  $('f-hex').value = COLOR_HEX['버건디'];
+  $('warmth-label').textContent = '3';
+  $('image-preview').innerHTML = '<span class="muted">이미지 없음 — 컬러 블록으로 표시됩니다</span>';
+  $('transparency-warn').hidden = true;
+  $('custom-color-wrap').hidden = true;
+  $('form-title').textContent = '아이템 등록';
+  $('submit-btn').textContent = '등록하기';
+  $('cancel-edit').hidden = true;
+  syncFitOptions();
+  syncForbiddenWarn();
+}
+$('cancel-edit').addEventListener('click', resetForm);
+
+function startEdit(item) {
+  editingId = item.id;
+  pendingImage = item.image || null;
+  $('f-name').value = item.name;
+  $('f-category').value = item.category;
+  syncFitOptions();
+  $('f-subtype').value = item.subtype || '';
+  if (COLOR_HEX[item.colorName]) {
+    $('f-color-name').value = item.colorName;
+    $('custom-color-wrap').hidden = true;
+  } else {
+    $('f-color-name').value = '__custom';
+    $('custom-color-wrap').hidden = false;
+    $('f-color-custom').value = item.colorName;
+  }
+  $('f-hex').value = item.hex || '#333333';
+  $('f-warmth').value = item.warmth;
+  $('warmth-label').textContent = item.warmth;
+  if ([...$('f-fit').options].some((o) => o.value === item.fit)) $('f-fit').value = item.fit;
+  $('f-length').value = item.length || '레귤러';
+  $('f-formality').value = item.formality || '스마트 캐주얼';
+  $('f-status').value = item.status;
+  $('f-untuck').checked = !!item.untuck;
+  $('image-preview').innerHTML = item.image
+    ? `<img src="${item.image}" alt="미리보기">`
+    : '<span class="muted">이미지 없음 — 컬러 블록으로 표시됩니다</span>';
+  $('form-title').textContent = '아이템 수정';
+  $('submit-btn').textContent = '수정 저장';
+  $('cancel-edit').hidden = false;
+  syncForbiddenWarn();
+  switchView('register');
+}
+
+$('item-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const existing = items.find((i) => i.id === editingId);
+  const item = {
+    id: editingId || crypto.randomUUID(),
+    name: $('f-name').value.trim(),
+    category: $('f-category').value,
+    subtype: $('f-subtype').value.trim() || $('f-category').value,
+    colorName: currentColorName() || '미지정',
+    hex: $('f-hex').value,
+    warmth: Number($('f-warmth').value),
+    fit: $('f-fit').value,
+    length: $('f-length').value,
+    untuck: $('f-untuck').checked,
+    formality: $('f-formality').value,
+    status: $('f-status').value,
+    image: pendingImage,
+    sample: existing?.sample || false,
+    wearCount: existing?.wearCount || 0,
+    lastWornAt: existing?.lastWornAt || null,
+    createdAt: existing?.createdAt || new Date().toISOString(),
+  };
+  await dbPut(item);
+  await reloadItems();
+  toast(editingId ? '수정 저장됨' : (isForbidden(item) ? '등록됨 (금지 컬러라 추천에서는 제외)' : '등록됨'));
+  resetForm();
+  renderCloset(); renderRecommendations();
+  switchView('closet');
+});
+
+/* ---------- backup / reset ---------- */
+$('export-btn').addEventListener('click', () => {
+  const payload = {
+    app: 'wardrobe-app', version: 1, exportedAt: new Date().toISOString(),
+    profile, items, wearLog: loadJson('wardrobe-wearlog', []),
+  };
+  const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `wardrobe-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast('백업 JSON 내보냄');
+});
+
+$('import-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!Array.isArray(data.items)) throw new Error('bad format');
+    if (!confirm(`백업에서 ${data.items.length}개 아이템을 가져올까요? 현재 옷장은 교체됩니다.`)) return;
+    await dbClear();
+    for (const item of data.items) await dbPut(item);
+    if (data.profile) { profile = data.profile; saveJson('wardrobe-profile', profile); }
+    if (Array.isArray(data.wearLog)) saveJson('wardrobe-wearlog', data.wearLog);
+    await reloadItems();
+    renderAll();
+    toast('백업 가져오기 완료');
+  } catch {
+    toast('백업 파일을 읽지 못했습니다');
+  } finally {
+    e.target.value = '';
+  }
+});
+
+$('reset-btn').addEventListener('click', async () => {
+  if (!confirm('모든 아이템과 기록을 삭제할까요? 되돌릴 수 없습니다.')) return;
+  await dbClear();
+  localStorage.removeItem('wardrobe-wearlog');
+  await reloadItems();
+  renderAll();
+  toast('초기화 완료');
+});
+
+/* ---------- personal color ---------- */
+const SAMPLE_POINTS = [
+  ['cheek', '볼'], ['forehead', '이마'], ['neck', '목'], ['hair', '머리카락'],
+];
+let faceSamples = {}; // key -> {r,g,b}; photo itself is never stored
+let faceImageSize = null;
+
+function renderSampleStatus() {
+  const done = SAMPLE_POINTS.filter(([k]) => faceSamples[k]).map(([, label]) => label);
+  const next = SAMPLE_POINTS.find(([k]) => !faceSamples[k]);
+  $('sample-status').textContent = faceImageSize
+    ? `찍은 지점: ${done.join(', ') || '없음'}${next ? ` · 다음: ${next[1]} 지점을 탭하세요` : ' · 분석할 수 있습니다'}`
+    : '사진을 선택한 뒤 볼 → 이마 → 목 → 머리카락 순서로 탭하세요.';
+  $('analyze-btn').disabled = !(faceSamples.cheek && faceSamples.hair);
+}
+
+$('face-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const canvas = $('face-canvas');
+    const maxSide = 900;
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext('2d', { willReadFrequently: true }).drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    faceImageSize = { w: canvas.width, h: canvas.height };
+    faceSamples = {};
+    $('face-markers').innerHTML = '';
+    $('face-wrap').hidden = false;
+    $('analysis-result').innerHTML = '';
+    renderSampleStatus();
+  } catch {
+    toast('사진을 읽지 못했습니다');
+  } finally {
+    e.target.value = '';
+  }
+});
+
+$('face-canvas').addEventListener('click', (e) => {
+  const next = SAMPLE_POINTS.find(([k]) => !faceSamples[k]);
+  if (!next) { toast('4개 지점을 모두 찍었습니다. 다시 하려면 지점 초기화를 누르세요'); return; }
+  const canvas = $('face-canvas');
+  const rect = canvas.getBoundingClientRect();
+  const x = Math.round(((e.clientX - rect.left) / rect.width) * canvas.width);
+  const y = Math.round(((e.clientY - rect.top) / rect.height) * canvas.height);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const r = 4;
+  const x0 = Math.max(0, x - r), y0 = Math.max(0, y - r);
+  const w = Math.min(canvas.width - x0, r * 2 + 1), h = Math.min(canvas.height - y0, r * 2 + 1);
+  const data = ctx.getImageData(x0, y0, w, h).data;
+  let sr = 0, sg = 0, sb = 0, n = 0;
+  for (let i = 0; i + 3 < data.length; i += 4) { sr += data[i]; sg += data[i + 1]; sb += data[i + 2]; n += 1; }
+  const rgb = { r: sr / n, g: sg / n, b: sb / n };
+  faceSamples[next[0]] = rgb;
+
+  const marker = document.createElement('div');
+  marker.className = 'marker';
+  marker.textContent = next[1][0];
+  marker.style.left = `${(x / canvas.width) * 100}%`;
+  marker.style.top = `${(y / canvas.height) * 100}%`;
+  marker.style.background = rgbToHex(rgb);
+  $('face-markers').appendChild(marker);
+  renderSampleStatus();
+});
+
+$('sample-reset').addEventListener('click', () => {
+  faceSamples = {};
+  $('face-markers').innerHTML = '';
+  $('analysis-result').innerHTML = '';
+  renderSampleStatus();
+});
+
+$('analyze-btn').addEventListener('click', () => {
+  const result = classifyPersonalColor(faceSamples);
+  if (!result) { toast('볼과 머리카락 지점이 필요합니다'); return; }
+  const m = result.metrics;
+  const palette = PERSONAL_TYPES[result.typeKey].palette;
+  $('analysis-result').innerHTML = `
+    <div class="result-box">
+      <strong>추정 타입: ${esc(result.label)}</strong> (신뢰도 약 ${result.confidence}%)<br>
+      차선 후보: ${esc(result.altLabel)}<br>
+      언더톤 ${m.undertone} · 명도 ${m.depth} · 피부-머리카락 대비 ${m.contrast}<br>
+      <span class="muted">피부 LAB(${m.skinLab.L}, ${m.skinLab.a}, ${m.skinLab.b}) · 머리카락 LAB(${m.hairLab.L}, ${m.hairLab.a}, ${m.hairLab.b})</span>
+      <div class="swatches">
+        ${RECOMMENDED_COLORS.map((c) => `<div class="swatch"><div style="background:${c.hex}"></div>${c.label}</div>`).join('')}
+      </div>
+      추천 팔레트: ${palette.join(' · ')}<br>
+      <span class="warn">한계: 조명·화이트밸런스·필터·메이크업·사진 압축에 따라 달라지는 추정입니다. 확정 진단이 아니며, 결과가 어색하면 아래에서 수동 선택하세요. 사진은 저장되지 않았습니다.</span>
+      <div class="btn-row">
+        <button class="btn primary" id="apply-type" type="button">이 타입 적용</button>
+      </div>
+    </div>`;
+  $('apply-type').addEventListener('click', () => {
+    profile = { typeKey: result.typeKey };
+    saveJson('wardrobe-profile', profile);
+    renderProfile();
+    toast(`${result.label} 적용됨`);
+  });
+});
+
+function renderProfile() {
+  $('profile-chip').textContent = PERSONAL_TYPES[profile.typeKey]?.label || '딥/다크 공통';
+  $('type-options').innerHTML = Object.entries(PERSONAL_TYPES).map(([key, t]) =>
+    `<button class="chip-btn ${key === profile.typeKey ? 'active' : ''}" data-type="${key}" type="button">${t.label}</button>`).join('');
+  $('type-options').querySelectorAll('.chip-btn').forEach((b) => b.addEventListener('click', () => {
+    profile = { typeKey: b.dataset.type };
+    saveJson('wardrobe-profile', profile);
+    renderProfile();
+    renderRecommendations();
+  }));
+}
+
+/* ---------- init ---------- */
+function renderAll() {
+  renderProfile();
+  renderCategoryChips();
+  renderCloset();
+  renderWeather();
+  renderRecommendations();
+  renderSampleStatus();
+}
+
+(async () => {
+  syncFitOptions();
+  syncForbiddenWarn();
+  await reloadItems();
+  renderAll();
+  loadWeather();
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();

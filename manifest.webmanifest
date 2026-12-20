@@ -1,0 +1,19 @@
+{
+  "background_color": "#121212",
+  "description": "퍼스널 컬러와 날씨 기반 옷장 코디 추천",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "any",
+      "src": "icons/icon.svg",
+      "type": "image/svg+xml"
+    }
+  ],
+  "lang": "ko",
+  "name": "옷장 코디 & 퍼스널 컬러",
+  "scope": "./",
+  "short_name": "옷장 코디",
+  "start_url": "./index.html",
+  "theme_color": "#121212"
+}

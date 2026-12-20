@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121212">
+<title>옷장 코디</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg">
+<link rel="apple-touch-icon" href="icons/icon.svg">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="app-header">
+  <h1>옷장 코디</h1>
+  <span id="profile-chip" class="chip">딥/다크 공통</span>
+</header>
+
+<main id="main">
+  <!-- 홈 -->
+  <section id="view-home" class="view active">
+    <div class="card weather-card">
+      <div class="weather-head">
+        <div>
+          <div class="weather-temp"><span id="w-temp">--</span>℃</div>
+          <div id="w-desc" class="muted">날씨 불러오는 중…</div>
+        </div>
+        <button id="w-refresh" class="btn ghost" type="button">새로고침</button>
+      </div>
+      <div class="weather-grid">
+        <div><span class="muted">체감</span><strong id="w-feels">--</strong></div>
+        <div><span class="muted">최저/최고</span><strong id="w-minmax">--</strong></div>
+        <div><span class="muted">강수 확률</span><strong id="w-precip">--</strong></div>
+        <div><span class="muted">구간</span><strong id="w-band">--</strong></div>
+      </div>
+      <label class="slider-row">
+        <span>수동 기온 테스트 <strong id="manual-temp-label"></strong></span>
+        <input id="manual-temp" type="range" min="-10" max="32" step="1" value="2">
+      </label>
+      <label class="check-row">
+        <input id="manual-on" type="checkbox"> 수동 기온으로 추천 보기
+      </label>
+    </div>
+
+    <h2 class="section-title">오늘의 코디 Top 3</h2>
+    <div id="recommendations"></div>
+  </section>
+
+  <!-- 옷장 -->
+  <section id="view-closet" class="view">
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="이름·종류·컬러 검색">
+    </div>
+    <div id="category-chips" class="chips"></div>
+    <div id="closet-grid" class="grid"></div>
+
+    <h2 class="section-title">데이터 관리</h2>
+    <div class="card">
+      <p class="muted">데이터는 이 브라우저(IndexedDB)에만 저장됩니다. 기기를 바꾸거나 브라우저 데이터를 지우면 사라지므로, 주기적으로 백업 JSON을 내보내 두세요.</p>
+      <div class="btn-row">
+        <button id="export-btn" class="btn" type="button">백업 내보내기</button>
+        <label class="btn ghost file-btn">백업 가져오기
+          <input id="import-file" type="file" accept="application/json" hidden>
+        </label>
+        <button id="reset-btn" class="btn danger" type="button">전체 초기화</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 등록 -->
+  <section id="view-register" class="view">
+    <h2 class="section-title" id="form-title">아이템 등록</h2>
+    <form id="item-form" class="card form">
+      <label>누끼 이미지 (투명 배경 PNG/WebP)
+        <input id="f-image" type="file" accept="image/png,image/webp,image/*">
+      </label>
+      <div id="image-preview" class="preview checkerboard"><span class="muted">이미지 없음 — 컬러 블록으로 표시됩니다</span></div>
+      <p id="transparency-warn" class="warn" hidden></p>
+
+      <label>이름 <input id="f-name" required placeholder="예: 블랙 발마칸 코트"></label>
+
+      <div class="form-grid">
+        <label>카테고리
+          <select id="f-category">
+            <option>아우터</option><option>상의</option><option>하의</option><option>목도리</option>
+          </select>
+        </label>
+        <label>세부 종류
+          <input id="f-subtype" list="subtype-list" placeholder="선택 또는 직접 입력">
+          <datalist id="subtype-list">
+            <option value="발마칸 코트"></option><option value="싱글 코트"></option>
+            <option value="블루종"></option><option value="청자켓"></option>
+            <option value="터틀넥"></option><option value="모크넥 니트"></option>
+            <option value="니트"></option><option value="셔츠"></option>
+            <option value="슬랙스"></option><option value="데님 팬츠"></option>
+            <option value="치노 팬츠"></option><option value="목도리"></option>
+          </datalist>
+        </label>
+      </div>
+
+      <div class="form-grid">
+        <label>컬러명
+          <select id="f-color-name">
+            <option>버건디</option><option>다크 브라운</option><option>블랙</option><option>데님</option>
+            <option>그레이</option><option>네이비</option><option>화이트</option><option>브라운</option>
+            <option>크림</option><option>오트밀</option><option>베이지</option><option>카키</option><option>하늘색</option>
+            <option value="__custom">직접 입력…</option>
+          </select>
+        </label>
+        <label id="custom-color-wrap" hidden>컬러명 직접 입력
+          <input id="f-color-custom" placeholder="예: 차콜">
+        </label>
+        <label>실제 컬러
+          <span class="color-row">
+            <input id="f-hex" type="color" value="#6e1423">
+            <button id="extract-btn" class="btn ghost" type="button">이미지에서 추출</button>
+          </span>
+        </label>
+      </div>
+      <p id="forbidden-warn" class="warn" hidden></p>
+
+      <div class="form-grid">
+        <label>보온성 <strong id="warmth-label">3</strong>/5
+          <input id="f-warmth" type="range" min="1" max="5" step="1" value="3">
+        </label>
+        <label>핏 <select id="f-fit"></select></label>
+        <label>기장
+          <select id="f-length"><option>크롭</option><option selected>레귤러</option><option>롱</option></select>
+        </label>
+        <label>격식도
+          <select id="f-formality"><option>캐주얼</option><option selected>스마트 캐주얼</option><option>포멀</option></select>
+        </label>
+        <label>상태
+          <select id="f-status"><option>착용 가능</option><option>세탁 중</option><option>보관</option></select>
+        </label>
+      </div>
+      <label class="check-row"><input id="f-untuck" type="checkbox"> 빼서 입기(언턱) 적합</label>
+
+      <div class="btn-row">
+        <button class="btn primary" type="submit" id="submit-btn">등록하기</button>
+        <button class="btn ghost" type="button" id="cancel-edit" hidden>수정 취소</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- 퍼스널 컬러 -->
+  <section id="view-color" class="view">
+    <h2 class="section-title">퍼스널 컬러 분석</h2>
+    <div class="card">
+      <p>얼굴 사진을 올리면 <strong>이 기기 브라우저 안에서만</strong> 분석합니다. 사진은 업로드·저장되지 않습니다.</p>
+      <p class="muted">순서대로 <strong>볼 → 이마 → 목 → 머리카락</strong> 지점을 탭하세요. 조명·화이트밸런스·필터·메이크업에 따라 결과가 달라지는 <strong>추정</strong>이며, 확정 진단이 아닙니다.</p>
+      <label class="btn ghost file-btn">얼굴 사진 선택
+        <input id="face-file" type="file" accept="image/*" hidden>
+      </label>
+      <div id="face-wrap" class="face-wrap" hidden>
+        <canvas id="face-canvas"></canvas>
+        <div id="face-markers"></div>
+      </div>
+      <p id="sample-status" class="muted"></p>
+      <div class="btn-row">
+        <button id="analyze-btn" class="btn primary" type="button" disabled>분석하기</button>
+        <button id="sample-reset" class="btn ghost" type="button">지점 초기화</button>
+      </div>
+      <div id="analysis-result"></div>
+    </div>
+
+    <h2 class="section-title">타입 수동 선택</h2>
+    <div class="card">
+      <div id="type-options" class="chips"></div>
+      <p class="muted">추천 팔레트: 버건디 · 다크 브라운 · 블랙 · 데님<br>
+      전면 금지(추천 제외): 크림 · 오트밀 · 베이지 · 카키 · 하늘색</p>
+    </div>
+  </section>
+</main>
+
+<nav class="bottom-nav" aria-label="주요 메뉴">
+  <button data-view="home" class="nav-btn active" type="button">홈</button>
+  <button data-view="closet" class="nav-btn" type="button">옷장</button>
+  <button data-view="register" class="nav-btn" type="button">등록</button>
+  <button data-view="color" class="nav-btn" type="button">퍼스널 컬러</button>
+</nav>
+
+<div id="modal-backdrop" class="modal-backdrop" hidden>
+  <div class="modal-sheet" role="dialog" aria-modal="true">
+    <div id="modal-content"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
