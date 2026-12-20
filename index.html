@@ -3,22 +3,29 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#121212">
-<title>옷장 코디</title>
+<meta name="theme-color" content="#000000">
+<title>JHP - 옷장 코디</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon.svg">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
 <header class="app-header">
-  <h1>옷장 코디</h1>
+  <div class="brand">
+    <span class="jhp-logo" aria-hidden="true">JHP</span>
+    <h1>옷장 코디</h1>
+  </div>
   <span id="profile-chip" class="chip">딥/다크 공통</span>
 </header>
 
 <main id="main">
   <!-- 홈 -->
   <section id="view-home" class="view active">
+    <div class="hero">
+      <div class="jhp-logo hero-logo" aria-hidden="true">JHP</div>
+      <p class="hero-sub">옷장 코디 &amp; 퍼스널 컬러</p>
+    </div>
     <div class="card weather-card">
       <div class="weather-head">
         <div>
@@ -40,6 +47,7 @@
       <label class="check-row">
         <input id="manual-on" type="checkbox"> 수동 기온으로 추천 보기
       </label>
+      <p class="source-note">날씨 데이터: Open-Meteo</p>
     </div>
 
     <h2 class="section-title">오늘의 코디 Top 3</h2>
@@ -171,6 +179,9 @@
       전면 금지(추천 제외): 크림 · 오트밀 · 베이지 · 카키 · 하늘색</p>
     </div>
   </section>
+  <footer class="app-footer">
+    <span class="jhp-logo footer-logo" aria-hidden="true">JHP</span>
+  </footer>
 </main>
 
 <nav class="bottom-nav" aria-label="주요 메뉴">
@@ -188,6 +199,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=3"></script>
 </body>
 </html>

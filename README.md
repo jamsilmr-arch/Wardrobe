@@ -52,7 +52,7 @@ python3 -m http.server 8000
 ## 날씨
 
 - [Open-Meteo](https://open-meteo.com) API 사용 (API 키 불필요, 무료).
-- 위치 권한을 허용하면 현재 위치, 거부/실패 시 서울 잠실 기본값으로 조회합니다.
+- 위치 권한을 허용하면 현재 위치의 한국어 지명(예: 서울특별시 송파구 잠실본동)을 표시하고, 거부/실패 시 서울 잠실 기본값으로 조회합니다.
 - 체감온도·일 최저/최고·강수 확률을 반영하고, 홈의 수동 기온 슬라이더로 구간별 추천을 테스트할 수 있습니다.
 
 ## 퍼스널 컬러 분석 — 한계
@@ -69,7 +69,7 @@ python3 -m http.server 8000
 ```
 Wardrobe/
 ├── index.html            # 화면 (홈/옷장/등록/퍼스널 컬러)
-├── styles.css            # 블랙/버건디 디자인, 모바일 우선
+├── styles.css            # 블랙/레드 넷플릭스풍 디자인 + JHP 로고, 모바일 우선
 ├── app.js                # UI, IndexedDB, 날씨, 사진 샘플링
 ├── engine.js             # 순수 로직: 금지 컬러, 점수, 추천, LAB, 타입 분류
 ├── manifest.webmanifest  # PWA

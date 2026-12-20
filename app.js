@@ -110,6 +110,23 @@ async function fetchWeather(lat, lon, label) {
   };
 }
 
+// Coordinates -> Korean place name (free client-side API, no key). Falls back to a plain label.
+async function reverseGeocode(lat, lon) {
+  try {
+    const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=ko`;
+    const res = await fetch(url);
+    if (!res.ok) return '현재 위치';
+    const d = await res.json();
+    const parts = [d.principalSubdivision, d.city, d.locality]
+      .map((v) => (v || '').trim())
+      .filter(Boolean)
+      .filter((v, i, arr) => arr.indexOf(v) === i);
+    return parts.length ? parts.join(' ') : '현재 위치';
+  } catch {
+    return '현재 위치';
+  }
+}
+
 async function loadWeather() {
   $('w-desc').textContent = '날씨 불러오는 중…';
   const useFallback = async (reason) => {
@@ -123,8 +140,11 @@ async function loadWeather() {
   if (!navigator.geolocation) return useFallback('위치 미지원');
   navigator.geolocation.getCurrentPosition(
     async (pos) => {
+      const lat = pos.coords.latitude.toFixed(4);
+      const lon = pos.coords.longitude.toFixed(4);
       try {
-        await fetchWeather(pos.coords.latitude.toFixed(4), pos.coords.longitude.toFixed(4), '현재 위치 · Open-Meteo');
+        const label = await reverseGeocode(lat, lon);
+        await fetchWeather(lat, lon, label);
         renderWeather(); renderRecommendations();
       } catch { useFallback('조회 실패'); }
     },
