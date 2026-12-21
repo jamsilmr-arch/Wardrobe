@@ -154,7 +154,7 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
 .form input[type="range"] { width: 100%; accent-color: var(--burgundy-bright); min-height: 36px; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 .preview {
-  height: 190px; border-radius: 12px; border: 1px solid var(--border);
+  height: 264px; border-radius: 12px; border: 1px solid var(--border);
   display: flex; align-items: center; justify-content: center;
   overflow: hidden; margin-bottom: 8px;
 }
@@ -227,11 +227,16 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
 /* ---------- JHP branding (exercise app style) ---------- */
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
 /* JHP 로고는 운동 앱과 동일한 이미지 아이콘을 그대로 사용한다 (글씨체 차이 방지) */
-.jhp-logo-img { display: block; object-fit: cover; object-position: center; }
-.header-logo { width: 92px; height: 40px; }
+/* 로고 밴드는 정사각 이미지의 y 35~72% 구간(가로:세로 2.47:1). 박스 비율을
+   2.2:1로 잡고 밴드 중심(53.6%)에 맞춰 정렬하면 J 하단 꼬리까지 잘리지 않는다. */
+.jhp-logo-img {
+  display: block; object-fit: cover; object-position: 50% 57%;
+  aspect-ratio: 2.2 / 1; mix-blend-mode: screen;
+}
+.header-logo { width: 96px; }
 .hero {
   text-align: center;
-  padding: 26px 16px 20px;
+  padding: 18px 16px 16px;
   margin-bottom: 14px;
   border-radius: 14px;
   border: 1px solid #2a0a0c;
@@ -240,10 +245,10 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
     #050505;
   overflow: hidden;
 }
-.hero-logo { width: min(74vw, 330px); height: clamp(84px, 24vw, 128px); margin: 0 auto; }
+.hero-logo { width: min(82vw, 360px); margin: 0 auto; }
 .hero-sub { margin: 2px 0 0; color: #d8d8d8; font-size: 14px; font-weight: 600; letter-spacing: 0.14em; }
 .app-footer { text-align: center; padding: 26px 0 6px; }
-.footer-logo { width: 120px; height: 50px; margin: 0 auto; opacity: 0.95; }
+.footer-logo { width: 132px; margin: 0 auto; opacity: 0.95; }
 .source-note { margin: 6px 0 0; font-size: 11px; color: #666; text-align: right; }
 .weather-temp { color: #fff; text-shadow: 0 0 22px rgba(229, 9, 20, 0.35); }
 .card { box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55); }
@@ -257,10 +262,10 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
 #category-path-preview { margin: -6px 0 14px; color: #ffb3b8; font-weight: 600; }
 .preview-note { margin: 0 0 14px; }
 .silhouette-wrap {
-  background: radial-gradient(ellipse 90% 80% at 50% 30%, #2a2a2a, #101010 75%);
+  background: radial-gradient(ellipse 85% 75% at 50% 32%, #2e2e33, #121214 78%);
 }
 .visual svg.silhouette { width: 100%; height: 100%; display: block; }
-.preview { background: radial-gradient(ellipse 90% 80% at 50% 30%, #2a2a2a, #101010 75%); }
+.preview { background: radial-gradient(ellipse 85% 75% at 50% 32%, #333338, #141416 78%); }
 .preview svg.silhouette { height: 100%; max-width: 100%; display: block; }
 .outfit-item .visual svg.silhouette { padding: 4px; }
 .item-card .visual svg.silhouette { padding: 6px; }

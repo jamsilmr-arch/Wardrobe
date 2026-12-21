@@ -321,220 +321,346 @@ function silhouettePalette(hex) {
   const lum = (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
   return {
     base,
-    dark: shadeHex(base, 0.68),
-    darker: shadeHex(base, 0.5),
-    light: shadeHex(base, 1.45),
+    dark: shadeHex(base, 0.66),
+    darker: shadeHex(base, 0.46),
+    light: shadeHex(base, 1.3),
+    // Gradient id is color-derived: identical colors share an identical
+    // gradient, different colors never collide on the same page.
+    grad: `sil-${base.replace('#', '')}`,
     // Black garments must stay visible on the black background.
-    outline: lum < 0.16 ? '#9a9a9a' : shadeHex(base, 0.45),
-    detail: lum < 0.16 ? '#c8c8c8' : shadeHex(base, 0.55),
-    stitch: lum < 0.35 ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.35)',
+    outline: lum < 0.16 ? '#9a9a9a' : shadeHex(base, 0.42),
+    detail: lum < 0.16 ? '#c8c8c8' : shadeHex(base, 0.52),
+    stitch: lum < 0.35 ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.32)',
+    shade: 'rgba(0,0,0,0.20)',
+    sheen: lum < 0.16 ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.09)',
   };
 }
 
-// Shared body shapes. viewBox 0 0 200 200.
-function longCoatBody(p, hemY = 178) {
-  return `<path d="M70 34 L46 48 L34 150 L54 154 L58 96 L60 ${hemY} L140 ${hemY} L142 96 L146 154 L166 150 L154 48 L130 34 Q100 48 70 34 Z" fill="${p.base}" stroke="${p.outline}" stroke-width="3" stroke-linejoin="round"/>`;
+const fillGrad = (p) => `url(#${p.grad})`;
+const groundShadow = (cy = 191, rx = 54) =>
+  `<ellipse cx="100" cy="${cy}" rx="${rx}" ry="6.5" fill="rgba(0,0,0,0.5)"/>`;
+
+/**
+ * Fashion-flat upper body: sloped curved shoulders, sleeves that taper to
+ * the cuff, a gentle waist, and a slightly curved hem. viewBox 200x200.
+ * opts: hemY (hem height), half (body half-width at chest), waist (inset
+ * at the waist), cuffY (sleeve end), shortSleeve, puff (sleeve volume).
+ */
+function upperBody(p, { hemY = 156, half = 34, waist = 3, cuffY = 144, shortSleeve = false, puff = 0 } = {}) {
+  const cx = 100;
+  const neckL = cx - 16, neckR = cx + 16, neckY = 33;
+  const shL = cx - half - 15 - puff, shR = cx + half + 15 + puff, shY = 50;
+  const chestL = cx - half, chestR = cx + half;
+  const waistY = Math.min(112, hemY - 34);
+  const waistL = chestL + waist, waistR = chestR - waist;
+  const hemL = chestL + 1, hemR = chestR - 1;
+  const cuffOutL = shL - 9, cuffOutR = shR + 9;
+  const cuffInL = cuffOutL + 16, cuffInR = cuffOutR - 16;
+  const armL = chestL - 1, armR = chestR + 1, armY = 94;
+  const sleeveL = shortSleeve
+    ? `C ${shL - 6} 64, ${cuffOutL - 2} 78, ${cuffOutL} 92 L ${cuffInL + 4} 100 C ${cuffInL + 2} 96, ${armL} 94, ${armL} ${armY}`
+    : `C ${shL - 5} 76, ${cuffOutL + 1} 108, ${cuffOutL} ${cuffY} L ${cuffInL} ${cuffY + 4} C ${cuffInL - 1} 122, ${armL - 1} 106, ${armL} ${armY}`;
+  const sleeveR = shortSleeve
+    ? `C ${armR} ${armY}, ${cuffInR - 2} 96, ${cuffInR - 4} 100 L ${cuffOutR} 92 C ${cuffOutR + 2} 78, ${shR + 6} 64, ${shR} ${shY}`
+    : `C ${armR + 1} 106, ${cuffInR + 1} 122, ${cuffInR} ${cuffY + 4} L ${cuffOutR} ${cuffY} C ${cuffOutR - 1} 108, ${shR + 5} 76, ${shR} ${shY}`;
+  const body = `M ${neckL} ${neckY}
+    C ${neckL - 12} 36, ${shL + 8} 42, ${shL} ${shY}
+    ${sleeveL}
+    C ${chestL - 1} 104, ${waistL} ${waistY}, ${waistL + 1} ${waistY + 18}
+    C ${waistL + 1} ${hemY - 14}, ${hemL} ${hemY - 4}, ${hemL} ${hemY}
+    Q ${cx} ${hemY + 5} ${hemR} ${hemY}
+    C ${hemR} ${hemY - 4}, ${waistR - 1} ${hemY - 14}, ${waistR - 1} ${waistY + 18}
+    C ${waistR} ${waistY}, ${chestR + 1} 104, ${armR} ${armY}
+    ${sleeveR}
+    C ${shR - 8} 42, ${neckR + 12} 36, ${neckR} ${neckY}
+    Q ${cx} ${neckY + 13} ${neckL} ${neckY} Z`;
+  // Armhole seams + soft fold shading so the flat shape reads as fabric.
+  const seams = `
+    <path d="M ${shL + 7} ${shY + 3} C ${armL - 6} 66, ${armL - 5} 82, ${armL} ${armY}" fill="none" stroke="${p.shade}" stroke-width="2"/>
+    <path d="M ${shR - 7} ${shY + 3} C ${armR + 6} 66, ${armR + 5} 82, ${armR} ${armY}" fill="none" stroke="${p.shade}" stroke-width="2"/>
+    <path d="M ${chestL + 5} 70 C ${chestL + 4} 104, ${waistL + 5} 128, ${hemL + 5} ${hemY - 6}" fill="none" stroke="${p.sheen}" stroke-width="5" stroke-linecap="round"/>
+    <path d="M ${chestR - 4} 74 C ${chestR - 3} 106, ${waistR - 4} 130, ${hemR - 4} ${hemY - 8}" fill="none" stroke="${p.shade}" stroke-width="5" stroke-linecap="round"/>`;
+  return `<path d="${body}" fill="${fillGrad(p)}" stroke="${p.outline}" stroke-width="2.2" stroke-linejoin="round"/>${seams}`;
 }
-function jacketBody(p, hemY = 148) {
-  return `<path d="M72 36 L48 50 L38 132 L58 136 L62 92 L64 ${hemY} L136 ${hemY} L138 92 L142 136 L162 132 L152 50 L128 36 Q100 50 72 36 Z" fill="${p.base}" stroke="${p.outline}" stroke-width="3" stroke-linejoin="round"/>`;
+
+const longCoatBody = (p, hemY = 180) => upperBody(p, { hemY, half: 33, waist: 4, cuffY: 148 });
+const jacketBody = (p, hemY = 150) => upperBody(p, { hemY, half: 34, waist: 3, cuffY: 140 });
+const topBody = (p, { shortSleeve = false, hemY = 158 } = {}) =>
+  upperBody(p, { hemY, half: 33, waist: 2, cuffY: 142, shortSleeve });
+
+/** Trousers with a curved outer leg, waistband, belt loops and creases. */
+function pantsBody(p, { legHalf = 25, hemY = 184, taper = 0, crotchY = 98 } = {}) {
+  const cx = 100, waistY = 32;
+  const hipHalf = legHalf + 13;
+  const hemHalf = legHalf - taper;
+  const body = `M ${cx - hipHalf} ${waistY}
+    L ${cx + hipHalf} ${waistY}
+    C ${cx + hipHalf} 66, ${cx + hemHalf + 9} 118, ${cx + hemHalf + 8} ${hemY}
+    L ${cx + 7} ${hemY}
+    C ${cx + 5} 152, ${cx + 3} 122, ${cx} ${crotchY}
+    C ${cx - 3} 122, ${cx - 5} 152, ${cx - 7} ${hemY}
+    L ${cx - hemHalf - 8} ${hemY}
+    C ${cx - hemHalf - 9} 118, ${cx - hipHalf} 66, ${cx - hipHalf} ${waistY} Z`;
+  const loops = [-30, -11, 11, 30].map((dx) =>
+    `<rect x="${cx + dx - 2.5}" y="${waistY + 1}" width="4.5" height="14" rx="1.5" fill="${p.dark}" opacity="0.8" stroke="${p.outline}" stroke-width="1"/>`).join('');
+  const creaseL = cx - legHalf / 2 - 4, creaseR = cx + legHalf / 2 + 4;
+  return `<path d="${body}" fill="${fillGrad(p)}" stroke="${p.outline}" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M ${cx - hipHalf} ${waistY + 15} Q ${cx} ${waistY + 19} ${cx + hipHalf} ${waistY + 15}" fill="none" stroke="${p.detail}" stroke-width="2"/>
+  <rect x="${cx - hipHalf}" y="${waistY}" width="${hipHalf * 2}" height="15" fill="${p.dark}" opacity="0.55"/>
+  ${loops}
+  <path d="M ${cx} ${waistY + 15} L ${cx} ${crotchY - 8}" stroke="${p.detail}" stroke-width="2"/>
+  <path d="M ${creaseL} 66 C ${creaseL - 1} 112, ${creaseL - 2} 150, ${creaseL - 2} ${hemY - 6}" fill="none" stroke="${p.sheen}" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M ${creaseR} 66 C ${creaseR + 1} 112, ${creaseR + 2} 150, ${creaseR + 2} ${hemY - 6}" fill="none" stroke="${p.sheen}" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M ${cx - hipHalf + 4} 56 C ${cx - hipHalf + 5} 104, ${cx - hemHalf - 4} 146, ${cx - hemHalf - 4} ${hemY - 8}" fill="none" stroke="${p.shade}" stroke-width="4" stroke-linecap="round"/>`;
 }
-function topBody(p, { shortSleeve = false, hemY = 156 } = {}) {
-  const sleeve = shortSleeve
-    ? 'M70 38 L42 56 L54 92 L64 86 L64 ' + hemY + ' L136 ' + hemY + ' L136 86 L146 92 L158 56 L130 38 Q100 52 70 38 Z'
-    : 'M70 38 L46 52 L36 138 L56 142 L62 94 L64 ' + hemY + ' L136 ' + hemY + ' L138 94 L144 142 L164 138 L154 52 L130 38 Q100 52 70 38 Z';
-  return `<path d="${sleeve}" fill="${p.base}" stroke="${p.outline}" stroke-width="3" stroke-linejoin="round"/>`;
-}
-function pantsBody(p, { legHalf = 26, hemY = 182, taper = 0 } = {}) {
-  const cx = 100, waistY = 34, crotchY = 96;
-  const outerL = cx - legHalf - 14, outerR = cx + legHalf + 14;
-  const hemL = cx - legHalf + taper, hemR = cx + legHalf - taper;
-  return `<path d="M${outerL} ${waistY} L${outerR} ${waistY} L${hemR + 12} ${hemY} L${cx + 8} ${hemY} L${cx} ${crotchY} L${cx - 8} ${hemY} L${hemL - 12} ${hemY} Z" fill="${p.base}" stroke="${p.outline}" stroke-width="3" stroke-linejoin="round"/>
-  <rect x="${outerL}" y="${waistY}" width="${outerR - outerL}" height="13" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.5"/>
-  <line x1="${cx}" y1="${waistY + 13}" x2="${cx}" y2="${crotchY}" stroke="${p.detail}" stroke-width="2.5"/>`;
-}
-const buttons = (p, xs, ys, r = 3.4) => ys.flatMap((y) => xs.map((x) =>
-  `<circle cx="${x}" cy="${y}" r="${r}" fill="${p.darker}" stroke="${p.detail}" stroke-width="1.2"/>`)).join('');
-const centerLine = (p, y1, y2) => `<line x1="100" y1="${y1}" x2="100" y2="${y2}" stroke="${p.detail}" stroke-width="2.5"/>`;
+
+const buttons = (p, xs, ys, r = 3.2) => ys.flatMap((y) => xs.map((x) =>
+  `<circle cx="${x}" cy="${y}" r="${r}" fill="${p.darker}" stroke="${p.detail}" stroke-width="1.1"/><circle cx="${x - r * 0.3}" cy="${y - r * 0.3}" r="${r * 0.32}" fill="${p.sheen}"/>`)).join('');
+const centerLine = (p, y1, y2) =>
+  `<path d="M100 ${y1} L100 ${y2}" stroke="${p.detail}" stroke-width="2.2"/>`;
+// Notch lapels: two layered folds meeting at the buttoning point.
+const lapels = (p, pointY = 88, spread = 20) => `
+  <path d="M ${100 - spread} 34 L 100 ${pointY} L ${100 - spread + 9} 40 L ${100 - 7} 52 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M ${100 + spread} 34 L 100 ${pointY} L ${100 + spread - 9} 40 L ${100 + 7} 52 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M ${100 - spread + 4} 38 L 100 ${pointY - 6}" stroke="${p.sheen}" stroke-width="2.4" fill="none"/>`;
+const ribbedBand = (p, y, h = 14, x1 = 66, x2 = 134) => `
+  <path d="M ${x1} ${y} Q 100 ${y + 4} ${x2} ${y} L ${x2} ${y + h} Q 100 ${y + h + 4} ${x1} ${y + h} Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2"/>
+  ${Array.from({ length: 9 }, (_, i) => {
+    const x = x1 + 7 + i * ((x2 - x1 - 14) / 8);
+    return `<path d="M ${x} ${y + 2} L ${x} ${y + h - 1}" stroke="${p.shade}" stroke-width="2"/>`;
+  }).join('')}`;
+const cuffBands = (p, y = 132) => `
+  <path d="M 43 ${y} L 58 ${y + 4} M 157 ${y} L 142 ${y + 4}" stroke="${p.dark}" stroke-width="7" stroke-linecap="round"/>`;
 
 function silhouetteInner(sub, p) {
   switch (sub) {
     case '트렌치코트': return `
+      ${groundShadow(192, 56)}
       ${longCoatBody(p, 182)}
-      <path d="M78 36 L100 78 L122 36 L112 32 L100 52 L88 32 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.5" stroke-linejoin="round"/>
-      <path d="M62 62 L100 82 L100 104 L62 88 Z" fill="${p.dark}" opacity="0.75" stroke="${p.detail}" stroke-width="2"/>
-      <rect x="44" y="44" width="30" height="9" rx="4" transform="rotate(24 59 48)" fill="${p.dark}" stroke="${p.outline}" stroke-width="2"/>
-      <rect x="126" y="44" width="30" height="9" rx="4" transform="rotate(-24 141 48)" fill="${p.dark}" stroke="${p.outline}" stroke-width="2"/>
-      ${centerLine(p, 78, 182)}
-      ${buttons(p, [88, 112], [92, 112, 150, 168])}
-      <rect x="60" y="124" width="80" height="13" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.5"/>
-      <rect x="92" y="126" width="16" height="9" fill="none" stroke="${p.detail}" stroke-width="2.5"/>
-      <path d="M44 140 L58 142 M142 142 L156 140" stroke="${p.detail}" stroke-width="5"/>`;
+      ${lapels(p, 82, 21)}
+      <path d="M64 60 C 78 70, 90 76, 100 80 L 100 102 C 86 96, 74 90, 64 84 Z" fill="${p.dark}" opacity="0.8" stroke="${p.detail}" stroke-width="1.8"/>
+      <rect x="47" y="43" width="24" height="8" rx="4" transform="rotate(24 59 47)" fill="${p.dark}" stroke="${p.outline}" stroke-width="1.8"/>
+      <rect x="129" y="43" width="24" height="8" rx="4" transform="rotate(-24 141 47)" fill="${p.dark}" stroke="${p.outline}" stroke-width="1.8"/>
+      ${centerLine(p, 82, 182)}
+      ${buttons(p, [87, 113], [94, 114, 152, 169])}
+      <path d="M65 124 Q100 129 135 124 L135 137 Q100 142 65 137 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2"/>
+      <rect x="91" y="125.5" width="18" height="10" rx="2" fill="none" stroke="${p.detail}" stroke-width="2.4"/>
+      <path d="M118 137 L126 152 L120 154 L113 139 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="1.6"/>
+      <path d="M42 136 L57 140 M158 136 L143 140" stroke="${p.dark}" stroke-width="6" stroke-linecap="round"/>`;
     case '발마칸코트': return `
+      ${groundShadow(190, 54)}
       ${longCoatBody(p, 180)}
-      <path d="M80 34 Q100 50 120 34 L116 56 Q100 66 84 56 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.5"/>
-      ${centerLine(p, 58, 180)}
-      <path d="M66 118 L86 126 M134 118 L114 126" stroke="${p.detail}" stroke-width="3"/>`;
+      <path d="M79 33 Q100 49 121 33 L117 58 Q100 68 83 58 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2"/>
+      <path d="M84 40 Q100 52 116 40" fill="none" stroke="${p.sheen}" stroke-width="2.4"/>
+      <path d="M62 52 C 72 62, 80 76, 84 92 M138 52 C 128 62, 120 76, 116 92" fill="none" stroke="${p.shade}" stroke-width="2.2"/>
+      ${centerLine(p, 60, 180)}
+      <path d="M68 118 L87 127 M132 118 L113 127" stroke="${p.detail}" stroke-width="2.8" stroke-linecap="round"/>`;
     case '싱글코트': return `
+      ${groundShadow(190, 54)}
       ${longCoatBody(p, 180)}
-      <path d="M80 34 L100 84 L120 34 L108 32 L100 54 L92 32 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.5" stroke-linejoin="round"/>
-      ${centerLine(p, 84, 180)}${buttons(p, [100], [96, 118, 140])}
-      <rect x="68" y="128" width="20" height="7" fill="${p.dark}" stroke="${p.detail}" stroke-width="1.8"/>
-      <rect x="112" y="128" width="20" height="7" fill="${p.dark}" stroke="${p.detail}" stroke-width="1.8"/>`;
+      ${lapels(p, 88, 19)}
+      ${centerLine(p, 88, 180)}${buttons(p, [100], [100, 122, 144])}
+      <path d="M68 130 L89 130 L89 137 L68 137 Z M111 130 L132 130 L132 137 L111 137 Z" fill="${p.dark}" stroke="${p.detail}" stroke-width="1.6"/>`;
     case '더블코트': return `
+      ${groundShadow(190, 54)}
       ${longCoatBody(p, 180)}
-      <path d="M76 34 L100 88 L124 34 L110 31 L100 56 L90 31 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.5" stroke-linejoin="round"/>
-      <path d="M84 88 L116 180 M116 88 L84 180" stroke="${p.detail}" stroke-width="2" opacity="0.6"/>
-      ${buttons(p, [86, 114], [100, 124, 148])}`;
+      ${lapels(p, 92, 23)}
+      <path d="M85 92 C 94 122, 106 152, 114 180 M115 92 C 106 122, 94 152, 86 180" fill="none" stroke="${p.shade}" stroke-width="2.2"/>
+      ${buttons(p, [86, 114], [104, 128, 152])}`;
     case '오버코트': return `
-      <path d="M62 34 L36 52 L26 158 L48 162 L54 98 L56 184 L144 184 L146 98 L152 162 L174 158 L164 52 L138 34 Q100 52 62 34 Z" fill="${p.base}" stroke="${p.outline}" stroke-width="3" stroke-linejoin="round"/>
-      <path d="M80 36 L100 76 L120 36 L108 33 L100 54 L92 33 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.5"/>
-      ${centerLine(p, 76, 184)}${buttons(p, [100], [104, 132])}`;
+      ${groundShadow(193, 60)}
+      ${upperBody(p, { hemY: 184, half: 38, waist: 1, cuffY: 152, puff: 4 })}
+      ${lapels(p, 80, 20)}
+      ${centerLine(p, 80, 184)}${buttons(p, [100], [106, 134])}`;
     case '블루종': return `
-      ${jacketBody(p, 146)}
-      <path d="M82 36 Q100 52 118 36 L114 54 Q100 62 86 54 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.5"/>
+      ${groundShadow(168, 52)}
+      ${jacketBody(p, 148)}
+      <path d="M81 34 Q100 50 119 34 L115 54 Q100 62 85 54 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2"/>
       ${centerLine(p, 54, 132)}
-      <rect x="64" y="132" width="72" height="14" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.5"/>
-      <path d="M40 120 L58 124 M142 124 L160 120" stroke="${p.dark}" stroke-width="7"/>
-      <path d="M70 108 L88 116 M130 108 L112 116" stroke="${p.detail}" stroke-width="3"/>`;
+      ${ribbedBand(p, 132, 15)}
+      ${cuffBands(p, 128)}
+      <path d="M71 106 L89 115 M129 106 L111 115" stroke="${p.detail}" stroke-width="2.8" stroke-linecap="round"/>`;
     case '청자켓': return `
-      ${jacketBody(p, 148)}
-      <path d="M80 36 L100 62 L120 36 L110 33 L100 48 L90 33 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.5"/>
-      ${centerLine(p, 62, 148)}${buttons(p, [100], [74, 94, 114, 134], 3)}
-      <rect x="70" y="76" width="22" height="18" fill="${p.dark}" stroke="${p.stitch}" stroke-width="2" stroke-dasharray="4 3"/>
-      <rect x="108" y="76" width="22" height="18" fill="${p.dark}" stroke="${p.stitch}" stroke-width="2" stroke-dasharray="4 3"/>
-      <path d="M64 140 L136 140" stroke="${p.stitch}" stroke-width="2" stroke-dasharray="5 3"/>`;
-    case '가죽자켓': return `
-      ${jacketBody(p, 148)}
-      <path d="M78 36 L118 40 L104 66 L84 56 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.5" stroke-linejoin="round"/>
-      <line x1="86" y1="60" x2="112" y2="148" stroke="${p.detail}" stroke-width="3.5"/>
-      <path d="M72 104 L92 112 M128 96 L110 106" stroke="${p.detail}" stroke-width="3"/>
-      <rect x="64" y="136" width="72" height="12" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.5"/>`;
-    case '블레이저': return `
-      ${jacketBody(p, 156)}
-      <path d="M78 36 L100 96 L122 36 L108 33 L100 58 L92 33 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.5" stroke-linejoin="round"/>
-      ${buttons(p, [100], [108, 128])}
-      <rect x="68" y="122" width="20" height="7" fill="${p.dark}" stroke="${p.detail}" stroke-width="1.8"/>
-      <rect x="112" y="122" width="20" height="7" fill="${p.dark}" stroke="${p.detail}" stroke-width="1.8"/>
-      <rect x="112" y="70" width="14" height="5" fill="${p.light}"/>`;
-    case '워크자켓': return `
+      ${groundShadow(170, 52)}
       ${jacketBody(p, 150)}
-      <path d="M82 36 Q100 50 118 36 L114 52 Q100 60 86 52 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.5"/>
-      ${centerLine(p, 52, 150)}${buttons(p, [100], [66, 86, 106, 126], 3)}
-      <rect x="68" y="72" width="24" height="22" fill="none" stroke="${p.stitch}" stroke-width="2.2"/>
-      <rect x="108" y="72" width="24" height="22" fill="none" stroke="${p.stitch}" stroke-width="2.2"/>
-      <rect x="68" y="116" width="24" height="24" fill="none" stroke="${p.stitch}" stroke-width="2.2"/>
-      <rect x="108" y="116" width="24" height="24" fill="none" stroke="${p.stitch}" stroke-width="2.2"/>`;
+      <path d="M80 34 L100 60 L120 34 L110 32 L100 47 L90 32 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M84 58 L84 150 M116 58 L116 150" stroke="${p.stitch}" stroke-width="1.8" stroke-dasharray="4 3"/>
+      ${centerLine(p, 60, 150)}${buttons(p, [100], [72, 92, 112, 132], 2.9)}
+      <path d="M68 74 L91 74 L91 88 L79.5 94 L68 88 Z" fill="${p.dark}" stroke="${p.stitch}" stroke-width="1.8"/>
+      <path d="M109 74 L132 74 L132 88 L120.5 94 L109 88 Z" fill="${p.dark}" stroke="${p.stitch}" stroke-width="1.8"/>
+      <path d="M66 140 Q100 145 134 140" fill="none" stroke="${p.stitch}" stroke-width="1.8" stroke-dasharray="4 3"/>`;
+    case '가죽자켓': return `
+      ${groundShadow(170, 52)}
+      ${jacketBody(p, 150)}
+      <path d="M76 34 L120 38 L106 68 L82 56 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M84 42 L104 60" stroke="${p.sheen}" stroke-width="3" stroke-linecap="round"/>
+      <path d="M85 58 C 94 88, 104 118, 112 150" fill="none" stroke="${p.detail}" stroke-width="3.2"/>
+      <path d="M72 102 L92 111 M129 94 L110 105" stroke="${p.detail}" stroke-width="2.8" stroke-linecap="round"/>
+      <path d="M66 137 Q100 142 134 137 L134 150 Q100 155 66 150 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2"/>`;
+    case '블레이저': return `
+      ${groundShadow(178, 52)}
+      ${jacketBody(p, 158)}
+      ${lapels(p, 100, 20)}
+      ${buttons(p, [100], [112, 132])}
+      <path d="M68 124 L89 124 L89 131 L68 131 Z M111 124 L132 124 L132 131 L111 131 Z" fill="${p.dark}" stroke="${p.detail}" stroke-width="1.6"/>
+      <path d="M113 72 L127 72 L124 79 L115 79 Z" fill="${p.light}"/>`;
+    case '워크자켓': return `
+      ${groundShadow(172, 52)}
+      ${jacketBody(p, 152)}
+      <path d="M81 34 Q100 49 119 34 L115 53 Q100 61 85 53 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2"/>
+      ${centerLine(p, 53, 152)}${buttons(p, [100], [67, 87, 107, 127], 2.9)}
+      <path d="M67 70 L92 70 L92 93 L67 93 Z M108 70 L133 70 L133 93 L108 93 Z" fill="${p.dark}" opacity="0.45" stroke="${p.stitch}" stroke-width="1.9"/>
+      <path d="M67 114 L92 114 L92 140 L67 140 Z M108 114 L133 114 L133 140 L108 140 Z" fill="${p.dark}" opacity="0.45" stroke="${p.stitch}" stroke-width="1.9"/>`;
     case '숏패딩': case '롱패딩': {
-      const hem = sub === '롱패딩' ? 184 : 150;
-      const rows = sub === '롱패딩' ? [76, 102, 128, 154] : [78, 104, 128];
+      const hem = sub === '롱패딩' ? 184 : 152;
+      const rows = sub === '롱패딩' ? [78, 104, 130, 156] : [80, 106, 130];
       return `
-      <path d="M70 38 L42 54 L34 138 L56 142 L60 96 L62 ${hem} L138 ${hem} L140 96 L144 142 L166 138 L158 54 L130 38 Q100 54 70 38 Z" fill="${p.base}" stroke="${p.outline}" stroke-width="3" stroke-linejoin="round"/>
-      <path d="M80 36 Q100 54 120 36 L116 60 Q100 70 84 60 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.5"/>
-      ${rows.map((y) => `<path d="M60 ${y} Q100 ${y + 9} 140 ${y}" fill="none" stroke="${p.detail}" stroke-width="2.6"/>`).join('')}
-      ${centerLine(p, 60, hem)}`;
+      ${groundShadow(hem + 9, 56)}
+      ${upperBody(p, { hemY: hem, half: 36, waist: 0, cuffY: 142, puff: 5 })}
+      <path d="M79 34 Q100 53 121 34 L117 62 Q100 72 83 62 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2"/>
+      ${rows.map((y) => `<path d="M63 ${y} Q100 ${y + 10} 137 ${y}" fill="none" stroke="${p.shade}" stroke-width="3"/>
+        <path d="M63 ${y - 3} Q100 ${y + 7} 137 ${y - 3}" fill="none" stroke="${p.sheen}" stroke-width="2.2"/>`).join('')}
+      ${centerLine(p, 62, hem)}`;
     }
     case '바람막이': return `
-      ${jacketBody(p, 148)}
-      <path d="M80 40 Q100 22 120 40 Q100 54 80 40 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.5"/>
-      ${centerLine(p, 48, 148)}
-      <path d="M64 96 L136 84 L136 104 L64 116 Z" fill="${p.light}" opacity="0.55"/>
-      <rect x="64" y="136" width="72" height="12" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.5"/>`;
+      ${groundShadow(170, 52)}
+      ${jacketBody(p, 150)}
+      <path d="M78 42 Q100 18 122 42 Q111 56 100 56 Q89 56 78 42 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2"/>
+      <path d="M86 40 Q100 28 114 40" fill="none" stroke="${p.sheen}" stroke-width="2.4"/>
+      ${centerLine(p, 52, 136)}
+      <path d="M65 96 L135 82 L135 102 L65 116 Z" fill="${p.light}" opacity="0.35"/>
+      ${ribbedBand(p, 136, 13)}`;
     case '항공점퍼': return `
-      ${jacketBody(p, 148)}
-      <path d="M80 36 Q100 54 120 36 L118 56 Q100 66 82 56 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.5"/>
-      ${centerLine(p, 56, 134)}
-      <rect x="64" y="134" width="72" height="14" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.5"/>
-      <rect x="44" y="84" width="16" height="22" rx="3" fill="${p.dark}" stroke="${p.detail}" stroke-width="2"/>
-      <path d="M72 108 L90 116 M128 108 L110 116" stroke="${p.detail}" stroke-width="3"/>`;
+      ${groundShadow(170, 52)}
+      ${jacketBody(p, 150)}
+      <path d="M79 34 Q100 53 121 34 L119 57 Q100 67 81 57 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2"/>
+      ${centerLine(p, 57, 134)}
+      ${ribbedBand(p, 134, 15)}
+      ${cuffBands(p, 128)}
+      <rect x="42" y="82" width="15" height="23" rx="3" transform="rotate(6 49 93)" fill="${p.dark}" stroke="${p.detail}" stroke-width="1.8"/>
+      <path d="M71 106 L89 115 M129 106 L111 115" stroke="${p.detail}" stroke-width="2.8" stroke-linecap="round"/>`;
     case '터틀넥': return `
+      ${groundShadow(176, 50)}
       ${topBody(p)}
-      <rect x="82" y="22" width="36" height="26" rx="6" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.5"/>
-      <path d="M64 142 L136 142 M42 126 L58 130 M142 130 L158 126" stroke="${p.detail}" stroke-width="5"/>`;
+      <path d="M82 40 L82 24 Q82 17 90 17 L110 17 Q118 17 118 24 L118 40 Q100 47 82 40 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2"/>
+      <path d="M86 24 Q100 29 114 24 M86 32 Q100 37 114 32" fill="none" stroke="${p.shade}" stroke-width="2"/>
+      ${ribbedBand(p, 143, 14, 67, 133)}${cuffBands(p, 130)}`;
     case '모크넥': return `
+      ${groundShadow(176, 50)}
       ${topBody(p)}
-      <rect x="84" y="30" width="32" height="15" rx="6" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.5"/>
-      <path d="M64 142 L136 142 M42 126 L58 130 M142 130 L158 126" stroke="${p.detail}" stroke-width="5"/>`;
+      <path d="M83 42 L84 29 Q100 22 116 29 L117 42 Q100 49 83 42 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2"/>
+      ${ribbedBand(p, 143, 14, 67, 133)}${cuffBands(p, 130)}`;
     case '라운드넥 니트': return `
+      ${groundShadow(176, 50)}
       ${topBody(p)}
-      <path d="M82 38 Q100 58 118 38" fill="none" stroke="${p.detail}" stroke-width="5"/>
-      <path d="M64 142 L136 142 M42 126 L58 130 M142 130 L158 126" stroke="${p.detail}" stroke-width="5"/>`;
+      <path d="M81 36 Q100 58 119 36" fill="none" stroke="${p.dark}" stroke-width="6"/>
+      <path d="M81 36 Q100 58 119 36" fill="none" stroke="${p.detail}" stroke-width="1.8"/>
+      ${ribbedBand(p, 143, 14, 67, 133)}${cuffBands(p, 130)}`;
     case '브이넥 니트': return `
+      ${groundShadow(176, 50)}
       ${topBody(p)}
-      <path d="M82 38 L100 72 L118 38" fill="none" stroke="${p.detail}" stroke-width="5" stroke-linejoin="round"/>
-      <path d="M64 142 L136 142" stroke="${p.detail}" stroke-width="5"/>`;
+      <path d="M80 35 L100 74 L120 35" fill="none" stroke="${p.dark}" stroke-width="6" stroke-linejoin="round"/>
+      <path d="M80 35 L100 74 L120 35" fill="none" stroke="${p.detail}" stroke-width="1.8" stroke-linejoin="round"/>
+      ${ribbedBand(p, 143, 14, 67, 133)}${cuffBands(p, 130)}`;
     case '가디건': return `
+      ${groundShadow(176, 50)}
       ${topBody(p)}
-      <path d="M84 38 L100 78 L116 38" fill="none" stroke="${p.detail}" stroke-width="4" stroke-linejoin="round"/>
-      ${centerLine(p, 78, 156)}${buttons(p, [100], [92, 112, 132, 148], 3)}
-      <path d="M64 142 L136 142" stroke="${p.detail}" stroke-width="5"/>`;
+      <path d="M82 35 L100 80 L118 35" fill="none" stroke="${p.dark}" stroke-width="6" stroke-linejoin="round"/>
+      <path d="M82 35 L100 80 L118 35" fill="none" stroke="${p.detail}" stroke-width="1.8" stroke-linejoin="round"/>
+      ${centerLine(p, 80, 143)}${buttons(p, [100], [94, 114, 132], 2.9)}
+      ${ribbedBand(p, 143, 14, 67, 133)}${cuffBands(p, 130)}`;
     case '옥스포드셔츠': case '데님셔츠': case '체크셔츠': case '반팔셔츠': {
       const check = sub === '체크셔츠'
-        ? [76, 92, 108, 124].map((x) => `<line x1="${x}" y1="46" x2="${x}" y2="156" stroke="${p.stitch}" stroke-width="3"/>`).join('')
-          + [70, 96, 122].map((y) => `<line x1="62" y1="${y}" x2="138" y2="${y}" stroke="${p.stitch}" stroke-width="3"/>`).join('')
+        ? [76, 92, 108, 124].map((x) => `<path d="M${x} 44 L${x} 158" stroke="${p.stitch}" stroke-width="3"/>`).join('')
+          + [70, 96, 122].map((y) => `<path d="M65 ${y} Q100 ${y + 4} 135 ${y}" fill="none" stroke="${p.stitch}" stroke-width="3"/>`).join('')
         : '';
-      const stitch = sub === '데님셔츠' ? `<path d="M92 52 L92 156 M108 52 L108 156" stroke="${p.stitch}" stroke-width="2" stroke-dasharray="5 3"/>` : '';
+      const stitch = sub === '데님셔츠' ? `<path d="M92 54 L92 158 M108 54 L108 158" stroke="${p.stitch}" stroke-width="1.8" stroke-dasharray="4 3"/>` : '';
       return `
+      ${groundShadow(176, 50)}
       ${topBody(p, { shortSleeve: sub === '반팔셔츠' })}
       ${check}${stitch}
-      <path d="M82 38 L100 60 L118 38 L108 35 L100 48 L92 35 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.2" stroke-linejoin="round"/>
-      ${centerLine(p, 60, 156)}${buttons(p, [100], [74, 94, 114, 134, 150], 2.8)}
-      <rect x="70" y="78" width="20" height="18" fill="none" stroke="${p.detail}" stroke-width="2"/>`;
+      <path d="M81 35 L100 60 L119 35 L109 32 L100 47 L91 32 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M93 58 L107 58 L107 158 L93 158 Z" fill="${p.dark}" opacity="0.35"/>
+      ${buttons(p, [100], [72, 92, 112, 132, 149], 2.7)}
+      <path d="M69 78 L90 78 L90 93 L79.5 99 L69 93 Z" fill="none" stroke="${p.detail}" stroke-width="1.9"/>`;
     }
     case '반팔티': case '긴팔티': case '헨리넥': return `
-      ${topBody(p, { shortSleeve: sub !== '긴팔티', hemY: 152 })}
+      ${groundShadow(172, 50)}
+      ${topBody(p, { shortSleeve: sub !== '긴팔티', hemY: 154 })}
       ${sub === '헨리넥'
-        ? `<path d="M86 38 Q100 50 114 38" fill="none" stroke="${p.detail}" stroke-width="4"/>
-           <rect x="93" y="44" width="14" height="30" fill="${p.dark}" stroke="${p.detail}" stroke-width="2"/>
-           ${buttons(p, [100], [52, 64], 2.6)}`
-        : `<path d="M84 38 Q100 54 116 38" fill="none" stroke="${p.detail}" stroke-width="4.5"/>`}`;
+        ? `<path d="M85 36 Q100 49 115 36" fill="none" stroke="${p.dark}" stroke-width="5"/>
+           <path d="M92 43 L108 43 L108 74 L92 74 Z" fill="${p.dark}" opacity="0.6" stroke="${p.detail}" stroke-width="1.8"/>
+           ${buttons(p, [100], [52, 64], 2.5)}`
+        : `<path d="M83 36 Q100 55 117 36" fill="none" stroke="${p.dark}" stroke-width="5.5"/>
+           <path d="M83 36 Q100 55 117 36" fill="none" stroke="${p.detail}" stroke-width="1.6"/>`}
+      <path d="M67 146 Q100 151 133 146" fill="none" stroke="${p.shade}" stroke-width="2.4"/>`;
     case '맨투맨': return `
+      ${groundShadow(176, 50)}
       ${topBody(p)}
-      <path d="M84 38 Q100 54 116 38" fill="none" stroke="${p.detail}" stroke-width="5"/>
-      <path d="M94 50 L100 62 L106 50" fill="none" stroke="${p.detail}" stroke-width="2.5"/>
-      <rect x="64" y="140" width="72" height="16" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.2"/>`;
+      <path d="M83 36 Q100 55 117 36" fill="none" stroke="${p.dark}" stroke-width="6"/>
+      <path d="M93 51 L100 64 L107 51" fill="none" stroke="${p.detail}" stroke-width="2.2"/>
+      ${ribbedBand(p, 142, 15, 67, 133)}${cuffBands(p, 130)}`;
     case '후드티': return `
+      ${groundShadow(176, 50)}
+      <path d="M72 50 Q68 10 100 7 Q132 10 128 50 Q115 62 100 62 Q85 62 72 50 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2"/>
+      <path d="M82 46 Q83 20 100 17 Q117 20 118 46 Q109 55 100 55 Q91 55 82 46 Z" fill="${p.darker}" opacity="0.75"/>
       ${topBody(p)}
-      <path d="M76 44 Q100 14 124 44 Q112 58 100 58 Q88 58 76 44 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.5"/>
-      <path d="M92 58 L90 82 M108 58 L110 82" stroke="${p.detail}" stroke-width="3"/>
-      <path d="M76 124 L124 124 L132 152 L68 152 Z" fill="${p.dark}" opacity="0.65" stroke="${p.detail}" stroke-width="2.2"/>`;
+      <path d="M92 56 C 91 66, 90 74, 89 84 M108 56 C 109 66, 110 74, 111 84" fill="none" stroke="${p.detail}" stroke-width="2.8" stroke-linecap="round"/>
+      <circle cx="89" cy="86" r="2.6" fill="${p.detail}"/><circle cx="111" cy="86" r="2.6" fill="${p.detail}"/>
+      <path d="M76 122 L124 122 L133 154 L67 154 Z" fill="${p.dark}" opacity="0.55" stroke="${p.detail}" stroke-width="1.9"/>
+      <path d="M76 122 L88 138 M124 122 L112 138" stroke="${p.shade}" stroke-width="2.4"/>
+      ${cuffBands(p, 130)}`;
     case '와이드 슬랙스': case '테이퍼드 슬랙스': case '스트레이트 슬랙스': {
       const wide = sub.startsWith('와이드');
-      const taper = sub.startsWith('테이퍼드') ? 12 : 0;
-      return `${pantsBody(p, { legHalf: wide ? 34 : 25, taper })}
-      <path d="M88 47 L86 110 M112 47 L114 110" stroke="${p.detail}" stroke-width="2.2"/>`;
+      const taper = sub.startsWith('테이퍼드') ? 11 : 0;
+      return `${groundShadow(192, 50)}
+      ${pantsBody(p, { legHalf: wide ? 33 : 24, taper })}
+      ${buttons(p, [100], [39], 2.8)}
+      <path d="M66 52 L84 64 M134 52 L116 64" stroke="${p.detail}" stroke-width="2.2" stroke-linecap="round"/>`;
     }
     case '스트레이트 데님': case '와이드 데님': case '슬림 데님': {
       const wide = sub.startsWith('와이드');
       const slim = sub.startsWith('슬림');
-      return `${pantsBody(p, { legHalf: wide ? 34 : slim ? 19 : 25, taper: slim ? 6 : 0 })}
-      <path d="M64 50 Q82 66 88 52 M136 50 Q118 66 112 52" fill="none" stroke="${p.stitch}" stroke-width="2.4" stroke-dasharray="5 3"/>
-      ${buttons(p, [100], [40], 3)}`;
+      return `${groundShadow(192, 50)}
+      ${pantsBody(p, { legHalf: wide ? 33 : slim ? 18 : 24, taper: slim ? 5 : 0 })}
+      <path d="M63 50 Q80 68 89 52 M137 50 Q120 68 111 52" fill="none" stroke="${p.stitch}" stroke-width="2.2" stroke-dasharray="4 3"/>
+      <path d="M70 52 L84 52 L84 64 L70 64 Z" fill="none" stroke="${p.stitch}" stroke-width="1.7"/>
+      ${buttons(p, [100], [39], 2.8)}`;
     }
     case '치노팬츠': return `
-      ${pantsBody(p, { legHalf: 24, taper: 4 })}
-      <path d="M66 50 L86 64 M134 50 L114 64" stroke="${p.detail}" stroke-width="2.6"/>
-      ${buttons(p, [100], [40], 3)}`;
+      ${groundShadow(192, 50)}
+      ${pantsBody(p, { legHalf: 23, taper: 4 })}
+      <path d="M65 52 L86 66 M135 52 L114 66" stroke="${p.detail}" stroke-width="2.4" stroke-linecap="round"/>
+      ${buttons(p, [100], [39], 2.8)}`;
     case '쇼츠': return `
-      ${pantsBody(p, { legHalf: 30, hemY: 118 })}
-      <path d="M60 106 L92 106 M108 106 L140 106" stroke="${p.detail}" stroke-width="4"/>`;
+      ${groundShadow(142, 52)}
+      ${pantsBody(p, { legHalf: 29, hemY: 122, crotchY: 82 })}
+      <path d="M62 108 L94 108 M106 108 L138 108" stroke="${p.dark}" stroke-width="5"/>
+      <path d="M64 54 L84 66 M136 54 L116 66" stroke="${p.detail}" stroke-width="2.4" stroke-linecap="round"/>
+      ${buttons(p, [100], [39], 2.8)}`;
     case '니트 머플러': case '울 머플러': case '체크 머플러': {
       const check = sub === '체크 머플러'
-        ? [78, 94, 110, 126].map((x) => `<line x1="${x}" y1="30" x2="${x}" y2="176" stroke="${p.stitch}" stroke-width="4"/>`).join('')
-          + [66, 98, 130].map((y) => `<line x1="58" y1="${y}" x2="142" y2="${y}" stroke="${p.stitch}" stroke-width="4"/>`).join('')
+        ? [76, 92, 108, 124].map((x) => `<path d="M${x} 92 L${x - 3} 178" stroke="${p.stitch}" stroke-width="3.6"/>`).join('')
+          + [68, 98, 128, 156].map((y) => `<path d="M60 ${y} Q100 ${y + 7} 140 ${y}" fill="none" stroke="${p.stitch}" stroke-width="3.6"/>`).join('')
         : sub === '니트 머플러'
-          ? [58, 82, 106, 130, 154].map((y) => `<path d="M60 ${y} Q100 ${y + 8} 140 ${y}" fill="none" stroke="${p.detail}" stroke-width="2.4"/>`).join('')
-          : '';
-      const fringe = [68, 80, 92, 108, 120, 132].map((x) =>
-        `<line x1="${x}" y1="176" x2="${x}" y2="190" stroke="${p.outline}" stroke-width="3"/>`).join('');
+          ? [62, 86, 110, 134, 158].map((y) => `<path d="M62 ${y} Q100 ${y + 9} 138 ${y}" fill="none" stroke="${p.shade}" stroke-width="2.6"/>`).join('')
+          : `<path d="M74 84 C 72 116, 71 148, 71 176 M126 84 C 128 116, 129 148, 129 176" fill="none" stroke="${p.shade}" stroke-width="3"/>`;
+      const fringe = [66, 76, 86, 96, 106, 116, 126, 134].map((x) =>
+        `<path d="M${x} 178 L${x - 1} 191" stroke="${p.outline}" stroke-width="2.6" stroke-linecap="round"/>`).join('');
       return `
-      <path d="M64 34 Q100 58 136 34 L142 84 Q100 106 58 84 Z" fill="${p.base}" stroke="${p.outline}" stroke-width="3" stroke-linejoin="round"/>
-      <path d="M66 78 L62 176 L98 176 L100 92 Z" fill="${p.base}" stroke="${p.outline}" stroke-width="3" stroke-linejoin="round"/>
-      <path d="M134 78 L138 176 L102 176 L100 92 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="3" stroke-linejoin="round"/>
-      ${check}${fringe}`;
+      ${groundShadow(194, 46)}
+      <path d="M68 82 C 66 114, 64 146, 63 178 L97 178 C 98 146, 99 114, 100 88 Z" fill="${fillGrad(p)}" stroke="${p.outline}" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M132 82 C 134 114, 136 146, 137 178 L103 178 C 102 146, 101 114, 100 88 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="2.2" stroke-linejoin="round"/>
+      ${check}
+      <path d="M62 36 Q100 62 138 36 C 142 56, 142 72, 138 86 Q100 108 62 86 C 58 72, 58 56, 62 36 Z" fill="${fillGrad(p)}" stroke="${p.outline}" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M70 48 Q100 70 130 48" fill="none" stroke="${p.sheen}" stroke-width="3"/>
+      <path d="M66 74 Q100 94 134 74" fill="none" stroke="${p.shade}" stroke-width="3"/>
+      ${fringe}`;
     }
     default: return `
+      ${groundShadow(176, 50)}
       ${topBody(p)}
-      <path d="M84 38 Q100 54 116 38" fill="none" stroke="${p.detail}" stroke-width="4.5"/>`;
+      <path d="M83 36 Q100 55 117 36" fill="none" stroke="${p.dark}" stroke-width="5.5"/>`;
   }
 }
 
@@ -547,9 +673,12 @@ export function silhouetteSvg(itemOrSub, hex) {
   const item = typeof itemOrSub === 'string' ? { subCategory: itemOrSub, hex } : (itemOrSub || {});
   const n = normalizeItemCategory(item);
   const p = silhouettePalette(hex || item.hex);
-  return `<svg class="silhouette" viewBox="0 0 200 200" role="img" aria-label="${n.subCategory} 표준 실루엣" data-sub="${n.subCategory}" xmlns="http://www.w3.org/2000/svg">${silhouetteInner(n.subCategory, p)}</svg>`;
+  const defs = `<defs><linearGradient id="${p.grad}" x1="0" y1="0" x2="1" y2="0">`
+    + `<stop offset="0" stop-color="${p.dark}"/><stop offset="0.38" stop-color="${p.base}"/>`
+    + `<stop offset="0.62" stop-color="${p.light}"/><stop offset="1" stop-color="${p.dark}"/>`
+    + `</linearGradient></defs>`;
+  return `<svg class="silhouette" viewBox="0 0 200 200" role="img" aria-label="${n.subCategory} 표준 실루엣" data-sub="${n.subCategory}" xmlns="http://www.w3.org/2000/svg">${defs}${silhouetteInner(n.subCategory, p)}</svg>`;
 }
-
 
 export function tempBand(tempC) {
   const t = Number(tempC);

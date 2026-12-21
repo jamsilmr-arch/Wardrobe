@@ -250,3 +250,12 @@ test('금지 컬러 없음: 크림·하늘색도 추천 후보에 포함', () =>
   assert.ok(outfits.length >= 1);
   assert.ok(outfits.some((o) => o.items.some((i) => i.id === 'cream-top')));
 });
+
+test('실루엣: 색상별 그라데이션 id와 바닥 그림자', () => {
+  const a = silhouetteSvg('트렌치코트', '#6e1423');
+  const b = silhouetteSvg('트렌치코트', '#2e4a6b');
+  assert.ok(a.includes('id="sil-6e1423"') && a.includes('url(#sil-6e1423)'));
+  assert.ok(b.includes('id="sil-2e4a6b"') && b.includes('url(#sil-2e4a6b)'));
+  assert.ok(a.includes('<ellipse'), '바닥 그림자');
+  assert.ok(a.includes('<linearGradient'));
+});
