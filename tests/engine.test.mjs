@@ -472,20 +472,6 @@ test('향수: 로테이션하면 상위 계열이 순환하고 제외 계열은 
   }
 });
 
-test('향수: 무드 라벨이 계열 순위에 반영된다', () => {
-  const weather = { temp: 8, feelsLike: 6, humidity: 50, precipProb: 0 };
-  const outfit = [
-    item({ category: '아우터', subCategory: '트렌치코트', subtype: '트렌치코트', colorName: '베이지', hex: '#c8a97e' }),
-    item({ category: '상의', subCategory: '모크넥', subtype: '모크넥', colorName: '블랙', hex: '#111111' }),
-  ];
-  const minimal = recommendPerfume(weather, outfit, 'daily', 'male', { mood: '미니멀' });
-  const classic = recommendPerfume(weather, outfit, 'daily', 'male', { mood: '클래식' });
-  const scoreOf = (r, f) => r.ranked.find((x) => x.family === f).score;
-  assert.ok(scoreOf(minimal, '머스크') > scoreOf(classic, '머스크'));
-  assert.ok(scoreOf(classic, '우디') > scoreOf(minimal, '우디'));
-  assert.ok(minimal.reason.includes('미니멀'), minimal.reason);
-});
-
 test('향수: 비 오는 날 그린·머스크, 날씨 없으면 null', () => {
   const rain = recommendPerfume({ temp: 16, feelsLike: 16, humidity: 85, precipProb: 80 }, [], 'daily');
   assert.ok(['그린', '머스크', '아쿠아틱'].includes(rain.family), rain.family);
@@ -693,7 +679,7 @@ test('저장 조합: 직렬화/복원 라운드트립과 잘못된 데이터 거
 
 import {
   SUB_METADATA, metadataOf, colorAllowedFor, DENIM_COLOR_NAMES,
-  outfitRuleAdjustment, isHighChroma, outfitMoodLabel,
+  outfitRuleAdjustment, isHighChroma,
 } from '../engine.js';
 
 const vItem = (subCategory, colorName, hex, category) => item({
@@ -791,7 +777,6 @@ test('가상 추천: 벨트-신발 톤 연동, 반바지·러닝화에는 벨트
     assert.ok(belt, `벨트 없음: ${o.items.map((i) => i.name)}`);
     assert.ok(['블랙', '다크 브라운', '브라운', '버건디', '베이지'].includes(belt.colorName));
     if (shoe.subCategory === '더비슈즈') assert.equal(belt.subCategory, '가죽벨트');
-    assert.ok(o.mood, '무드 라벨');
   }
   const hot = recommendVirtualOutfits({ temp: 32, feelsLike: 34, precipProb: 10 }, { typeKey: 'summer-light' });
   for (const o of hot.outfits) {
@@ -815,20 +800,3 @@ test('가상 추천: 추운 날 3중 레이어드 (아우터+미드+이너)', ()
   }
 });
 
-test('무드 라벨: 조합 특성 기반 한 단어', () => {
-  assert.equal(outfitMoodLabel([
-    vItem('싱글코트', '블랙', '#111111', '아우터'),
-    vItem('터틀넥', '블랙', '#111111', '상의'),
-    vItem('더비슈즈', '블랙', '#111111', '신발'),
-  ]), '클래식');
-  assert.equal(outfitMoodLabel([
-    vItem('플란넬 셔츠', '브라운', '#6b4a2f', '상의'),
-    vItem('플레어 데님', '데님', '#2e4a6b', '하의'),
-  ]), '빈티지');
-  assert.equal(outfitMoodLabel([
-    vItem('해링턴 자켓', '베이지', '#c8a97e', '아우터'),
-    vItem('반팔티', '화이트', '#f5f5f5', '상의'),
-    vItem('와이드 데님', '데님', '#2e4a6b', '하의'),
-    vItem('캔버스 스니커즈', '화이트', '#f5f5f5', '신발'),
-  ]), '시티보이');
-});

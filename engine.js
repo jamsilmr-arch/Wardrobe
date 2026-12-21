@@ -1349,22 +1349,6 @@ export function outfitRuleAdjustment(items, weather = null) {
   return { points, reasons, details };
 }
 
-/** One-word mood label for a combination (Pinterest-style pin title). */
-export function outfitMoodLabel(items) {
-  const subs = items.map((i) => normalizeItemCategory(i).subCategory);
-  const has = (...names) => names.some((n) => subs.includes(n));
-  const colors = items.map((i) => i.colorName);
-  const neutralCount = colors.filter((c) => ['블랙', '화이트', '그레이', '크림', '네이비', '베이지', '오트밀'].includes(c)).length;
-  if (has('러닝화', '바람막이', '롱패딩') && !has('싱글코트', '더블코트', '블레이저')) return '스포티';
-  if (has('플란넬 셔츠', '플레어 데님', '워크자켓', '체크셔츠')) return '빈티지';
-  if ((has('피케/니트 폴로') || (has('가디건') && has('옥스포드셔츠', '드레스/솔리드 셔츠'))) && has('로퍼', '더비슈즈')) return '프레피';
-  if (has('싱글코트', '더블코트', '발마칸코트', '드레스/솔리드 셔츠') && has('더비슈즈', '로퍼', '첼시부츠')) return '클래식';
-  if (has('블루종', '해링턴 자켓', '와이드 데님', '와이드 슬랙스') && has('레더 스니커즈', '캔버스 스니커즈')) return '시티보이';
-  if (neutralCount >= Math.max(3, items.length - 1) && !items.some((i) => isHighChroma(i.hex))) return '미니멀';
-  if (has('블레이저', '터틀넥', '모크넥')) return '모던';
-  return '캐주얼';
-}
-
 /* ---------- 가상 옷장 (등록 없이 모든 옷이 있다고 가정) ---------- */
 // Every sub-category x every color exists as a virtual item. Recommendation
 // narrows candidates by weather-suitable sub-categories and a color pool
@@ -1887,7 +1871,6 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
       + breakdown.harmony + breakdown.fit + breakdown.recency + breakdown.rules);
     return {
       items,
-      mood: outfitMoodLabel(items),
       key: outfitKey(scoredItems),
       code: c.code,
       colorKey: [c.outer?.item, c.top.item, c.bottom.item].filter(Boolean)
@@ -1943,7 +1926,6 @@ export function serializeOutfit(outfit, savedAt = new Date().toISOString()) {
     id: outfit.key || outfitKey(outfit.items),
     savedAt,
     score: outfit.total,
-    mood: outfit.mood || outfitMoodLabel(outfit.items),
     items: outfit.items.map((i) => ({
       category: i.category, midCategory: i.midCategory, subCategory: i.subCategory,
       colorName: i.colorName, hex: i.hex, name: i.name,
@@ -1968,7 +1950,6 @@ export function deserializeSavedOutfit(saved) {
     id: saved.id || outfitKey(items),
     savedAt: saved.savedAt || null,
     score: typeof saved.score === 'number' ? saved.score : null,
-    mood: saved.mood || outfitMoodLabel(items),
     items,
   };
 }
@@ -2141,24 +2122,11 @@ function outfitMood(items) {
   };
 }
 
-// Outfit mood label -> small family nudge. Only reorders families inside the
-// eligible top tier; it can never resurrect a weather-excluded family.
-export const PERFUME_MOOD_BONUS = {
-  '클래식': { '우디': 2, '앰버': 2 },
-  '미니멀': { '머스크': 2, '그린': 1 },
-  '시티보이': { '그린': 2, '시트러스': 1 },
-  '빈티지': { '가죽': 2, '스파이시': 1 },
-  '프레피': { '플로럴': 2, '그린': 1 },
-  '모던': { '머스크': 2, '우디': 1 },
-  '스포티': { '시트러스': 2, '아쿠아틱': 1 },
-  '캐주얼': { '그린': 2, '머스크': 1 },
-};
-
 /**
  * weather: { temp, feelsLike, humidity, precipProb, precipitation }
  * outfitItems: today's outfit items (may be empty)
  * tpo: 'daily' | 'work' | 'date' | 'workout'
- * options: { mood, rotate } — mood is the outfit mood label; rotate cycles
+ * options: { rotate } — rotate cycles
  * through the eligible top-tier families (score within 5 of the leader,
  * never weather-excluded) so refreshing the outfit / tapping
  * "다른 계열 보기" surfaces a different suitable family instead of the
@@ -2179,7 +2147,7 @@ export function recommendPerfume(weather, outfitItems = [], tpo = 'daily', gende
 
   const scores = Object.fromEntries(Object.keys(PERFUME_FAMILIES).map((f) => [f, 0]));
   const excluded = [];
-  const drivers = { weather: '', ootd: '', tpo: '', mood: '', rotation: '' };
+  const drivers = { weather: '', ootd: '', tpo: '', rotation: '' };
   const add = (map) => { for (const [f, v] of Object.entries(map)) scores[f] += v; };
 
   // (1) Weather filter + base preference
@@ -2247,13 +2215,6 @@ export function recommendPerfume(weather, outfitItems = [], tpo = 'daily', gende
     drivers.tpo = '운동 후 상쾌한 시트러스 코롱';
   }
 
-  // (4) Outfit mood nudge (small; reorders within the top tier only)
-  const moodLabel = options?.mood;
-  if (moodLabel && PERFUME_MOOD_BONUS[moodLabel]) {
-    add(PERFUME_MOOD_BONUS[moodLabel]);
-    drivers.mood = `${moodLabel} 무드 조합에 맞춘 계열 가점`;
-  }
-
   const ranked = Object.entries(scores)
     .filter(([f]) => !excluded.includes(f))
     .sort((a, b) => b[1] - a[1]);
@@ -2283,7 +2244,7 @@ export function recommendPerfume(weather, outfitItems = [], tpo = 'daily', gende
   const intensity = ['가볍게', '보통', '진하게'][level];
   const sprays = level === 0 ? '1~2회' : level === 1 ? '2~3회' : '3회';
 
-  const reasonParts = [drivers.weather, drivers.ootd, drivers.tpo, drivers.mood, drivers.rotation].filter(Boolean);
+  const reasonParts = [drivers.weather, drivers.ootd, drivers.tpo, drivers.rotation].filter(Boolean);
   return {
     family,
     notes: PERFUME_FAMILIES[family].notes,

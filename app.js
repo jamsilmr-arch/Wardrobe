@@ -2,7 +2,7 @@ import {
   PERSONAL_TYPES, recommendVirtualOutfits, serializeOutfit, deserializeSavedOutfit,
   classifyPersonalColor, rgbToHex, silhouetteSvg, garmentPhotoSvg,
   normalizeGender, recommendPerfume, PERFUME_TPO,
-} from './engine.js?v=11';
+} from './engine.js?v=12';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=3';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
@@ -30,7 +30,6 @@ let weather = { temp: 2, feelsLike: 0, min: -2, max: 6, precipProb: 10, humidity
 let perfumeTpo = 'daily';
 let perfumeRotate = 0; // cycles eligible perfume families (outfit refresh / 다른 계열 보기)
 let topOutfitItems = []; // today's #1 combination, feeds perfume OOTD matching
-let topOutfitMood = ''; // mood label of the #1 combination
 let outfitPageState = null; // refresh exclusion state (opaque, from engine)
 let outfitPageCache = null;
 let outfitPageSignature = null;
@@ -187,7 +186,6 @@ function renderRecommendations() {
   notice.textContent = outfitPageNotice
     || `모든 옷이 있다고 가정한 가상 옷장 조합 ${totalCombos.toLocaleString()}개 중 추천 · 새로고침하면 다른 색 조합이 나옵니다.`;
   topOutfitItems = outfits[0]?.items || [];
-  topOutfitMood = outfits[0]?.mood || '';
   if (!outfits.length) {
     box.innerHTML = '<div class="card empty"><p><strong>추천할 조합이 없습니다.</strong></p></div>';
     return;
@@ -196,7 +194,7 @@ function renderRecommendations() {
   box.innerHTML = outfits.map((o, idx) => `
     <article class="card outfit-card">
       <div class="outfit-head">
-        <strong>추천 ${idx + 1} · ${esc(band.label)} 구간</strong> <span class="mood-chip">${esc(o.mood || '')}</span>
+        <strong>추천 ${idx + 1} · ${esc(band.label)} 구간</strong>
         <span class="outfit-score">${o.total}점</span>
       </div>
       ${outfitItemsHtml(o.items)}
@@ -240,7 +238,6 @@ function renderSavedOutfits() {
   box.innerHTML = `<div class="pin-board">${savedOutfits.map((s, idx) => `
     <article class="card outfit-card pin-card">
       <div class="outfit-head">
-        <strong><span class="mood-chip">${esc(s.mood || '캐주얼')}</span></strong>
         <span class="saved-meta">${s.score != null ? `${s.score}점 · ` : ''}${s.savedAt ? esc(s.savedAt.slice(0, 10)) : ''}</span>
       </div>
       ${outfitItemsHtml(s.items)}
@@ -280,13 +277,13 @@ function renderPerfume() {
     return;
   }
   const r = recommendPerfume(weather, topOutfitItems, perfumeTpo, profile.gender,
-    { mood: topOutfitMood, rotate: perfumeRotate });
+    { rotate: perfumeRotate });
   if (!r) {
     box.innerHTML = '<p class="muted">날씨 정보를 기다리는 중입니다.</p>';
     return;
   }
   const basis = topOutfitItems.length
-    ? `오늘의 색 조합 1순위${topOutfitMood ? ` (${topOutfitMood} 무드)` : ''} 기준`
+    ? '오늘의 색 조합 1순위 기준'
     : '날씨 기준 (조합 없음)';
   box.innerHTML = `
     <div class="perfume-head">
