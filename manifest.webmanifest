@@ -1,6 +1,6 @@
 {
   "background_color": "#000000",
-  "description": "가상 옷장 색 조합과 퍼스널 컬러 추천",
+  "description": "내 톤에 딱 맞는 코디 시뮬레이터",
   "display": "standalone",
   "icons": [
     {
