@@ -1538,7 +1538,21 @@ function topSubsFor(t) {
  * Color pool = personal palette colors + neutrals (+ burgundy for tops and
  * scarves); outers/bottoms drop bright accents that rarely work there.
  */
-export function virtualCandidates(weather, profile = {}) {
+/** Permanent exclusions: { subs: [subCategory], items: ['subCategory|colorName'] }. */
+export function normalizeExclusions(exclusions) {
+  const subs = Array.isArray(exclusions?.subs) ? exclusions.subs.filter((s) => typeof s === 'string') : [];
+  const items = Array.isArray(exclusions?.items) ? exclusions.items.filter((s) => typeof s === 'string' && s.includes('|')) : [];
+  return { subs: [...new Set(subs)], items: [...new Set(items)] };
+}
+export function isExcludedItem(item, exclusions) {
+  const ex = normalizeExclusions(exclusions);
+  return ex.subs.includes(item.subCategory) || ex.items.includes(`${item.subCategory}|${item.colorName}`);
+}
+
+export function virtualCandidates(weather, profile = {}, exclusions = null) {
+  const ex = normalizeExclusions(exclusions);
+  const exSubs = new Set(ex.subs);
+  const exItems = new Set(ex.items);
   const t = weather.feelsLike ?? weather.temp;
   const band = tempBand(t);
   const typeKey = PERSONAL_TYPES[profile.typeKey] ? profile.typeKey : 'deep-dark-common';
@@ -1573,8 +1587,8 @@ export function virtualCandidates(weather, profile = {}) {
   const byId = virtualById();
   const slots = {};
   for (const [slot, subs] of Object.entries(subsBySlot)) {
-    slots[slot] = subs.flatMap((sub) => colorPools[slot]
-      .filter((colorName) => colorAllowed(sub, colorName))
+    slots[slot] = subs.filter((sub) => !exSubs.has(sub)).flatMap((sub) => colorPools[slot]
+      .filter((colorName) => colorAllowed(sub, colorName) && !exItems.has(`${sub}|${colorName}`))
       .map((colorName) => byId.get(`v:${sub}:${colorName}`)));
   }
   const outerOptions = band.outer === 'none' ? 1
@@ -1631,9 +1645,9 @@ export function virtualHarmony(items) {
  * cumulatively; shown color trios and items are penalized so refresh keeps
  * surfacing fresh combinations from the top score band.
  */
-export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now = Date.now(), state = null } = {}) {
+export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now = Date.now(), state = null, exclusions = null } = {}) {
   const started = performance.now();
-  const { band, typeKey, slots, totalCombos } = virtualCandidates(weather, profile);
+  const { band, typeKey, slots, totalCombos } = virtualCandidates(weather, profile, exclusions);
   if (!virtualIndexCache) virtualIndexCache = virtualIndex();
   const seenCodes = new Set(state?.seenCodes || []);
   const lastCodes = state?.lastCodes || [];
@@ -1643,7 +1657,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
     // Practically unreachable with the virtual space; restart the cycle
     // excluding only the previous page, keeping freshness penalties.
     const page = recommendVirtualOutfits(weather, profile, {
-      limit, now,
+      limit, now, exclusions,
       state: { seenCodes: lastCodes, lastCodes: [], seenColorCodes: state?.seenColorCodes || [], itemUse },
     });
     return { ...page, reset: true };

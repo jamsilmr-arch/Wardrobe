@@ -679,8 +679,44 @@ test('저장 조합: 직렬화/복원 라운드트립과 잘못된 데이터 거
 
 import {
   SUB_METADATA, metadataOf, colorAllowedFor, DENIM_COLOR_NAMES,
-  outfitRuleAdjustment, isHighChroma,
+  outfitRuleAdjustment, isHighChroma, normalizeExclusions, isExcludedItem,
 } from '../engine.js';
+
+test('제외: 색상만 제외/종류 전부 제외가 모든 슬롯에 적용된다', () => {
+  const weather = { temp: 0, feelsLike: -2, precipProb: 10 };
+  const profile = { typeKey: 'autumn-deep' };
+  const base = recommendVirtualOutfits(weather, profile);
+  const target = base.outfits[0].items.find((i) => i.category === '아우터');
+  // 이 색상만 제외: 해당 소분류+색상은 사라지고 같은 소분류 다른 색상은 남을 수 있음
+  const exColor = { subs: [], items: [`${target.subCategory}|${target.colorName}`] };
+  let state = null;
+  for (let p = 0; p < 3; p++) {
+    const page = recommendVirtualOutfits(weather, profile, { state, exclusions: exColor });
+    state = page.state;
+    for (const o of page.outfits) {
+      assert.ok(!o.items.some((i) => isExcludedItem(i, exColor)),
+        o.items.map((i) => i.name).join(','));
+    }
+  }
+  // 이 종류 전부 제외 (신발·벨트·목도리 포함)
+  const exSubs = { subs: ['첼시부츠', '가죽벨트', '울 머플러', target.subCategory], items: [] };
+  const page = recommendVirtualOutfits(weather, profile, { exclusions: exSubs });
+  assert.ok(page.outfits.length > 0);
+  for (const o of page.outfits) {
+    assert.ok(!o.items.some((i) => exSubs.subs.includes(i.subCategory)),
+      o.items.map((i) => i.name).join(','));
+  }
+  // 후보 부족: 상의 소분류 전부 제외하면 조합 없음 + insufficient
+  const topSubs = ['터틀넥', '모크넥', '라운드넥 니트', '브이넥 니트', '가디건', '옥스포드셔츠',
+    '데님셔츠', '체크셔츠', '드레스/솔리드 셔츠', '플란넬 셔츠', '긴팔티', '헨리넥', '맨투맨', '후드티'];
+  const none = recommendVirtualOutfits(weather, profile, { exclusions: { subs: topSubs, items: [] } });
+  assert.equal(none.outfits.length, 0);
+  assert.equal(none.insufficient, true);
+  // 잘못된 제외 데이터는 정규화
+  assert.deepEqual(normalizeExclusions(null), { subs: [], items: [] });
+  assert.deepEqual(normalizeExclusions({ subs: ['코트', '코트', 3], items: ['x', 'a|b'] }),
+    { subs: ['코트'], items: ['a|b'] });
+});
 
 const vItem = (subCategory, colorName, hex, category) => item({
   id: `v:${subCategory}:${colorName}`, name: `${colorName} ${subCategory}`,

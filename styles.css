@@ -100,6 +100,33 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
 .outfit-item { flex: 0 0 92px; text-align: center; }
 .outfit-item .visual { height: 92px; }
 .outfit-item .name { font-size: 12px; margin-top: 6px; line-height: 1.35; word-break: keep-all; }
+button.outfit-item.excludable {
+  background: none; border: none; padding: 0; color: inherit; font: inherit;
+  cursor: pointer; display: flex; flex-direction: column; align-items: center;
+}
+button.outfit-item.excludable .name { display: block; }
+.exclude-hint { font-size: 10px; color: var(--muted); margin-top: 2px; }
+.exclude-overlay {
+  position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.65);
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.exclude-sheet {
+  width: min(520px, 100%); background: #1a1a1a; border: 1px solid #2a2a2a;
+  border-radius: 18px 18px 0 0; padding: 20px 18px calc(20px + env(safe-area-inset-bottom));
+  display: grid; gap: 10px;
+}
+.exclude-sheet .btn { width: 100%; min-height: 48px; }
+.exclude-title { font-size: 17px; font-weight: 800; margin: 0; }
+.exclude-sub { margin: 0 0 4px; font-size: 13px; }
+.excluded-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.excluded-chip {
+  display: inline-flex; align-items: center; gap: 8px; padding: 7px 8px 7px 12px;
+  border: 1px solid #333; border-radius: 999px; background: #1a1a1a; font-size: 13px;
+}
+.excluded-restore {
+  border: none; border-radius: 999px; background: #e50914; color: #fff;
+  font-size: 12px; font-weight: 700; padding: 5px 10px; cursor: pointer; min-height: 30px;
+}
 .visual {
   border-radius: 12px; display: flex; align-items: center; justify-content: center;
   overflow: hidden; position: relative;
