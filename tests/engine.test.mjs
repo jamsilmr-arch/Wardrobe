@@ -214,11 +214,13 @@ test('트렌치코트: 9~14℃와 15~19℃ 구간 적합 아우터', () => {
   assert.ok(outfits[0].reasons.some((r) => r.includes('트렌치코트')));
 });
 
-test('퍼스널 컬러 타입: 8타입+뉴트럴+공통, 팔레트 존재', () => {
+test('퍼스널 컬러 타입: 16타입+뉴트럴+공통, 팔레트 존재', () => {
   const keys = Object.keys(PERSONAL_TYPES);
-  assert.ok(keys.length >= 11, `타입 ${keys.length}개`);
-  for (const k of ['spring-light', 'spring-bright', 'summer-light', 'summer-muted',
-    'autumn-muted', 'autumn-deep', 'winter-bright', 'winter-dark',
+  assert.equal(keys.length, 19, `타입 ${keys.length}개`);
+  for (const k of ['spring-light', 'spring-bright', 'spring-true', 'spring-deep',
+    'summer-light', 'summer-muted', 'summer-true', 'summer-deep',
+    'autumn-light', 'autumn-muted', 'autumn-true', 'autumn-deep',
+    'winter-light', 'winter-bright', 'winter-true', 'winter-dark',
     'warm-neutral', 'cool-neutral', 'deep-dark-common']) {
     assert.ok(PERSONAL_TYPES[k], k);
     assert.ok(PERSONAL_TYPES[k].palette.length >= 4, `${k} 팔레트`);

@@ -10,6 +10,7 @@ export const RECOMMENDED_COLORS = [
 const pal = (...pairs) => pairs.map(([label, hex]) => ({ label, hex }));
 
 export const PERSONAL_TYPES = {
+  // 16타입 체계: 계절마다 라이트·트루·딥 + 봄/겨울 브라이트, 여름/가을 뮤트
   'spring-light': {
     label: '봄 웜 라이트', group: '봄 웜',
     description: '밝고 따뜻한 파스텔 계열이 잘 어울리는 타입',
@@ -19,6 +20,16 @@ export const PERSONAL_TYPES = {
     label: '봄 웜 브라이트', group: '봄 웜',
     description: '선명하고 생기 있는 웜 컬러가 잘 어울리는 타입',
     palette: pal(['코랄 레드', '#ff5349'], ['오렌지', '#f2994a'], ['비비드 옐로우', '#f7d117'], ['그린', '#27ae60'], ['코발트 블루', '#2456c8']),
+  },
+  'spring-true': {
+    label: '봄 웜 트루', group: '봄 웜',
+    description: '노란기가 또렷한 봄의 전형적인 웜 컬러가 잘 어울리는 타입',
+    palette: pal(['골든 옐로우', '#eab543'], ['코랄', '#ff7f50'], ['피치', '#ffb08a'], ['라이트 그린', '#8bc34a'], ['웜 브라운', '#8d5a33']),
+  },
+  'spring-deep': {
+    label: '봄 웜 딥', group: '봄 웜',
+    description: '봄 안에서 가장 진한 황금빛 웜 컬러가 잘 어울리는 타입',
+    palette: pal(['골드', '#c99700'], ['테라코타', '#b4552d'], ['올리브 그린', '#6b7c2e'], ['다크 브라운', '#3b2416'], ['버건디', '#6e1423']),
   },
   'summer-light': {
     label: '여름 쿨 라이트', group: '여름 쿨',
@@ -30,23 +41,53 @@ export const PERSONAL_TYPES = {
     description: '차분하고 부드러운 쿨톤이 잘 어울리는 타입',
     palette: pal(['더스티 로즈', '#c08a94'], ['모브', '#9b7b9e'], ['그레이', '#7d7d7d'], ['네이비', '#1d2a4a'], ['데님', '#2e4a6b']),
   },
+  'summer-true': {
+    label: '여름 쿨 트루', group: '여름 쿨',
+    description: '푸른기가 또렷한 여름의 전형적인 쿨 컬러가 잘 어울리는 타입',
+    palette: pal(['로즈', '#d96c85'], ['라벤더', '#a18fc7'], ['소프트 블루', '#7d9fc4'], ['그레이', '#8a8f98'], ['네이비', '#24365e']),
+  },
+  'summer-deep': {
+    label: '여름 쿨 딥', group: '여름 쿨',
+    description: '여름 안에서 가장 진한 차분한 쿨 다크가 잘 어울리는 타입',
+    palette: pal(['플럼', '#6d3b5e'], ['슬레이트 블루', '#4a5a7a'], ['다크 그레이', '#3a3a3a'], ['네이비', '#1d2a4a'], ['버건디', '#6e1423']),
+  },
+  'autumn-light': {
+    label: '가을 웜 라이트', group: '가을 웜',
+    description: '가을 안에서 가장 밝은 부드러운 웜 컬러가 잘 어울리는 타입',
+    palette: pal(['오트밀', '#d8cbb8'], ['베이지', '#c8a97e'], ['라이트 카키', '#a8a878'], ['살몬 브라운', '#c08552'], ['머스타드', '#d9a441']),
+  },
   'autumn-muted': {
     label: '가을 웜 뮤트', group: '가을 웜',
     description: '따뜻하고 차분한 어스톤이 잘 어울리는 타입',
     palette: pal(['베이지', '#c8a97e'], ['카키', '#7a7a52'], ['테라코타', '#c1663e'], ['머스타드', '#d9a441'], ['브라운', '#6b4a2f']),
+  },
+  'autumn-true': {
+    label: '가을 웜 트루', group: '가을 웜',
+    description: '황금빛 어스톤이 또렷한 가을의 전형적인 웜 컬러가 잘 어울리는 타입',
+    palette: pal(['머스타드', '#d9a441'], ['테라코타', '#b4552d'], ['올리브', '#77713a'], ['브라운', '#6b4a2f'], ['다크 브라운', '#3b2416']),
   },
   'autumn-deep': {
     label: '가을 웜 딥', group: '가을 웜',
     description: '깊고 진한 웜 컬러가 잘 어울리는 타입',
     palette: pal(['버건디', '#6e1423'], ['다크 브라운', '#3b2416'], ['테라코타', '#a34a28'], ['머스타드', '#c99700'], ['블랙', '#111111']),
   },
+  'winter-light': {
+    label: '겨울 쿨 라이트', group: '겨울 쿨',
+    description: '겨울 안에서 비교적 밝고 시원한 쿨 컬러가 잘 어울리는 타입',
+    palette: pal(['화이트', '#f5f5f5'], ['아이스 블루', '#c3d9ec'], ['라벤더', '#b8a9d9'], ['로즈핑크', '#e8a2b8'], ['네이비', '#1d2a4a']),
+  },
   'winter-bright': {
     label: '겨울 쿨 브라이트', group: '겨울 쿨',
     description: '선명하고 강한 대비의 쿨 컬러가 잘 어울리는 타입',
     palette: pal(['블랙', '#111111'], ['화이트', '#f5f5f5'], ['로열블루', '#1f3fbf'], ['푸시아', '#c2187a'], ['레드', '#d90429']),
   },
+  'winter-true': {
+    label: '겨울 쿨 트루', group: '겨울 쿨',
+    description: '푸른기가 또렷한 겨울의 전형적인 쿨 컬러가 잘 어울리는 타입',
+    palette: pal(['블랙', '#111111'], ['화이트', '#f5f5f5'], ['로열블루', '#2456c8'], ['마젠타', '#b0307a'], ['네이비', '#1d2a4a']),
+  },
   'winter-dark': {
-    label: '겨울 쿨 다크', group: '겨울 쿨',
+    label: '겨울 쿨 딥', group: '겨울 쿨',
     description: '깊고 어두운 쿨 컬러와 강한 대비가 잘 어울리는 타입',
     palette: pal(['블랙', '#111111'], ['버건디', '#6e1423'], ['네이비', '#1d2a4a'], ['데님', '#2e4a6b'], ['다크 그레이', '#3a3a3a']),
   },
