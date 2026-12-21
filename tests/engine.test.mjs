@@ -718,7 +718,7 @@ test('제외: 색상만 제외/종류 전부 제외가 모든 슬롯에 적용�
     { subs: ['코트'], items: ['a|b'] });
 });
 
-test('살 옷: 위시리스트 중복 방지와 잘못된 데이터 정규화', () => {
+test('위시리스트: 중복 방지와 잘못된 데이터 정규화', () => {
   const list = normalizeWishlist([
     { subCategory: '터틀넥', colorName: '버건디', name: '버건디 터틀넥', hex: '#6e1423' },
     { subCategory: '터틀넥', colorName: '버건디', name: '중복', hex: '#000000' },

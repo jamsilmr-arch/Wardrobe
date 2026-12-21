@@ -1544,7 +1544,7 @@ export function normalizeExclusions(exclusions) {
   const items = Array.isArray(exclusions?.items) ? exclusions.items.filter((s) => typeof s === 'string' && s.includes('|')) : [];
   return { subs: [...new Set(subs)], items: [...new Set(items)] };
 }
-/** Wishlist ("살 옷") entries: [{ subCategory, colorName, name, hex }], deduped. */
+/** Wishlist entries: [{ subCategory, colorName, name, hex }], deduped. */
 export function normalizeWishlist(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
