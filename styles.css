@@ -331,3 +331,18 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
 }
 .saved-meta { font-size: 12px; color: var(--muted); }
 .save-btn[disabled] { opacity: 0.55; }
+
+/* mood label + saved pin board */
+.mood-chip {
+  display: inline-block; padding: 3px 10px; border-radius: 999px;
+  background: linear-gradient(135deg, #e50914, #8f0f1d); color: #fff;
+  font-size: 12px; font-weight: 800; letter-spacing: 0.04em; vertical-align: 2px;
+}
+.pin-board { columns: 2; column-gap: 12px; }
+.pin-card { break-inside: avoid; margin-bottom: 12px; padding: 12px; border-left: none; border-radius: 18px; }
+.pin-card .outfit-items { flex-wrap: wrap; overflow: visible; gap: 6px; }
+.pin-card .outfit-item { flex: 1 1 42%; }
+.pin-card .outfit-item .visual { height: 76px; }
+.pin-card .outfit-item .name { font-size: 11px; }
+.pin-card .btn-row .btn { min-height: 38px; padding: 7px 12px; font-size: 13px; }
+@media (max-width: 380px) { .pin-board { columns: 2; column-gap: 9px; } .pin-card { padding: 9px; } }

@@ -2,8 +2,8 @@ import {
   PERSONAL_TYPES, recommendVirtualOutfits, serializeOutfit, deserializeSavedOutfit,
   classifyPersonalColor, rgbToHex, silhouetteSvg, garmentPhotoSvg,
   normalizeGender, recommendPerfume, PERFUME_TPO,
-} from './engine.js?v=9';
-import { GARMENT_PHOTOS } from './garment-photos.js?v=2';
+} from './engine.js?v=10';
+import { GARMENT_PHOTOS } from './garment-photos.js?v=3';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -154,6 +154,7 @@ function renderHome() {
 const BREAKDOWN_LABELS = [
   ['personal', '퍼스널 컬러', 40], ['weather', '날씨', 30],
   ['harmony', '컬러 조화', 15], ['fit', '핏·언턱', 10], ['recency', '기본', 5],
+  ['rules', '스타일 룰', 5],
 ];
 
 // Refresh exclusion resets whenever weather or profile changes.
@@ -191,14 +192,14 @@ function renderRecommendations() {
   box.innerHTML = outfits.map((o, idx) => `
     <article class="card outfit-card">
       <div class="outfit-head">
-        <strong>추천 ${idx + 1} · ${esc(band.label)} 구간</strong>
+        <strong>추천 ${idx + 1} · ${esc(band.label)} 구간</strong> <span class="mood-chip">${esc(o.mood || '')}</span>
         <span class="outfit-score">${o.total}점</span>
       </div>
       ${outfitItemsHtml(o.items)}
       <div class="breakdown">
         ${BREAKDOWN_LABELS.map(([key, label, max]) => `
           <div class="breakdown-row"><span>${label}</span>
-            <div class="bar"><div style="width:${Math.round((o.breakdown[key] / max) * 100)}%"></div></div>
+            <div class="bar"><div style="width:${Math.max(0, Math.min(100, Math.round((o.breakdown[key] / max) * 100)))}%"></div></div>
             <span>${o.breakdown[key]}/${max}</span></div>`).join('')}
       </div>
       <ul class="reasons">${o.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
@@ -232,17 +233,17 @@ function renderSavedOutfits() {
     box.innerHTML = '<div class="card empty"><p class="muted">아직 저장한 조합이 없습니다. 마음에 드는 색 조합에서 "이 조합 저장"을 눌러보세요.</p></div>';
     return;
   }
-  box.innerHTML = savedOutfits.map((s, idx) => `
-    <article class="card outfit-card">
+  box.innerHTML = `<div class="pin-board">${savedOutfits.map((s, idx) => `
+    <article class="card outfit-card pin-card">
       <div class="outfit-head">
-        <strong>저장한 조합</strong>
+        <strong><span class="mood-chip">${esc(s.mood || '캐주얼')}</span></strong>
         <span class="saved-meta">${s.score != null ? `${s.score}점 · ` : ''}${s.savedAt ? esc(s.savedAt.slice(0, 10)) : ''}</span>
       </div>
       ${outfitItemsHtml(s.items)}
       <div class="btn-row">
         <button class="btn danger delete-saved-btn" data-idx="${idx}" type="button">삭제</button>
       </div>
-    </article>`).join('');
+    </article>`).join('')}</div>`;
   box.querySelectorAll('.delete-saved-btn').forEach((btn) => btn.addEventListener('click', () => {
     savedOutfits = savedOutfits.filter((_, i) => i !== Number(btn.dataset.idx));
     persistSavedOutfits();
