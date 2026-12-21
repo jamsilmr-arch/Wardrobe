@@ -105,15 +105,17 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
   color: rgba(255, 255, 255, 0.92); font-size: 13px; font-weight: 600;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7); padding: 6px; text-align: center;
 }
-.checkerboard {
+/* 옷이 놓이는 면: 가이드 플랫레이의 따뜻한 회베이지 콘크리트 */
+.checkerboard, .silhouette-wrap, .preview {
+  background-color: #c6bba9;
   background-image:
-    linear-gradient(45deg, #2c2c2e 25%, transparent 25%),
-    linear-gradient(-45deg, #2c2c2e 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #2c2c2e 75%),
-    linear-gradient(-45deg, transparent 75%, #2c2c2e 75%);
-  background-size: 16px 16px;
-  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
-  background-color: #141414;
+    radial-gradient(ellipse 90% 70% at 50% 28%, rgba(255, 250, 240, 0.5), rgba(255, 250, 240, 0) 62%),
+    radial-gradient(ellipse 55% 40% at 18% 82%, rgba(120, 104, 84, 0.20), rgba(120, 104, 84, 0) 70%),
+    radial-gradient(ellipse 48% 36% at 86% 14%, rgba(120, 104, 84, 0.16), rgba(120, 104, 84, 0) 70%),
+    radial-gradient(ellipse 120% 90% at 50% 115%, rgba(96, 82, 64, 0.28), rgba(96, 82, 64, 0) 60%),
+    repeating-linear-gradient(93deg, rgba(90, 76, 58, 0.045) 0 2px, transparent 2px 7px),
+    repeating-linear-gradient(4deg, rgba(255, 255, 255, 0.05) 0 2px, transparent 2px 9px),
+    linear-gradient(160deg, #d3c8b6 0%, #c2b5a1 52%, #b3a48d 100%);
 }
 .breakdown { margin: 10px 0; }
 .breakdown-row {
@@ -271,11 +273,7 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
 .form-grid-3 { grid-template-columns: 1fr 1fr 1fr; }
 #category-path-preview { margin: -6px 0 14px; color: #ffb3b8; font-weight: 600; }
 .preview-note { margin: 0 0 14px; }
-.silhouette-wrap {
-  background: radial-gradient(ellipse 85% 75% at 50% 32%, #2e2e33, #121214 78%);
-}
 .visual svg.silhouette { width: 100%; height: 100%; display: block; }
-.preview { background: radial-gradient(ellipse 85% 75% at 50% 32%, #333338, #141416 78%); }
 .preview svg.silhouette { height: 100%; max-width: 100%; display: block; }
 .outfit-item .visual svg.silhouette { padding: 4px; }
 .item-card .visual svg.silhouette { padding: 6px; }

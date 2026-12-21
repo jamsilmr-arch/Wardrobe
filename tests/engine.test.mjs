@@ -259,3 +259,19 @@ test('실루엣: 색상별 그라데이션 id와 바닥 그림자', () => {
   assert.ok(a.includes('<ellipse'), '바닥 그림자');
   assert.ok(a.includes('<linearGradient'));
 });
+
+test('실루엣: 원단 질감 패턴과 문구 없음 (플랫레이 가이드)', () => {
+  const knit = silhouetteSvg('가디건', '#161616');
+  const denim = silhouetteSvg('와이드 데님', '#3d4a57');
+  const wool = silhouetteSvg('더블코트', '#5a3a22');
+  for (const svg of [knit, denim, wool]) {
+    assert.ok(svg.includes('<pattern'), '원단 질감 패턴');
+    assert.ok(svg.includes('url(#sil-'), '패턴/그라데이션 참조');
+    assert.ok(!svg.includes('<text'), '옷 이미지 안 문구 없음');
+    assert.ok(svg.includes('id="sil-shadow"'), '부드러운 바닥 그림자');
+  }
+  // 원단별 패턴은 서로 다르다
+  const pat = (svg) => svg.match(/<pattern[\s\S]*?<\/pattern>/)[0].replace(/sil-[0-9a-f]+/g, 'X');
+  assert.notEqual(pat(knit), pat(denim));
+  assert.notEqual(pat(denim), pat(wool));
+});
