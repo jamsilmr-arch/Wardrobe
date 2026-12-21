@@ -2,8 +2,8 @@ import {
   PERSONAL_TYPES, recommendVirtualOutfits, serializeOutfit, deserializeSavedOutfit,
   classifyPersonalColor, rgbToHex, silhouetteSvg, garmentPhotoSvg,
   normalizeGender, recommendPerfume, PERFUME_TPO, normalizeExclusions, normalizeWishlist,
-  PERSONAL_QUIZ, inferPersonalType,
-} from './engine.js?v=16';
+  PERSONAL_QUIZ, inferPersonalType, normalizeAgeGroup, ageGroupLabel,
+} from './engine.js?v=17';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=3';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
@@ -26,6 +26,7 @@ function normalizeProfile(p) {
   return {
     typeKey: (p && p.typeKey) || 'deep-dark-common',
     gender: normalizeGender(p && p.gender),
+    ageGroup: normalizeAgeGroup(p && p.ageGroup),
   };
 }
 let profile = normalizeProfile(loadJson('wardrobe-profile', null));
@@ -172,7 +173,7 @@ const BREAKDOWN_LABELS = [
 // Refresh exclusion resets whenever weather or profile changes.
 function recommendationSignature() {
   return [weather.temp, weather.feelsLike, weather.precipProb, weather.humidity,
-    profile.typeKey, profile.gender,
+    profile.typeKey, profile.gender, profile.ageGroup,
     exclusions.subs.join(','), exclusions.items.join(',')].join('|');
 }
 
@@ -635,15 +636,31 @@ function setGender(gender) {
   profile = { ...profile, gender: normalizeGender(gender) };
   saveJson('wardrobe-profile', profile);
   renderAll();
-  toast(profile.gender === 'female' ? '여성복 대표 사진으로 변경' : '남성복 대표 사진으로 변경');
+  toast(profile.gender === 'female' ? '여성복 사진으로 변경' : '남성복 사진으로 변경');
 }
 document.querySelectorAll('.gender-btn').forEach((b) => {
   b.addEventListener('click', () => setGender(b.dataset.gender));
 });
 
+function setAgeGroup(ageGroup) {
+  profile = { ...profile, ageGroup: normalizeAgeGroup(ageGroup || null) };
+  saveJson('wardrobe-profile', profile);
+  renderAll();
+  toast(profile.ageGroup ? `${ageGroupLabel(profile.ageGroup)} 룩으로 추천` : '나이대 선택 해제 — 전체 기준 추천');
+}
+document.querySelectorAll('.age-btn').forEach((b) => {
+  b.addEventListener('click', () => setAgeGroup(b.dataset.age));
+});
+
 function renderProfile() {
   document.querySelectorAll('.gender-btn').forEach((b) => {
     const active = b.dataset.gender === profile.gender;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-pressed', String(active));
+  });
+  document.querySelectorAll('.age-btn').forEach((b) => {
+    const active = (b.dataset.age || null) === profile.ageGroup
+      || (!b.dataset.age && !profile.ageGroup);
     b.classList.toggle('active', active);
     b.setAttribute('aria-pressed', String(active));
   });
@@ -653,6 +670,14 @@ function renderProfile() {
   chip.textContent = isSet ? current.label : '퍼스널컬러 선택';
   chip.classList.toggle('unset', !isSet);
   chip.setAttribute('aria-label', isSet ? `퍼스널 컬러 ${current.label}, 눌러서 변경` : '퍼스널컬러 선택하기');
+  $('profile-summary').innerHTML = `
+    <div class="profile-summary-head">
+      <strong>${isSet ? current.label : '타입 미선택'}</strong>
+      <span class="muted">${profile.gender === 'female' ? '여성복' : '남성복'} · ${ageGroupLabel(profile.ageGroup)}</span>
+    </div>
+    ${isSet ? `<div class="swatches">${current.palette.map((c) =>
+      `<div class="swatch"><div style="background:${c.hex}"></div>${c.label}</div>`).join('')}</div>`
+      : '<p class="muted">아래 테스트·사진 분석으로 타입을 찾거나 직접 선택하세요.</p>'}`;
   const groups = [...new Set(Object.values(PERSONAL_TYPES).map((t) => t.group))];
   $('type-options').innerHTML = groups.map((g) => `
     <div class="type-group">

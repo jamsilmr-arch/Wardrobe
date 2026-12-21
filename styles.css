@@ -375,3 +375,17 @@ button.outfit-item.excludable .name { display: block; }
 }
 .quiz-option.selected { border-color: var(--burgundy-bright); box-shadow: 0 0 0 1px var(--burgundy-bright); }
 .quiz-swatch { display: block; height: 64px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14); }
+
+/* profile menu reorganization */
+.profile-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; margin: 14px 0 4px; font-size: 14px;
+}
+.profile-row-age { align-items: flex-start; }
+.age-toggle { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.age-toggle .age-btn { min-height: 40px; }
+.profile-summary-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+}
+.profile-summary-head strong { font-size: 18px; }
+.method-title { margin: 0 0 8px; font-size: 15px; color: #e50914; }

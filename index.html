@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon.svg">
-<link rel="stylesheet" href="styles.css?v=20">
+<link rel="stylesheet" href="styles.css?v=21">
 </head>
 <body>
 <main id="main">
@@ -70,19 +70,32 @@
 
   <!-- 퍼스널 컬러 -->
   <section id="view-color" class="view">
-    <h2 class="section-title">프로필</h2>
+    <h2 class="section-title">내 프로필</h2>
     <div class="card">
-      <div class="gender-row"><span>대표 사진 성별</span>
-      <div class="gender-toggle" role="group" aria-label="대표 사진 성별">
-        <button class="chip-btn gender-btn" data-gender="male" type="button">남성</button>
-        <button class="chip-btn gender-btn" data-gender="female" type="button">여성</button>
+      <div id="profile-summary"></div>
+      <div class="profile-row"><span>대표 옷 사진</span>
+        <div class="gender-toggle" role="group" aria-label="대표 옷 사진">
+          <button class="chip-btn gender-btn" data-gender="male" type="button">남성복</button>
+          <button class="chip-btn gender-btn" data-gender="female" type="button">여성복</button>
+        </div>
       </div>
+      <p class="muted">추천 조합에 보이는 옷 사진이 남성복/여성복 중 선택한 쪽으로 바뀝니다.</p>
+      <div class="profile-row profile-row-age"><span>나이대</span>
+        <div class="age-toggle" role="group" aria-label="나이대">
+          <button class="chip-btn age-btn" data-age="" type="button">선택 안 함</button>
+          <button class="chip-btn age-btn" data-age="teens" type="button">10대</button>
+          <button class="chip-btn age-btn" data-age="20s" type="button">20대</button>
+          <button class="chip-btn age-btn" data-age="30s" type="button">30대</button>
+          <button class="chip-btn age-btn" data-age="40s" type="button">40대</button>
+          <button class="chip-btn age-btn" data-age="50plus" type="button">50대 이상</button>
+        </div>
       </div>
-      <p class="muted">추천 조합과 저장한 조합의 대표 제품 사진이 선택한 성별 사진으로 바뀝니다.</p>
+      <p class="muted">나이대에 맞는 룩(캐주얼·클래식 등)에 가중치를 줍니다. 선택 안 함이면 전체 기준으로 추천합니다.</p>
     </div>
 
-    <h2 class="section-title">퍼스널 컬러 테스트</h2>
+    <h2 class="section-title">내 타입 찾기</h2>
     <div class="card">
+      <h3 class="method-title">방법 1 · 퍼스널 컬러 테스트</h3>
       <p>내 타입을 모르면 <strong>12문항 색상 테스트</strong>로 추정해 보세요. 각 문항에서 얼굴에 더 잘 어울리는 색을 고르면 됩니다.</p>
       <p class="muted">선호 색 선택 기반 추정이라 실제 진단과 다를 수 있습니다.</p>
       <div class="btn-row">
@@ -90,9 +103,8 @@
       </div>
       <div id="quiz-box" hidden></div>
     </div>
-
-    <h2 class="section-title">퍼스널 컬러 분석</h2>
     <div class="card">
+      <h3 class="method-title">방법 2 · 얼굴 사진 분석</h3>
       <p>얼굴 사진을 올리면 <strong>이 기기 브라우저 안에서만</strong> 분석합니다. 사진은 업로드·저장되지 않습니다.</p>
       <p class="muted">순서대로 <strong>볼 → 이마 → 목 → 머리카락</strong> 지점을 탭하세요. 조명·화이트밸런스·필터·메이크업에 따라 결과가 달라지는 <strong>추정</strong>이며, 확정 진단이 아닙니다.</p>
       <label class="btn ghost file-btn">얼굴 사진 선택
@@ -110,8 +122,9 @@
       <div id="analysis-result"></div>
     </div>
 
-    <h2 class="section-title">타입 수동 선택</h2>
+    <h2 class="section-title">타입 직접 선택</h2>
     <div class="card">
+      <p class="muted">이미 타입을 알고 있으면 직접 고르세요. 선택한 타입의 팔레트가 포인트 색상과 퍼스널 컬러 점수에 반영됩니다.</p>
       <div id="type-options"></div>
       <div id="type-palette" class="type-palette"></div>
     </div>
@@ -128,6 +141,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=23"></script>
+<script type="module" src="app.js?v=24"></script>
 </body>
 </html>

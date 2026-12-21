@@ -951,3 +951,58 @@ test('퍼스널 컬러 테스트 추론: 웜딥→가을 딥 계열, 쿨라이�
   assert.equal(inferPersonalType(Array(12).fill(9)), null);
   assert.equal(inferPersonalType(null), null);
 });
+
+
+import { AGE_GROUPS, normalizeAgeGroup, ageGroupLabel, ageItemPoints, ageAdjustment, recommendVirtualOutfits as recommendVirtualAge } from '../engine.js';
+
+test('나이대: 정규화와 라벨', () => {
+  assert.deepEqual(AGE_GROUPS.map((g) => g.label),
+    ['10대', '20대', '30대', '40대', '50대 이상']);
+  assert.equal(normalizeAgeGroup('30s'), '30s');
+  assert.equal(normalizeAgeGroup('50plus'), '50plus');
+  assert.equal(normalizeAgeGroup(''), null);
+  assert.equal(normalizeAgeGroup(undefined), null);
+  assert.equal(normalizeAgeGroup('60s'), null);
+  assert.equal(ageGroupLabel(null), '선택 안 함');
+  assert.equal(ageGroupLabel('40s'), '40대');
+});
+
+test('나이대 가중치: 젊을수록 캐주얼, 높을수록 클래식 (하드 제외 없음)', () => {
+  const hoodie = { subCategory: '후드티', category: '상의', colorName: '그레이', hex: '#7d7d7d' };
+  const coat = { subCategory: '싱글코트', category: '아우터', colorName: '블랙', hex: '#111111' };
+  const derby = { subCategory: '더비슈즈', category: '신발', colorName: '블랙', hex: '#111111' };
+  assert.ok(ageItemPoints(hoodie, 'teens') > 0);
+  assert.ok(ageItemPoints(hoodie, '50plus') < 0);
+  assert.ok(ageItemPoints(coat, '40s') > 0);
+  assert.ok(ageItemPoints(coat, 'teens') < 0);
+  assert.ok(ageItemPoints(derby, '50plus') >= 0);
+  assert.equal(ageItemPoints(hoodie, null), 0);
+  // 포인트 채도: 선명한 색은 젊을수록 가점, 높을수록 감점
+  const vivid = { subCategory: '라운드넥 니트', category: '상의', colorName: '레드', hex: '#d90429' };
+  assert.ok(ageItemPoints(vivid, '20s') > ageItemPoints(vivid, '50plus'));
+  // 총합 캡
+  const many = Array(10).fill(hoodie);
+  assert.ok(ageAdjustment(many, 'teens').points <= 8);
+  assert.ok(ageAdjustment(many, '50plus').points >= -8);
+  assert.equal(ageAdjustment(many, null).points, 0);
+  // 룰 조정에도 반영되고 이유가 남는다
+  const rules = outfitRuleAdjustment([coat, derby], null, '40s');
+  assert.ok(rules.details.agePoints > 0);
+  assert.ok(rules.reasons.some((r) => r.includes('40대 룩 가중치')));
+});
+
+test('나이대 추천: 같은 조건에서 10대와 50대 조합이 달라진다', () => {
+  const weather = { temp: 2, feelsLike: 0, precipProb: 10, humidity: 40 };
+  const teen = recommendVirtualAge(weather, { typeKey: 'autumn-deep', ageGroup: 'teens' });
+  const senior = recommendVirtualAge(weather, { typeKey: 'autumn-deep', ageGroup: '50plus' });
+  const teenSubs = teen.outfits.flatMap((o) => o.items.map((i) => i.subCategory));
+  const seniorSubs = senior.outfits.flatMap((o) => o.items.map((i) => i.subCategory));
+  assert.notDeepEqual(teenSubs, seniorSubs);
+  assert.ok(teenSubs.some((s) => ['후드티', '맨투맨', '캔버스 스니커즈', '러닝화'].includes(s)),
+    teenSubs.join(','));
+  assert.ok(!seniorSubs.includes('후드티') && !seniorSubs.includes('러닝화'),
+    seniorSubs.join(','));
+  for (const o of [...teen.outfits, ...senior.outfits]) {
+    assert.ok(Number.isInteger(o.total), `총점 정수: ${o.total}`);
+  }
+});
