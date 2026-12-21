@@ -292,13 +292,18 @@ function renderRecommendations() {
   box.innerHTML = `<div class="outfit-carousel" id="outfit-carousel">${loadedOutfits
     .map((o, idx) => outfitCardHtml(o, idx)).join('')}</div>
     <div class="carousel-indicator" aria-label="추천 카드 위치">
+      <button class="carousel-arrow carousel-prev" type="button" aria-label="이전 조합">‹</button>
       <span class="carousel-count">${outfitCarouselIndex + 1}번째 조합</span>
+      <button class="carousel-arrow carousel-next" type="button" aria-label="다음 조합">›</button>
     </div>`;
   const carousel = box.querySelector('#outfit-carousel');
   const count = box.querySelector('.carousel-count');
+  const prevBtn = box.querySelector('.carousel-prev');
+  const nextBtn = box.querySelector('.carousel-next');
   carousel.querySelectorAll('.outfit-card').forEach(bindOutfitCard);
   const syncIndicator = () => {
     count.textContent = `${outfitCarouselIndex + 1}번째 조합`;
+    prevBtn.disabled = outfitCarouselIndex <= 0;
   };
   const maybeAppend = () => {
     if (appendingOutfits || outfitInsufficient) return;
@@ -331,6 +336,61 @@ function renderRecommendations() {
       maybeAppend();
     });
   }, { passive: true });
+  // Web (mouse) controls: arrow buttons move one card; drag-to-scroll with
+  // click suppression so dragging never opens the item menu / save button.
+  const goToCard = (idx) => {
+    const cards = carousel.querySelectorAll('.outfit-card');
+    const target = Math.max(0, Math.min(cards.length - 1, idx));
+    carousel.scrollTo({ left: cards[target].offsetLeft - 16, behavior: 'smooth' });
+    outfitCarouselIndex = target;
+    syncIndicator();
+    maybeAppend();
+  };
+  prevBtn.addEventListener('click', () => goToCard(outfitCarouselIndex - 1));
+  nextBtn.addEventListener('click', () => goToCard(outfitCarouselIndex + 1));
+  syncIndicator();
+  let drag = null;
+  let suppressClickUntil = 0;
+  carousel.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    drag = { x: e.clientX, left: carousel.scrollLeft, moved: false };
+  });
+  carousel.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    if (!drag.moved && Math.abs(dx) < 6) return;
+    drag.moved = true;
+    carousel.classList.add('dragging');
+    try { carousel.setPointerCapture(e.pointerId); } catch { /* noop */ }
+    carousel.scrollLeft = drag.left - dx;
+  });
+  const endDrag = () => {
+    if (!drag) return;
+    if (drag.moved) {
+      suppressClickUntil = Date.now() + 250;
+      carousel.classList.remove('dragging');
+      // Settle on the nearest card (scroll-snap is off while dragging).
+      const cards = carousel.querySelectorAll('.outfit-card');
+      if (cards.length > 1) {
+        const step = cards[1].offsetLeft - cards[0].offsetLeft;
+        goToCard(Math.round((carousel.scrollLeft + 16 - cards[0].offsetLeft) / step));
+      }
+    }
+    drag = null;
+  };
+  carousel.addEventListener('pointerup', endDrag);
+  carousel.addEventListener('pointercancel', endDrag);
+  carousel.addEventListener('pointerleave', endDrag);
+  carousel.addEventListener('click', (e) => {
+    if (Date.now() < suppressClickUntil) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  carousel.addEventListener('dragstart', (e) => e.preventDefault());
+  // Shift+wheel scrolls horizontally; plain wheel keeps page scrolling.
+  carousel.addEventListener('wheel', (e) => {
+    if (!e.shiftKey) return;
+    e.preventDefault();
+    carousel.scrollLeft += (e.deltaY || e.deltaX);
+  }, { passive: false });
   if (outfitCarouselIndex > 0) {
     const cards = carousel.querySelectorAll('.outfit-card');
     carousel.scrollLeft = cards[outfitCarouselIndex].offsetLeft - 16;
@@ -357,7 +417,7 @@ function savedCardHtml(sv, idx) {
 }
 
 function renderSavedOutfits() {
-  // Home pin board and the saved-only tab share the same list/count.
+  // Saved outfits live only in the saved tab.
   const badge = $('saved-nav-badge');
   badge.textContent = String(savedOutfits.length);
   badge.hidden = !savedOutfits.length;
@@ -365,7 +425,7 @@ function renderSavedOutfits() {
   const empty = '<div class="card empty"><p class="muted">아직 저장한 조합이 없습니다. 마음에 드는 색 조합에서 "이 조합 저장"을 눌러보세요.</p></div>';
   const html = savedOutfits.length
     ? `<div class="pin-board">${savedOutfits.map(savedCardHtml).join('')}</div>` : empty;
-  for (const box of [$('saved-outfits'), $('saved-only-outfits')]) {
+  for (const box of [$('saved-only-outfits')]) {
     box.innerHTML = html;
     box.querySelectorAll('.delete-saved-btn').forEach((btn) => btn.addEventListener('click', () => {
       savedOutfits = savedOutfits.filter((_, i) => i !== Number(btn.dataset.idx));

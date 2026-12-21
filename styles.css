@@ -94,6 +94,20 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
   scrollbar-width: none; -webkit-overflow-scrolling: touch;
 }
 .outfit-carousel::-webkit-scrollbar { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .outfit-carousel { cursor: grab; }
+}
+.outfit-carousel.dragging {
+  cursor: grabbing; scroll-snap-type: none; user-select: none;
+}
+.outfit-carousel.dragging * { pointer-events: none; }
+.carousel-arrow {
+  width: 36px; height: 36px; border-radius: 999px; flex: none;
+  border: 1px solid var(--border); background: var(--surface-2);
+  color: var(--text, #f2f0ec); font-size: 22px; line-height: 1; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.carousel-arrow:disabled { opacity: 0.35; cursor: default; }
 .outfit-carousel .outfit-card {
   flex: 0 0 86%; scroll-snap-align: start; margin-bottom: 0;
 }
@@ -251,7 +265,7 @@ button.outfit-item.excludable .name { display: block; }
   position: fixed; left: 50%; transform: translateX(-50%);
   bottom: 0; width: 100%; max-width: 560px; height: var(--nav-h);
   padding-bottom: env(safe-area-inset-bottom);
-  display: grid; grid-template-columns: repeat(2, 1fr);
+  display: grid; grid-template-columns: repeat(3, 1fr);
   background: rgba(10, 10, 10, 0.97);
   border-top: 1px solid var(--border);
   z-index: 50;
@@ -259,6 +273,7 @@ button.outfit-item.excludable .name { display: block; }
 .nav-btn {
   background: none; border: none; color: var(--muted);
   font-size: 14px; cursor: pointer; min-height: 52px;
+  min-width: 0; padding: 0 4px; white-space: nowrap; overflow: hidden;
 }
 .nav-btn.active { color: #e50914; font-weight: 800; box-shadow: inset 0 2px 0 var(--burgundy-bright); }
 .nav-badge {
