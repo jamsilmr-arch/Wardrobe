@@ -1006,3 +1006,72 @@ test('나이대 추천: 같은 조건에서 10대와 50대 조합이 달라진�
     assert.ok(Number.isInteger(o.total), `총점 정수: ${o.total}`);
   }
 });
+
+import {
+  OUTFIT_TPO, normalizeOutfitTpo, outfitTpoLabel, tpoItemPoints, tpoAdjustment,
+  recommendVirtualOutfits as recommendVirtualTpo,
+} from '../engine.js';
+
+test('코디 목적: 정규화와 라벨', () => {
+  assert.deepEqual(OUTFIT_TPO.map((t) => t.label), ['일상', '출근', '데이트', '운동']);
+  assert.equal(normalizeOutfitTpo('work'), 'work');
+  assert.equal(normalizeOutfitTpo('workout'), 'workout');
+  assert.equal(normalizeOutfitTpo(undefined), 'daily');
+  assert.equal(normalizeOutfitTpo('party'), 'daily');
+  assert.equal(outfitTpoLabel('date'), '데이트');
+  assert.equal(outfitTpoLabel(null), '일상');
+});
+
+test('코디 목적 가중치: 출근/데이트/운동 방향', () => {
+  const hoodie = { subCategory: '후드티', category: '상의', colorName: '그레이', hex: '#7d7d7d' };
+  const blazer = { subCategory: '블레이저', category: '상의', colorName: '네이비', hex: '#1d2a4a' };
+  const derby = { subCategory: '더비슈즈', category: '신발', colorName: '블랙', hex: '#111111' };
+  const chelsea = { subCategory: '첼시부츠', category: '신발', colorName: '블랙', hex: '#111111' };
+  const runner = { subCategory: '러닝화', category: '신발', colorName: '화이트', hex: '#f5f5f5' };
+  const burgundyTop = { subCategory: '터틀넥', category: '상의', colorName: '버건디', hex: '#6e1423' };
+  assert.ok(tpoItemPoints(blazer, 'work') > 0);
+  assert.ok(tpoItemPoints(hoodie, 'work') < 0);
+  assert.ok(tpoItemPoints(derby, 'work') > tpoItemPoints(chelsea, 'work'));
+  assert.ok(tpoItemPoints(chelsea, 'date') > tpoItemPoints(derby, 'date'));
+  assert.ok(tpoItemPoints(hoodie, 'date') < 0);
+  assert.ok(tpoItemPoints(hoodie, 'workout') > 0);
+  assert.ok(tpoItemPoints(runner, 'workout') > 0);
+  assert.equal(tpoItemPoints(hoodie, 'daily'), 0);
+  // 데이트: 포인트 1개 존재 가점, 버건디 포인트 추가 가점
+  const withPoint = tpoAdjustment([burgundyTop, chelsea], 'date');
+  const noPoint = tpoAdjustment([{ ...burgundyTop, colorName: '블랙', hex: '#111111' }, chelsea], 'date');
+  assert.ok(withPoint.points > noPoint.points);
+  assert.ok(withPoint.reasons.some((r) => r.includes('데이트 룩 가중치')));
+  assert.equal(tpoAdjustment([hoodie], 'daily').points, 0);
+  // 총합 캡
+  assert.ok(tpoAdjustment(Array(10).fill(hoodie), 'workout').points <= 10);
+  assert.ok(tpoAdjustment(Array(10).fill(hoodie), 'work').points >= -10);
+});
+
+test('코디 목적 추천: 같은 조건에서 일상/출근/데이트/운동 1위가 달라진다', () => {
+  const weather = { temp: 4, feelsLike: 2, precipProb: 10, humidity: 40 };
+  const profile = { typeKey: 'autumn-deep', ageGroup: '30s' };
+  const tops = {};
+  for (const tpo of ['daily', 'work', 'date', 'workout']) {
+    const r = recommendVirtualTpo(weather, { ...profile, tpo });
+    assert.equal(r.outfits.length, 3, tpo);
+    tops[tpo] = r.outfits[0].items.map((i) => i.subCategory).join(',');
+    for (const o of r.outfits) assert.ok(Number.isInteger(o.total));
+  }
+  assert.equal(new Set(Object.values(tops)).size, 4, JSON.stringify(tops));
+  // 운동: 코트/블레이저/구두/머플러/벨트 없음, 러닝화·캔버스 중심
+  const workout = recommendVirtualTpo(weather, { ...profile, tpo: 'workout' });
+  const workoutSubs = workout.outfits.flatMap((o) => o.items.map((i) => i.subCategory));
+  for (const banned of ['발마칸코트', '싱글코트', '더블코트', '오버코트', '트렌치코트',
+    '블레이저', '더비슈즈', '로퍼', '니트 머플러', '울 머플러', '체크 머플러',
+    '가죽벨트', '스웨이드벨트']) {
+    assert.ok(!workoutSubs.includes(banned), banned);
+  }
+  assert.ok(workoutSubs.some((s) => s === '러닝화' || s === '캔버스 스니커즈'));
+  assert.ok(workout.outfits[0].reasons.some((r) => r.includes('운동 룩 가중치')));
+  // 출근/데이트 이유 문구
+  const work = recommendVirtualTpo(weather, { ...profile, tpo: 'work' });
+  assert.ok(work.outfits[0].reasons.some((r) => r.includes('출근 룩 가중치')));
+  const date = recommendVirtualTpo(weather, { ...profile, tpo: 'date' });
+  assert.ok(date.outfits[0].reasons.some((r) => r.includes('데이트 룩 가중치')));
+});

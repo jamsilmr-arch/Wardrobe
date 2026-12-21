@@ -3,7 +3,8 @@ import {
   classifyPersonalColor, rgbToHex, silhouetteSvg, garmentPhotoSvg,
   normalizeGender, recommendPerfume, PERFUME_TPO, normalizeExclusions, normalizeWishlist,
   PERSONAL_QUIZ, inferPersonalType, normalizeAgeGroup, ageGroupLabel,
-} from './engine.js?v=17';
+  normalizeOutfitTpo, outfitTpoLabel,
+} from './engine.js?v=18';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=3';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
@@ -31,6 +32,7 @@ function normalizeProfile(p) {
 }
 let profile = normalizeProfile(loadJson('wardrobe-profile', null));
 let weather = { temp: 2, feelsLike: 0, min: -2, max: 6, precipProb: 10, humidity: null, precipitation: 0, loaded: false, label: '날씨 불러오는 중…' };
+let outfitTpo = 'daily'; // 코디 목적 (일상/출근/데이트/운동)
 let perfumeTpo = 'daily';
 let perfumeRotate = 0; // cycles eligible perfume families (outfit refresh / 다른 계열 보기)
 let topOutfitItems = []; // today's #1 combination, feeds perfume OOTD matching
@@ -38,6 +40,12 @@ let outfitPageState = null; // refresh exclusion state (opaque, from engine)
 let outfitPageCache = null;
 let outfitPageSignature = null;
 let outfitPageNotice = '';
+let outfitCarouselIndex = 0; // current carousel card (preserved on re-render)
+let loadedOutfits = []; // every combination appended to the infinite swipe so far
+let outfitBand = null;
+let outfitTotalCombos = 0;
+let outfitInsufficient = false;
+let appendingOutfits = false;
 let savedOutfits = (loadJson(SAVED_KEY, []) || [])
   .map(deserializeSavedOutfit).filter(Boolean);
 let exclusions = normalizeExclusions(loadJson(EXCLUDED_KEY, null));
@@ -173,73 +181,160 @@ const BREAKDOWN_LABELS = [
 // Refresh exclusion resets whenever weather or profile changes.
 function recommendationSignature() {
   return [weather.temp, weather.feelsLike, weather.precipProb, weather.humidity,
-    profile.typeKey, profile.gender, profile.ageGroup,
+    profile.typeKey, profile.gender, profile.ageGroup, outfitTpo,
     exclusions.subs.join(','), exclusions.items.join(',')].join('|');
 }
 
+function outfitCardHtml(o, idx) {
+  const saved = savedOutfits.some((sv) => sv.id === o.key);
+  return `
+    <article class="card outfit-card" data-idx="${idx}">
+      <div class="outfit-head">
+        <strong>${idx + 1}번째 조합 · ${esc(outfitBand.label)} 구간</strong>
+        <span class="outfit-score">${o.total}점</span>
+      </div>
+      ${outfitItemsHtml(o.items, true)}
+      <div class="btn-row outfit-actions">
+        <button class="btn primary save-btn" data-idx="${idx}" type="button" ${saved ? 'disabled' : ''}>
+          ${saved ? '저장됨' : '이 조합 저장'}
+        </button>
+        <button class="btn ghost detail-toggle" type="button" aria-expanded="false">점수 상세 보기</button>
+      </div>
+      <div class="outfit-detail" hidden>
+        <div class="breakdown">
+          ${BREAKDOWN_LABELS.map(([key, label, max]) => `
+            <div class="breakdown-row"><span>${label}</span>
+              <div class="bar"><div style="width:${Math.max(0, Math.min(100, Math.round((o.breakdown[key] / max) * 100)))}%"></div></div>
+              <span>${o.breakdown[key]}/${max}</span></div>`).join('')}
+        </div>
+        <ul class="reasons">${o.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
+      </div>
+    </article>`;
+}
+
+function bindOutfitCard(card) {
+  card.querySelector('.detail-toggle').addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    const detail = card.querySelector('.outfit-detail');
+    const open = detail.hidden;
+    detail.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+    btn.textContent = open ? '점수 상세 접기' : '점수 상세 보기';
+  });
+  card.querySelector('.save-btn').addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    const outfit = loadedOutfits[Number(btn.dataset.idx)];
+    if (!outfit || savedOutfits.some((sv) => sv.id === outfit.key)) return;
+    const saved = deserializeSavedOutfit(serializeOutfit(outfit));
+    savedOutfits = [saved, ...savedOutfits];
+    persistSavedOutfits();
+    btn.disabled = true;
+    btn.textContent = '저장됨';
+    toast('조합 저장됨');
+    renderSavedOutfits();
+  });
+  card.querySelectorAll('.outfit-item.excludable').forEach((btn) => btn.addEventListener('click', () => {
+    openExcludeMenu(btn.dataset.sub, btn.dataset.color, btn.dataset.name, btn.dataset.hex);
+  }));
+}
+
+// Fetch the next page of combinations (cumulative exclusion + diversity
+// penalties from the engine) and append it to the infinite swipe.
+function appendOutfitPage() {
+  const page = recommendVirtualOutfits(weather, { ...profile, tpo: outfitTpo },
+    { state: outfitPageState, exclusions });
+  outfitPageState = page.state;
+  outfitBand = page.band;
+  outfitTotalCombos = page.totalCombos;
+  outfitInsufficient = page.insufficient;
+  if (page.reset) outfitPageNotice = '모든 조합을 보여줬어요. 처음부터 다시 추천합니다.';
+  const fresh = page.outfits.filter((o) => !loadedOutfits.some((l) => l.code === o.code)
+    || page.reset);
+  loadedOutfits = [...loadedOutfits, ...fresh];
+  return fresh;
+}
+
 function renderRecommendations() {
+  document.querySelectorAll('.outfit-tpo-btn').forEach((b) => {
+    const active = b.dataset.tpo === outfitTpo;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-pressed', String(active));
+  });
   const box = $('recommendations');
-  const refreshBtn = $('outfit-refresh');
   const notice = $('recommend-notice');
   const signature = recommendationSignature();
   if (signature !== outfitPageSignature) {
+    // Weather/profile/purpose changed: restart the swipe from the first card.
     outfitPageSignature = signature;
     outfitPageState = null;
     outfitPageCache = null;
     outfitPageNotice = '';
-    perfumeRotate = 0; // weather/profile changed: back to the best family
+    outfitCarouselIndex = 0;
+    loadedOutfits = [];
+    outfitInsufficient = false;
+    perfumeRotate = 0; // back to the best perfume family
   }
-  if (!outfitPageCache) {
-    outfitPageCache = recommendVirtualOutfits(weather, profile, { state: outfitPageState, exclusions });
-    outfitPageState = outfitPageCache.state;
-    if (outfitPageCache.reset) outfitPageNotice = '모든 조합을 보여줬어요. 처음부터 다시 추천합니다.';
-  }
-  const { outfits, band, totalCombos, insufficient } = outfitPageCache;
-  refreshBtn.disabled = !outfits.length || insufficient;
+  if (!loadedOutfits.length) appendOutfitPage();
   const exCount = exclusions.subs.length + exclusions.items.length;
   notice.textContent = outfitPageNotice
-    || (insufficient && exCount
+    || (outfitInsufficient && exCount
       ? '블랙리스트 제외가 많아 추천할 조합이 부족합니다. 아래 "블랙리스트 (관심없음)"에서 복원해 주세요.'
-      : `모든 옷이 있다고 가정한 가상 옷장 조합 ${totalCombos.toLocaleString()}개 중 추천 · 새로고침하면 다른 색 조합이 나옵니다. 없는 옷은 아이템을 탭해 제외하세요.`);
-  topOutfitItems = outfits[0]?.items || [];
-  if (!outfits.length) {
+      : `모든 옷이 있다고 가정한 가상 옷장 조합 ${outfitTotalCombos.toLocaleString()}개 중 추천 · 좌우로 넘기면 계속 새 조합이 나옵니다. 없는 옷은 아이템을 탭해 제외하세요.`);
+  topOutfitItems = loadedOutfits[0]?.items || [];
+  if (!loadedOutfits.length) {
     box.innerHTML = `<div class="card empty"><p><strong>추천할 조합이 없습니다.</strong></p>${exCount ? '<p class="muted">블랙리스트 제외 때문에 후보가 부족할 수 있습니다. 아래 "블랙리스트 (관심없음)"에서 복원해 주세요.</p>' : ''}</div>`;
     return;
   }
-  const savedIds = new Set(savedOutfits.map((s) => s.id));
-  box.innerHTML = outfits.map((o, idx) => `
-    <article class="card outfit-card">
-      <div class="outfit-head">
-        <strong>추천 ${idx + 1} · ${esc(band.label)} 구간</strong>
-        <span class="outfit-score">${o.total}점</span>
-      </div>
-      ${outfitItemsHtml(o.items, true)}
-      <div class="breakdown">
-        ${BREAKDOWN_LABELS.map(([key, label, max]) => `
-          <div class="breakdown-row"><span>${label}</span>
-            <div class="bar"><div style="width:${Math.max(0, Math.min(100, Math.round((o.breakdown[key] / max) * 100)))}%"></div></div>
-            <span>${o.breakdown[key]}/${max}</span></div>`).join('')}
-      </div>
-      <ul class="reasons">${o.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
-      <div class="btn-row">
-        <button class="btn primary save-btn" data-idx="${idx}" type="button" ${savedIds.has(o.key) ? 'disabled' : ''}>
-          ${savedIds.has(o.key) ? '저장됨' : '이 조합 저장'}
-        </button>
-      </div>
-    </article>`).join('');
-  box.querySelectorAll('.save-btn').forEach((btn) => btn.addEventListener('click', () => {
-    const outfit = outfits[Number(btn.dataset.idx)];
-    if (savedOutfits.some((s) => s.id === outfit.key)) return;
-    const saved = deserializeSavedOutfit(serializeOutfit(outfit));
-    savedOutfits = [saved, ...savedOutfits];
-    persistSavedOutfits();
-    toast('조합 저장됨');
-    renderRecommendations();
-    renderSavedOutfits();
-  }));
-  box.querySelectorAll('.outfit-item.excludable').forEach((btn) => btn.addEventListener('click', () => {
-    openExcludeMenu(btn.dataset.sub, btn.dataset.color, btn.dataset.name, btn.dataset.hex);
-  }));
+  outfitCarouselIndex = Math.min(outfitCarouselIndex, loadedOutfits.length - 1);
+  // Horizontal infinite swipe (scroll-snap): one card with the next peeking
+  // in; nearing the end appends the next page automatically. Score
+  // breakdown/reasons are collapsed behind a toggle by default.
+  box.innerHTML = `<div class="outfit-carousel" id="outfit-carousel">${loadedOutfits
+    .map((o, idx) => outfitCardHtml(o, idx)).join('')}</div>
+    <div class="carousel-indicator" aria-label="추천 카드 위치">
+      <span class="carousel-count">${outfitCarouselIndex + 1}번째 조합</span>
+    </div>`;
+  const carousel = box.querySelector('#outfit-carousel');
+  const count = box.querySelector('.carousel-count');
+  carousel.querySelectorAll('.outfit-card').forEach(bindOutfitCard);
+  const syncIndicator = () => {
+    count.textContent = `${outfitCarouselIndex + 1}번째 조합`;
+  };
+  const maybeAppend = () => {
+    if (appendingOutfits || outfitInsufficient) return;
+    if (outfitCarouselIndex < loadedOutfits.length - 2) return;
+    appendingOutfits = true;
+    // Let the swipe settle before the (synchronous) next-page computation.
+    setTimeout(() => {
+      const startIdx = loadedOutfits.length;
+      const fresh = appendOutfitPage();
+      if (fresh.length) {
+        const tmp = document.createElement('div');
+        tmp.innerHTML = fresh.map((o, i) => outfitCardHtml(o, startIdx + i)).join('');
+        [...tmp.children].forEach((card) => { bindOutfitCard(card); carousel.appendChild(card); });
+        perfumeRotate += 1; // new combinations, next suitable perfume family
+        renderPerfume();
+      }
+      appendingOutfits = false;
+    }, 60);
+  };
+  let scrollRaf = 0;
+  carousel.addEventListener('scroll', () => {
+    cancelAnimationFrame(scrollRaf);
+    scrollRaf = requestAnimationFrame(() => {
+      const cards = carousel.querySelectorAll('.outfit-card');
+      if (cards.length < 2) return;
+      const step = cards[1].offsetLeft - cards[0].offsetLeft;
+      const idx = Math.max(0, Math.min(cards.length - 1,
+        Math.round((carousel.scrollLeft + 16 - cards[0].offsetLeft) / step)));
+      if (idx !== outfitCarouselIndex) { outfitCarouselIndex = idx; syncIndicator(); }
+      maybeAppend();
+    });
+  }, { passive: true });
+  if (outfitCarouselIndex > 0) {
+    const cards = carousel.querySelectorAll('.outfit-card');
+    carousel.scrollLeft = cards[outfitCarouselIndex].offsetLeft - 16;
+  }
 }
 
 function persistSavedOutfits() {
@@ -273,15 +368,24 @@ function renderSavedOutfits() {
   }));
 }
 
-// Refresh: exclude every combination shown so far, show fresh color combos.
-// Perfume OOTD matching follows the refreshed #1 combination.
-$('outfit-refresh').addEventListener('click', () => {
+// Purpose chips: re-recommend for 일상/출근/데이트/운동 and sync the perfume
+// purpose (keys match: 운동 -> 운동 후, 데이트 -> 데이트·공연). The perfume
+// card chips can still be changed independently afterwards.
+document.querySelectorAll('.outfit-tpo-btn').forEach((b) => b.addEventListener('click', () => {
+  const next = normalizeOutfitTpo(b.dataset.tpo);
+  if (next === outfitTpo) return;
+  outfitTpo = next;
+  perfumeTpo = next;
+  perfumeRotate = 0;
+  outfitPageState = null; // restart the swipe from the first combination
   outfitPageCache = null;
+  loadedOutfits = [];
+  outfitCarouselIndex = 0;
   outfitPageNotice = '';
-  perfumeRotate += 1; // new combination, next suitable perfume family
+  toast(`${outfitTpoLabel(outfitTpo)} 룩으로 추천`);
   renderRecommendations();
   renderPerfume();
-});
+}));
 
 /* ---------- permanent exclusions (미보유 옷 제외) ---------- */
 function applyExclusions(next, message) {
@@ -290,6 +394,8 @@ function applyExclusions(next, message) {
   outfitPageState = null;
   outfitPageCache = null;
   outfitPageNotice = '';
+  loadedOutfits = [];
+  outfitCarouselIndex = 0;
   perfumeRotate = 0;
   toast(message);
   renderRecommendations();

@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon.svg">
-<link rel="stylesheet" href="styles.css?v=21">
+<link rel="stylesheet" href="styles.css?v=22">
 </head>
 <body>
 <main id="main">
@@ -39,9 +39,14 @@
     </div>
 
 
+    <div class="chips outfit-tpo" role="group" aria-label="코디 목적">
+      <button class="chip-btn outfit-tpo-btn active" data-tpo="daily" type="button">일상</button>
+      <button class="chip-btn outfit-tpo-btn" data-tpo="work" type="button">출근</button>
+      <button class="chip-btn outfit-tpo-btn" data-tpo="date" type="button">데이트</button>
+      <button class="chip-btn outfit-tpo-btn" data-tpo="workout" type="button">운동</button>
+    </div>
     <div class="section-head">
-      <h2 class="section-title">오늘의 색 조합 Top 3</h2>
-      <button id="outfit-refresh" class="btn ghost refresh-btn" type="button" aria-label="다른 색 조합 추천받기"><span aria-hidden="true">↻</span> 새로고침</button>
+      <h2 class="section-title">오늘의 색 조합</h2>
     </div>
     <p id="recommend-notice" class="muted recommend-notice" role="status"></p>
     <div id="recommendations"></div>
@@ -141,6 +146,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=24"></script>
+<script type="module" src="app.js?v=25"></script>
 </body>
 </html>
