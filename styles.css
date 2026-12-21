@@ -113,8 +113,6 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
     radial-gradient(ellipse 55% 40% at 18% 82%, rgba(120, 104, 84, 0.20), rgba(120, 104, 84, 0) 70%),
     radial-gradient(ellipse 48% 36% at 86% 14%, rgba(120, 104, 84, 0.16), rgba(120, 104, 84, 0) 70%),
     radial-gradient(ellipse 120% 90% at 50% 115%, rgba(96, 82, 64, 0.28), rgba(96, 82, 64, 0) 60%),
-    repeating-linear-gradient(93deg, rgba(90, 76, 58, 0.045) 0 2px, transparent 2px 7px),
-    repeating-linear-gradient(4deg, rgba(255, 255, 255, 0.05) 0 2px, transparent 2px 9px),
     linear-gradient(160deg, #d3c8b6 0%, #c2b5a1 52%, #b3a48d 100%);
 }
 .breakdown { margin: 10px 0; }
@@ -292,7 +290,7 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
 /* ---------- 실사 대표 사진 + 성별 토글 ---------- */
 .visual svg.garment-photo, .preview svg.garment-photo {
   width: 100%; height: 100%; display: block;
-  filter: drop-shadow(0 10px 14px rgba(60, 45, 30, 0.35));
+  filter: drop-shadow(0 8px 12px rgba(60, 45, 30, 0.28));
 }
 .outfit-item .visual svg.garment-photo { padding: 4px; box-sizing: border-box; }
 .item-card .visual svg.garment-photo { padding: 6px; box-sizing: border-box; }
