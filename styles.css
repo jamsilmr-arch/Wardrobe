@@ -280,7 +280,7 @@ button.outfit-item.excludable .name { display: block; }
 .nav-icon { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .nav-icon .icon-fill { fill: transparent; }
 .nav-icon .icon-dot { fill: currentColor; stroke: none; }
-.nav-btn.active .nav-icon .icon-fill { fill: currentColor; fill-opacity: 0.22; }
+.nav-btn.active .nav-icon .icon-fill { fill: currentColor; }
 .nav-btn.active .nav-icon .icon-dot { fill: #0a0a0a; }
 .nav-label { line-height: 1.15; }
 .nav-badge {
