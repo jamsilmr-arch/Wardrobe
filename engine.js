@@ -1200,12 +1200,13 @@ export const PERFUME_FAMILIES = {
   '가죽': { notes: ['레더', '스웨이드', '자작나무 타르'], heavy: true },
 };
 
-// Real, well-known products per family (3 each). No prices: they change.
+// Steady sellers only: long-running, proven products per family (3 each).
+// No prices, launch years or shopping links are shown in the UI.
 // gender: 'male' | 'female' | 'unisex' — used only to sort recommendations
 // so products matching the profile gender come first.
 export const PERFUME_PRODUCTS = {
   '시트러스': [
-    { brand: '아틀리에 코롱', name: '클레망틴 캘리포니아', notes: ['클레멘타인', '주니퍼 베리', '베티버'], desc: '상큼한 감귤에 그린한 여운', gender: 'unisex' },
+    { brand: '캘빈 클라인', name: 'CK One', notes: ['베르가못', '그린 티', '머스크'], desc: '유니섹스 시트러스의 원조 스테디셀러', gender: 'unisex' },
     { brand: '아쿠아 디 파르마', name: '콜로니아', notes: ['시칠리아 레몬', '베르가못', '라벤더'], desc: '클래식 이탈리안 시트러스 코롱', gender: 'unisex' },
     { brand: '조 말론 런던', name: '라임 바질 앤 만다린', notes: ['라임', '바질', '만다린'], desc: '톡 쏘는 라임과 허브의 청량감', gender: 'unisex' },
   ],
@@ -1220,7 +1221,7 @@ export const PERFUME_PRODUCTS = {
     { brand: '바이레도', name: '발 다프리크', notes: ['아프리칸 마리골드', '네롤리', '베티버'], desc: '밝은 꽃과 베티버의 그린 플로럴', gender: 'unisex' },
   ],
   '플로럴': [
-    { brand: '딥티크', name: '오 로즈', notes: ['다마스크 로즈', '리치', '시더우드'], desc: '생장미 다발 같은 맑은 로즈', gender: 'female' },
+    { brand: '딥티크', name: '도손', notes: ['튜베로즈', '오렌지 블라썸', '머스크'], desc: '바닷바람 같은 튜베로즈 플로럴', gender: 'female' },
     { brand: '조 말론 런던', name: '피오니 앤 블러쉬 스웨이드', notes: ['피오니', '붉은 사과', '스웨이드'], desc: '풍성한 작약에 부드러운 스웨이드', gender: 'female' },
     { brand: '바이레도', name: '라 튤립', notes: ['튤립', '프리지아', '베티버'], desc: '봄날 튤립 정원의 투명한 꽃향', gender: 'female' },
   ],
@@ -1232,25 +1233,25 @@ export const PERFUME_PRODUCTS = {
   '우디': [
     { brand: '르 라보', name: '상탈 33', notes: ['샌달우드', '아이리스', '가죽'], desc: '건조한 샌달우드의 아이콘', gender: 'unisex' },
     { brand: '딥티크', name: '탐다오', notes: ['샌달우드', '시더우드', '머틀'], desc: '부드럽고 크리미한 우디', gender: 'unisex' },
-    { brand: '바이레도', name: '슈퍼 시더', notes: ['버지니아 시더우드', '로즈', '머스크'], desc: '연필심 같은 담백한 시더', gender: 'unisex' },
+    { brand: '크리드', name: '어벤투스', notes: ['파인애플', '자작나무', '머스크'], desc: '과일과 스모키 우디의 스테디셀러', gender: 'male' },
   ],
   '스파이시': [
     { brand: '에르메스', name: '테르 데르메스', notes: ['오렌지', '블랙페퍼', '베티버'], desc: '흙과 오렌지의 드라이한 스파이시', gender: 'male' },
-    { brand: '디올', name: '소바쥬 엘릭서', notes: ['시나몬', '넛맥', '라벤더'], desc: '진하고 강렬한 스파이스 농축향', gender: 'male' },
+    { brand: '샤넬', name: '블루 드 샤넬', notes: ['자몽', '진저', '인센스'], desc: '시트러스에 진저 스파이스를 얹은 블루', gender: 'male' },
     { brand: '이브 생 로랑', name: '라 뉘 드 롬므', notes: ['카다멈', '베르가못', '시더우드'], desc: '카다멈의 은은한 스파이시 머스크', gender: 'male' },
   ],
   '앰버': [
-    { brand: '메종 프란시스 커정', name: '그랑 수아', notes: ['앰버', '벤조인', '통카빈'], desc: '따뜻하게 감싸는 앰버의 정석', gender: 'unisex' },
+    { brand: '샤넬', name: '코코 마드모아젤', notes: ['오렌지', '로즈', '파출리'], desc: '밝은 시트러스 아래 따뜻한 앰버 파출리', gender: 'female' },
     { brand: '톰 포드', name: '오드 우드', notes: ['오드', '샌달우드', '앰버'], desc: '묵직한 우드에 앰버의 온기', gender: 'unisex' },
     { brand: '딥티크', name: '오 듀엘르', notes: ['바닐라', '앰버', '카다멈'], desc: '달콤하게 번지는 앰버 바닐라', gender: 'unisex' },
   ],
   '구르망': [
     { brand: '톰 포드', name: '토바코 바닐', notes: ['토바코 잎', '바닐라', '통카빈'], desc: '담뱃잎과 바닐라의 진한 달콤함', gender: 'unisex' },
-    { brand: '메종 마르지엘라', name: '바이 더 파이어플레이스', notes: ['체스트넛', '바닐라', '클로브'], desc: '모닥불 옆 군밤 같은 구르망', gender: 'unisex' },
-    { brand: '메종 프란시스 커정', name: '바카라 루쥬 540', notes: ['사프란', '앰버우드', '시더우드'], desc: '솜사탕 같은 달콤함과 미네랄감', gender: 'unisex' },
+    { brand: '머글러', name: '엔젤', notes: ['프랄린', '카라멜', '파출리'], desc: '구르망 계열을 연 원조 스테디셀러', gender: 'female' },
+    { brand: '머글러', name: '에이멘', notes: ['커피', '카라멜', '파출리'], desc: '커피와 카라멜의 진한 남성 구르망', gender: 'male' },
   ],
   '가죽': [
-    { brand: '톰 포드', name: '옴브레 레더', notes: ['레더', '카다멈', '자스민'], desc: '부드러운 가죽 재킷 같은 레더', gender: 'unisex' },
+    { brand: '톰 포드', name: '투스칸 레더', notes: ['라즈베리', '사프란', '레더'], desc: '라즈베리와 사프란을 얹은 강렬한 가죽', gender: 'unisex' },
     { brand: '바이레도', name: '블랙 샤프란', notes: ['사프란', '레더', '라즈베리'], desc: '사프란과 가죽의 강렬한 대비', gender: 'unisex' },
     { brand: '메종 마르지엘라', name: '재즈 클럽', notes: ['럼', '토바코', '레더'], desc: '재즈바의 럼·담배·가죽 무드', gender: 'male' },
   ],

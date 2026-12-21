@@ -310,15 +310,13 @@ function renderPerfume() {
       <ul>
         ${r.products.map((pr) => `
         <li>
-          <a class="perfume-product" target="_blank" rel="noopener noreferrer"
-             href="https://search.shopping.naver.com/search/all?query=${encodeURIComponent(`${pr.brand} ${pr.name}`)}">
+          <div class="perfume-product">
             <span class="perfume-product-name">${esc(pr.brand)} ${esc(pr.name)}</span>
             <span class="perfume-product-notes">${pr.notes.map(esc).join(' · ')}</span>
             <span class="muted perfume-product-desc">${esc(pr.desc)}</span>
-          </a>
+          </div>
         </li>`).join('')}
       </ul>
-      <p class="muted perfume-products-note">제품명을 누르면 네이버 쇼핑 검색으로 연결됩니다.</p>
     </div>`;
 }
 document.querySelectorAll('.tpo-btn').forEach((b) => b.addEventListener('click', () => {
