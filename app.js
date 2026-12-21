@@ -4,7 +4,7 @@ import {
   normalizeGender, recommendPerfume, PERFUME_TPO, normalizeExclusions, normalizeWishlist,
   PERSONAL_QUIZ, inferPersonalType, normalizeAgeGroup, ageGroupLabel,
   normalizeOutfitTpo, outfitTpoLabel,
-} from './engine.js?v=18';
+} from './engine.js?v=19';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=3';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
@@ -279,7 +279,7 @@ function renderRecommendations() {
   notice.textContent = outfitPageNotice
     || (outfitInsufficient && exCount
       ? '블랙리스트 제외가 많아 추천할 조합이 부족합니다. 아래 "블랙리스트 (관심없음)"에서 복원해 주세요.'
-      : `모든 옷이 있다고 가정한 가상 옷장 조합 ${outfitTotalCombos.toLocaleString()}개 중 추천 · 좌우로 넘기면 계속 새 조합이 나옵니다. 없는 옷은 아이템을 탭해 제외하세요.`);
+      : `모든 옷이 있다고 가정한 가상 옷장 조합 ${outfitTotalCombos.toLocaleString()}개 중 추천 · 좌우로 넘기거나 새로고침하면 계속 새 조합이 나옵니다. 없는 옷은 아이템을 탭해 제외하세요.`);
   topOutfitItems = loadedOutfits[0]?.items || [];
   if (!loadedOutfits.length) {
     box.innerHTML = `<div class="card empty"><p><strong>추천할 조합이 없습니다.</strong></p>${exCount ? '<p class="muted">블랙리스트 제외 때문에 후보가 부족할 수 있습니다. 아래 "블랙리스트 (관심없음)"에서 복원해 주세요.</p>' : ''}</div>`;
@@ -343,49 +343,39 @@ function persistSavedOutfits() {
   )));
 }
 
-function renderSavedOutfits() {
-  const box = $('saved-outfits');
-  if (!savedOutfits.length) {
-    box.innerHTML = '<div class="card empty"><p class="muted">아직 저장한 조합이 없습니다. 마음에 드는 색 조합에서 "이 조합 저장"을 눌러보세요.</p></div>';
-    return;
-  }
-  box.innerHTML = `<div class="pin-board">${savedOutfits.map((s, idx) => `
+function savedCardHtml(sv, idx) {
+  return `
     <article class="card outfit-card pin-card">
       <div class="outfit-head">
-        <span class="saved-meta">${s.score != null ? `${s.score}점 · ` : ''}${s.savedAt ? esc(s.savedAt.slice(0, 10)) : ''}</span>
+        <span class="saved-meta">${sv.score != null ? `${sv.score}점 · ` : ''}${sv.savedAt ? esc(sv.savedAt.slice(0, 10)) : ''}</span>
       </div>
-      ${outfitItemsHtml(s.items)}
+      ${outfitItemsHtml(sv.items)}
       <div class="btn-row">
         <button class="btn danger delete-saved-btn" data-idx="${idx}" type="button">삭제</button>
       </div>
-    </article>`).join('')}</div>`;
-  box.querySelectorAll('.delete-saved-btn').forEach((btn) => btn.addEventListener('click', () => {
-    savedOutfits = savedOutfits.filter((_, i) => i !== Number(btn.dataset.idx));
-    persistSavedOutfits();
-    toast('저장한 조합 삭제됨');
-    renderSavedOutfits();
-    renderRecommendations();
-  }));
+    </article>`;
 }
 
-// Purpose chips: re-recommend for 일상/출근/데이트/운동 and sync the perfume
-// purpose (keys match: 운동 -> 운동 후, 데이트 -> 데이트·공연). The perfume
-// card chips can still be changed independently afterwards.
-document.querySelectorAll('.outfit-tpo-btn').forEach((b) => b.addEventListener('click', () => {
-  const next = normalizeOutfitTpo(b.dataset.tpo);
-  if (next === outfitTpo) return;
-  outfitTpo = next;
-  perfumeTpo = next;
-  perfumeRotate = 0;
-  outfitPageState = null; // restart the swipe from the first combination
-  outfitPageCache = null;
-  loadedOutfits = [];
-  outfitCarouselIndex = 0;
-  outfitPageNotice = '';
-  toast(`${outfitTpoLabel(outfitTpo)} 룩으로 추천`);
-  renderRecommendations();
-  renderPerfume();
-}));
+function renderSavedOutfits() {
+  // Home pin board and the saved-only tab share the same list/count.
+  const badge = $('saved-nav-badge');
+  badge.textContent = String(savedOutfits.length);
+  badge.hidden = !savedOutfits.length;
+  $('saved-count').textContent = `${savedOutfits.length}개`;
+  const empty = '<div class="card empty"><p class="muted">아직 저장한 조합이 없습니다. 마음에 드는 색 조합에서 "이 조합 저장"을 눌러보세요.</p></div>';
+  const html = savedOutfits.length
+    ? `<div class="pin-board">${savedOutfits.map(savedCardHtml).join('')}</div>` : empty;
+  for (const box of [$('saved-outfits'), $('saved-only-outfits')]) {
+    box.innerHTML = html;
+    box.querySelectorAll('.delete-saved-btn').forEach((btn) => btn.addEventListener('click', () => {
+      savedOutfits = savedOutfits.filter((_, i) => i !== Number(btn.dataset.idx));
+      persistSavedOutfits();
+      toast('저장한 조합 삭제됨');
+      renderSavedOutfits();
+      renderRecommendations();
+    }));
+  }
+}
 
 /* ---------- permanent exclusions (미보유 옷 제외) ---------- */
 function applyExclusions(next, message) {
