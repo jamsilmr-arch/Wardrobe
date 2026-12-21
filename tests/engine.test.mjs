@@ -907,3 +907,47 @@ test('가상 추천: 추운 날 3중 레이어드 (아우터+미드+이너)', ()
   }
 });
 
+
+import { PERSONAL_QUIZ, inferPersonalType } from '../engine.js';
+
+test('퍼스널 컬러 테스트: 12문항, 축별 4문항, 스와치 4개', () => {
+  assert.equal(PERSONAL_QUIZ.length, 12);
+  for (const axis of ['temp', 'light', 'chroma']) {
+    assert.equal(PERSONAL_QUIZ.filter((q) => q.axis === axis).length, 4, axis);
+  }
+  for (const q of PERSONAL_QUIZ) {
+    assert.equal(q.options.length, 4);
+    assert.equal(q.options.filter((o) => o.value > 0).length, 2);
+    assert.equal(q.options.filter((o) => o.value < 0).length, 2);
+    for (const o of q.options) assert.match(o.hex, /^#[0-9a-f]{6}$/i);
+  }
+});
+
+test('퍼스널 컬러 테스트 추론: 웜딥→가을 딥 계열, 쿨라이트→여름 라이트 계열', () => {
+  const pick = (fn) => PERSONAL_QUIZ.map((q) => q.options.findIndex(fn(q)));
+  // 웜 + 딥 + 뮤트
+  const warmDeep = inferPersonalType(pick((q) => (o) =>
+    q.axis === 'temp' ? o.value > 0 : o.value < 0));
+  assert.equal(warmDeep.axisLabels.temp, '웜');
+  assert.equal(warmDeep.axisLabels.light, '딥');
+  assert.ok(['autumn-deep', 'autumn-true', 'spring-deep'].includes(warmDeep.typeKey),
+    warmDeep.candidates.map((c) => c.label).join(','));
+  assert.ok(warmDeep.candidates.some((c) => c.typeKey === 'autumn-deep'));
+  // 쿨 + 라이트 + 뮤트
+  const coolLight = inferPersonalType(pick((q) => (o) =>
+    q.axis === 'temp' ? o.value < 0 : q.axis === 'light' ? o.value > 0 : o.value < 0));
+  assert.equal(coolLight.typeKey, 'summer-light');
+  assert.equal(coolLight.candidates.length, 3);
+  assert.ok(coolLight.confidence > 0 && coolLight.confidence < 100);
+  // 웜 + 라이트 + 브라이트 → 봄 브라이트 계열
+  const warmBright = inferPersonalType(pick(() => (o) => o.value > 0));
+  assert.ok(warmBright.typeKey.startsWith('spring-'), warmBright.label);
+  // 쿨 + 딥 + 브라이트 → 겨울 딥 계열
+  const coolDeep = inferPersonalType(pick((q) => (o) =>
+    q.axis === 'chroma' ? o.value > 0 : o.value < 0));
+  assert.equal(coolDeep.typeKey, 'winter-dark');
+  // 불완전/잘못된 답 거부
+  assert.equal(inferPersonalType([0, 1, 2]), null);
+  assert.equal(inferPersonalType(Array(12).fill(9)), null);
+  assert.equal(inferPersonalType(null), null);
+});

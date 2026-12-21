@@ -2,7 +2,8 @@ import {
   PERSONAL_TYPES, recommendVirtualOutfits, serializeOutfit, deserializeSavedOutfit,
   classifyPersonalColor, rgbToHex, silhouetteSvg, garmentPhotoSvg,
   normalizeGender, recommendPerfume, PERFUME_TPO, normalizeExclusions, normalizeWishlist,
-} from './engine.js?v=15';
+  PERSONAL_QUIZ, inferPersonalType,
+} from './engine.js?v=16';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=3';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
@@ -555,6 +556,81 @@ $('analyze-btn').addEventListener('click', () => {
   });
 });
 
+
+/* ---------- personal color quiz ---------- */
+let quizAnswers = [];
+let quizIndex = 0;
+
+function renderQuiz() {
+  const box = $('quiz-box');
+  box.hidden = false;
+  if (quizIndex >= PERSONAL_QUIZ.length) { renderQuizResult(); return; }
+  const q = PERSONAL_QUIZ[quizIndex];
+  const answered = quizAnswers[quizIndex] != null;
+  box.innerHTML = `
+    <div class="quiz-progress" role="progressbar" aria-valuenow="${quizIndex + 1}" aria-valuemax="${PERSONAL_QUIZ.length}">
+      <div style="width:${Math.round(((quizIndex + 1) / PERSONAL_QUIZ.length) * 100)}%"></div>
+    </div>
+    <p class="muted">${quizIndex + 1} / ${PERSONAL_QUIZ.length}</p>
+    <p class="quiz-prompt">${esc(q.prompt)}</p>
+    <div class="quiz-options">
+      ${q.options.map((o, idx) => `
+        <button class="quiz-option ${quizAnswers[quizIndex] === idx ? 'selected' : ''}" data-idx="${idx}" type="button" aria-pressed="${quizAnswers[quizIndex] === idx}">
+          <span class="quiz-swatch" style="background:${o.hex}"></span>${esc(o.label)}
+        </button>`).join('')}
+    </div>
+    <div class="btn-row">
+      <button class="btn ghost" id="quiz-prev" type="button" ${quizIndex === 0 ? 'disabled' : ''}>이전</button>
+      <button class="btn primary" id="quiz-next" type="button" ${answered ? '' : 'disabled'}>${quizIndex === PERSONAL_QUIZ.length - 1 ? '결과 보기' : '다음'}</button>
+    </div>`;
+  box.querySelectorAll('.quiz-option').forEach((b) => b.addEventListener('click', () => {
+    quizAnswers[quizIndex] = Number(b.dataset.idx);
+    renderQuiz();
+  }));
+  $('quiz-prev').addEventListener('click', () => { quizIndex -= 1; renderQuiz(); });
+  $('quiz-next').addEventListener('click', () => { quizIndex += 1; renderQuiz(); });
+}
+
+function renderQuizResult() {
+  const box = $('quiz-box');
+  const result = inferPersonalType(quizAnswers);
+  if (!result) { toast('모든 문항에 답해주세요'); quizIndex = 0; renderQuiz(); return; }
+  const palette = PERSONAL_TYPES[result.typeKey].palette;
+  box.innerHTML = `
+    <div class="result-box">
+      <strong>추정 타입: ${esc(result.label)}</strong> (신뢰도 약 ${result.confidence}%)<br>
+      축 점수: ${esc(result.axisLabels.temp)} · ${esc(result.axisLabels.light)} · ${esc(result.axisLabels.chroma)}<br>
+      후보: ${result.candidates.map((c) => `${esc(c.label)} ${c.confidence}%`).join(' · ')}
+      <div class="swatches">
+        ${palette.map((c) => `<div class="swatch"><div style="background:${c.hex}"></div>${c.label}</div>`).join('')}
+      </div>
+      <span class="warn">한계: 선호 색 선택 기반 추정이라 실제 진단과 다를 수 있습니다. 결과가 어색하면 아래에서 수동 선택하거나 사진 분석을 써보세요.</span>
+      <div class="btn-row">
+        <button class="btn primary" id="quiz-apply" type="button">이 타입으로 적용</button>
+        <button class="btn ghost" id="quiz-retry" type="button">다시 하기</button>
+      </div>
+    </div>`;
+  $('quiz-apply').addEventListener('click', () => {
+    profile = { ...profile, typeKey: result.typeKey };
+    saveJson('wardrobe-profile', profile);
+    renderProfile();
+    renderHome();
+    toast(`${result.label} 적용됨`);
+  });
+  $('quiz-retry').addEventListener('click', () => {
+    quizAnswers = [];
+    quizIndex = 0;
+    renderQuiz();
+  });
+}
+
+$('quiz-start').addEventListener('click', () => {
+  quizAnswers = [];
+  quizIndex = 0;
+  renderQuiz();
+  $('quiz-box').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
 function setGender(gender) {
   profile = { ...profile, gender: normalizeGender(gender) };
   saveJson('wardrobe-profile', profile);
@@ -590,7 +666,7 @@ function renderProfile() {
     <strong>${current.label}</strong> — ${current.description}
     <div class="swatches">${current.palette.map((c) =>
       `<div class="swatch"><div style="background:${c.hex}"></div>${c.label}</div>`).join('')}</div>
-    <span class="muted">선택한 타입의 팔레트 색상이 색 조합 추천 점수(퍼스널 컬러 40점)에 반영됩니다.</span>`;
+    <span class="muted">선택한 타입의 팔레트 색상이 포인트 색상 선택과 퍼스널 컬러 점수(20점)에 반영됩니다.</span>`;
   $('type-options').querySelectorAll('.chip-btn').forEach((b) => b.addEventListener('click', () => {
     profile = { ...profile, typeKey: b.dataset.type };
     saveJson('wardrobe-profile', profile);

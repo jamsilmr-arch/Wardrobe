@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon.svg">
-<link rel="stylesheet" href="styles.css?v=19">
+<link rel="stylesheet" href="styles.css?v=20">
 </head>
 <body>
 <main id="main">
@@ -81,6 +81,16 @@
       <p class="muted">추천 조합과 저장한 조합의 대표 제품 사진이 선택한 성별 사진으로 바뀝니다.</p>
     </div>
 
+    <h2 class="section-title">퍼스널 컬러 테스트</h2>
+    <div class="card">
+      <p>내 타입을 모르면 <strong>12문항 색상 테스트</strong>로 추정해 보세요. 각 문항에서 얼굴에 더 잘 어울리는 색을 고르면 됩니다.</p>
+      <p class="muted">선호 색 선택 기반 추정이라 실제 진단과 다를 수 있습니다.</p>
+      <div class="btn-row">
+        <button id="quiz-start" class="btn primary" type="button">퍼스널 컬러 테스트 시작</button>
+      </div>
+      <div id="quiz-box" hidden></div>
+    </div>
+
     <h2 class="section-title">퍼스널 컬러 분석</h2>
     <div class="card">
       <p>얼굴 사진을 올리면 <strong>이 기기 브라우저 안에서만</strong> 분석합니다. 사진은 업로드·저장되지 않습니다.</p>
@@ -118,6 +128,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=22"></script>
+<script type="module" src="app.js?v=23"></script>
 </body>
 </html>

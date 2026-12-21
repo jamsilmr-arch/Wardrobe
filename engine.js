@@ -2237,6 +2237,115 @@ export function classifyPersonalColor(samples) {
   };
 }
 
+
+/* ---------- 퍼스널 컬러 테스트 (선호 스와치 기반 추정) ---------- */
+// 12 questions, 4 per axis (웜/쿨 · 라이트/딥 · 브라이트/뮤트). Each option
+// scores +1/-1 on its question's axis only, so the axes are measured
+// separately. This estimates from preferred colors, not a real diagnosis.
+const q = (axis, prompt, options) => ({
+  axis, prompt,
+  options: options.map(([label, hex, value]) => ({ label, hex, value })),
+});
+export const PERSONAL_QUIZ = [
+  q('temp', '얼굴에 대봤을 때 더 잘 어울리는 색은?', [
+    ['골드', '#c99700', 1], ['머스타드', '#d9a441', 1],
+    ['실버 그레이', '#9aa0a6', -1], ['슬레이트 블루', '#4a5a7a', -1]]),
+  q('temp', '상의로 입으면 얼굴이 살아나는 색은?', [
+    ['테라코타', '#b4552d', 1], ['코랄', '#f08080', 1],
+    ['로즈', '#d96c85', -1], ['라벤더', '#b8a9d9', -1]]),
+  q('temp', '머플러로 두르면 잘 받는 색은?', [
+    ['올리브', '#77713a', 1], ['카키', '#7a7a52', 1],
+    ['청록', '#2e6b6b', -1], ['네이비', '#1d2a4a', -1]]),
+  q('temp', '흰색 계열 중 더 잘 받는 쪽은?', [
+    ['크림', '#f3ead8', 1], ['베이지', '#c8a97e', 1],
+    ['퓨어 화이트', '#f5f5f5', -1], ['아이스 블루', '#c3d9ec', -1]]),
+  q('light', '얼굴 근처에 두면 더 잘 어울리는 명도는?', [
+    ['크림', '#f3ead8', 1], ['라이트 베이지', '#e3d3b8', 1],
+    ['다크 브라운', '#3b2416', -1], ['블랙', '#111111', -1]]),
+  q('light', '니트 색으로 고르면?', [
+    ['하늘색', '#a8c8e8', 1], ['로즈핑크', '#e8a2b8', 1],
+    ['네이비', '#1d2a4a', -1], ['버건디', '#6e1423', -1]]),
+  q('light', '코트 색으로 더 잘 받는 쪽은?', [
+    ['오트밀', '#d8cbb8', 1], ['라이트 그레이', '#c9c9c9', 1],
+    ['차콜', '#3a3a3a', -1], ['다크 네이비', '#16223f', -1]]),
+  q('light', '얼굴이 또렷해 보이는 색은?', [
+    ['살몬', '#fa8072', 1], ['라이트 카키', '#a8a878', 1],
+    ['딥 테라코타', '#8f3d1f', -1], ['딥 올리브', '#4c5228', -1]]),
+  q('chroma', '포인트 색으로 더 잘 어울리는 채도는?', [
+    ['코랄 레드', '#ff5349', 1], ['오렌지', '#e67e22', 1],
+    ['더스티 로즈', '#c08a94', -1], ['모브', '#9b7b9e', -1]]),
+  q('chroma', '상의 포인트로 고르면?', [
+    ['로열블루', '#1f3fbf', 1], ['레드', '#d90429', 1],
+    ['슬레이트 블루', '#5b6b8c', -1], ['플럼', '#6d3b5e', -1]]),
+  q('chroma', '얼굴이 화사해지는 색은?', [
+    ['비비드 옐로우', '#f7d117', 1], ['그린', '#27ae60', 1],
+    ['뮤트 머스타드', '#b08d3e', -1], ['카키', '#7a7a52', -1]]),
+  q('chroma', '액세서리 포인트로 고르면?', [
+    ['푸시아', '#c2187a', 1], ['코발트 블루', '#2456c8', 1],
+    ['뮤트 라벤더', '#a79bc0', -1], ['그레이', '#7d7d7d', -1]]),
+];
+
+// 16타입 좌표: temp(웜+/쿨-) · light(라이트+/딥-) · chroma(브라이트+/뮤트-)
+const TYPE_COORDS = {
+  'spring-light': [1, 1, -0.2], 'spring-bright': [1, 0.3, 1],
+  'spring-true': [1, 0, 0.3], 'spring-deep': [1, -0.8, 0.6],
+  'summer-light': [-1, 1, -0.2], 'summer-muted': [-1, 0, -1],
+  'summer-true': [-1, 0, 0.3], 'summer-deep': [-1, -1, -0.2],
+  'autumn-light': [1, 1, -0.6], 'autumn-muted': [1, 0, -1],
+  'autumn-true': [1, 0, 0.1], 'autumn-deep': [1, -1, -0.1],
+  'winter-light': [-1, 1, 0.2], 'winter-bright': [-1, 0.3, 1],
+  'winter-true': [-1, 0, 0.6], 'winter-dark': [-1, -1, 0.2],
+};
+
+/**
+ * Infer a personal-color type from quiz answers.
+ * answers: array of chosen option indexes (length = PERSONAL_QUIZ.length).
+ * Returns axis scores (-1..1), ranked candidates with confidence, or null
+ * for incomplete/invalid answers.
+ */
+export function inferPersonalType(answers) {
+  if (!Array.isArray(answers) || answers.length !== PERSONAL_QUIZ.length) return null;
+  const sums = { temp: 0, light: 0, chroma: 0 };
+  const counts = { temp: 0, light: 0, chroma: 0 };
+  for (let i = 0; i < PERSONAL_QUIZ.length; i++) {
+    const opt = PERSONAL_QUIZ[i].options[answers[i]];
+    if (!opt) return null;
+    sums[PERSONAL_QUIZ[i].axis] += opt.value;
+    counts[PERSONAL_QUIZ[i].axis] += 1;
+  }
+  const axes = {
+    temp: sums.temp / counts.temp,
+    light: sums.light / counts.light,
+    chroma: sums.chroma / counts.chroma,
+  };
+  const ranked = Object.entries(TYPE_COORDS).map(([typeKey, [t, l, c]]) => {
+    const dist = Math.sqrt(
+      ((axes.temp - t) * 1.6) ** 2 + ((axes.light - l) * 1.1) ** 2 + (axes.chroma - c) ** 2,
+    );
+    return { typeKey, label: PERSONAL_TYPES[typeKey].label, dist };
+  }).sort((a, b) => a.dist - b.dist);
+  // Softmax-style confidence over the top candidates.
+  const weights = ranked.slice(0, 3).map((r) => Math.exp(-r.dist * 1.6));
+  const totalW = weights.reduce((a, b) => a + b, 0);
+  const candidates = ranked.slice(0, 3).map((r, i) => ({
+    typeKey: r.typeKey, label: r.label,
+    confidence: Math.round((weights[i] / totalW) * 100),
+  }));
+  const axisLabel = (v, pos, neg) => (v >= 0.34 ? pos : v <= -0.34 ? neg : '중간');
+  return {
+    axes,
+    axisLabels: {
+      temp: axisLabel(axes.temp, '웜', '쿨'),
+      light: axisLabel(axes.light, '라이트', '딥'),
+      chroma: axisLabel(axes.chroma, '브라이트', '뮤트'),
+    },
+    typeKey: candidates[0].typeKey,
+    label: candidates[0].label,
+    confidence: candidates[0].confidence,
+    candidates,
+  };
+}
+
 /* ---------- 날씨 + OOTD + TPO 향수 추천 ---------- */
 // Composition order: (1) weather filter (excluded families can never win),
 // (2) OOTD color/mood matching, (3) TPO adjustment. Pure function.

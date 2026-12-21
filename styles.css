@@ -362,3 +362,16 @@ button.outfit-item.excludable .name { display: block; }
 .pin-card .outfit-item .name { font-size: 11px; }
 .pin-card .btn-row .btn { min-height: 38px; padding: 7px 12px; font-size: 13px; }
 @media (max-width: 380px) { .pin-board { columns: 2; column-gap: 9px; } .pin-card { padding: 9px; } }
+
+/* personal color quiz */
+.quiz-progress { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; margin: 14px 0 8px; }
+.quiz-progress > div { height: 100%; background: linear-gradient(90deg, #b20710, #f6121d); transition: width 0.25s ease; }
+.quiz-prompt { font-size: 17px; font-weight: 700; margin: 6px 0 12px; }
+.quiz-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.quiz-option {
+  display: flex; flex-direction: column; align-items: stretch; gap: 8px;
+  background: var(--surface-2); color: var(--text); border: 2px solid var(--border);
+  border-radius: 14px; padding: 10px; font-size: 14px; cursor: pointer; text-align: left;
+}
+.quiz-option.selected { border-color: var(--burgundy-bright); box-shadow: 0 0 0 1px var(--burgundy-bright); }
+.quiz-swatch { display: block; height: 64px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14); }
