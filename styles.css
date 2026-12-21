@@ -23,18 +23,11 @@ body {
   margin: 0 auto;
   overflow-x: hidden;
 }
-.app-header {
-  position: sticky; top: 0; z-index: 20;
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 14px 16px;
-  background: rgba(0, 0, 0, 0.94);
-  border-bottom: 1px solid var(--border);
-}
-.app-header h1 { font-size: 20px; margin: 0; letter-spacing: 0.02em; }
 .chip {
   font-size: 12px; padding: 4px 10px; border-radius: 999px;
   border: 1px solid var(--burgundy-bright); color: #ffb3b8;
 }
+.profile-chip-row { display: flex; justify-content: flex-end; margin: 0 0 10px; }
 .profile-chip {
   flex: 0 0 auto; max-width: 46vw; min-height: 36px;
   background: transparent; font-weight: 700; cursor: pointer;
@@ -274,7 +267,6 @@ button.outfit-item.excludable .name { display: block; }
   display: block; object-fit: cover; object-position: 50% 57%;
   aspect-ratio: 2.2 / 1; mix-blend-mode: screen;
 }
-.header-logo { width: 96px; }
 .hero {
   text-align: center;
   padding: 18px 16px 16px;
