@@ -2,7 +2,7 @@ import {
   PERSONAL_TYPES, recommendVirtualOutfits, serializeOutfit, deserializeSavedOutfit,
   classifyPersonalColor, rgbToHex, silhouetteSvg, garmentPhotoSvg,
   normalizeGender, recommendPerfume, PERFUME_TPO, normalizeExclusions, normalizeWishlist,
-} from './engine.js?v=14';
+} from './engine.js?v=15';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=3';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
@@ -163,8 +163,8 @@ function renderHome() {
 
 /* ---------- home: virtual color combinations ---------- */
 const BREAKDOWN_LABELS = [
-  ['personal', '퍼스널 컬러', 40], ['weather', '날씨', 30],
-  ['harmony', '컬러 조화', 15], ['fit', '핏·언턱', 10], ['recency', '기본', 5],
+  ['personal', '퍼스널 컬러', 20], ['weather', '날씨', 25],
+  ['harmony', '베이스+포인트 조화', 30], ['fit', '핏·언턱', 10], ['recency', '기본', 5],
   ['rules', '스타일 룰', 5],
 ];
 
@@ -303,10 +303,10 @@ function openExcludeMenu(sub, color, name, hex) {
   overlay.innerHTML = `
     <div class="exclude-sheet" role="dialog" aria-modal="true" aria-label="옷 제외 메뉴">
       <p class="exclude-title">${esc(name)}</p>
-      <p class="muted exclude-sub">위시리스트에 추가하거나, 관심없으면 블랙리스트로 제외하세요. 제외하면 이후 모든 추천에서 빠집니다.</p>
-      <button class="btn primary" id="wishlist-add" type="button">위시리스트에 추가 (${esc(name)})</button>
-      <button class="btn" id="exclude-color" type="button">블랙리스트 (관심없음) - 이 색상만 (${esc(name)})</button>
-      <button class="btn" id="exclude-sub" type="button">블랙리스트 - 이 종류 전부 (${esc(sub)} 전체)</button>
+      <p class="muted exclude-sub">위시리스트에 담거나, 관심없으면 제외하세요. 제외하면 이후 모든 추천에서 빠집니다.</p>
+      <button class="btn primary" id="wishlist-add" type="button">위시리스트에 담기</button>
+      <button class="btn" id="exclude-color" type="button">이 색상만 제외</button>
+      <button class="btn" id="exclude-sub" type="button">이 종류 전부 제외</button>
       <button class="btn ghost" id="exclude-cancel" type="button">취소</button>
     </div>`;
   document.body.appendChild(overlay);
@@ -380,7 +380,7 @@ function renderWishlist() {
   const box = $('wishlist-items');
   if (!box) return;
   if (!wishlist.length) {
-    box.innerHTML = '<div class="card empty"><p class="muted">위시리스트에 추가한 아이템이 없습니다. 추천 조합에서 아이템을 탭해 "위시리스트에 추가"를 눌러보세요.</p></div>';
+    box.innerHTML = '<div class="card empty"><p class="muted">위시리스트에 추가한 아이템이 없습니다. 추천 조합에서 아이템을 탭해 "위시리스트에 담기"를 눌러보세요.</p></div>';
     return;
   }
   box.innerHTML = `<div class="card">

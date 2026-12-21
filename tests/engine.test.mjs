@@ -631,15 +631,64 @@ test('가상 추천: 추운 날 목도리+신발 포함, 같은 색상 3개 도�
   }
 });
 
-test('가상 추천: 퍼스널 팔레트 색상이 우대됨', () => {
+test('가상 추천: 베이스+포인트 구조 (포인트 1개, 퍼스널 20점 상한)', () => {
   const { outfits } = recommendVirtualOutfits(
     { temp: 5, feelsLike: 3, precipProb: 10 }, { typeKey: 'autumn-deep' },
   );
-  const paletteish = ['버건디', '다크 브라운', '테라코타', '머스타드', '블랙'];
   for (const o of outfits) {
-    assert.ok(o.items.some((i) => paletteish.includes(i.colorName)), o.items.map((i) => i.name).join(','));
-    assert.ok(o.breakdown.personal >= 26);
+    assert.ok(o.breakdown.personal <= 20, `personal ${o.breakdown.personal}`);
+    assert.ok(o.breakdown.harmony <= 30, `harmony ${o.breakdown.harmony}`);
+    assert.ok(o.pointColors.length <= 1,
+      `포인트 ${o.pointColors}: ${o.items.map((i) => i.name).join(',')}`);
+    assert.ok(o.reasons[0].includes('베이스'), o.reasons[0]);
+    // 하의·신발·벨트는 뉴트럴 베이스 (버건디 구두/벨트 에코만 예외)
+    for (const i of o.items.filter((x) => x.category === '하의')) {
+      assert.ok(!['버건디', '테라코타', '머스타드', '코랄', '오렌지', '레드'].includes(i.colorName),
+        `하의 포인트 색상: ${i.name}`);
+    }
   }
+});
+
+test('베이스+포인트: 새로고침하면 포인트 위치/색상이 순환하고 만점 도배 없음', () => {
+  const cases = [
+    [{ temp: -2, feelsLike: -5, precipProb: 10 }, 'autumn-deep'],
+    [{ temp: 32, feelsLike: 34, precipProb: 10 }, 'autumn-deep'],
+    [{ temp: 18, feelsLike: 18, precipProb: 10 }, 'spring-light'],
+  ];
+  for (const [weather, typeKey] of cases) {
+    let state = null;
+    const all = [];
+    for (let page = 0; page < 4; page++) {
+      const r = recommendVirtualOutfits(weather, { typeKey }, { state });
+      state = r.state;
+      all.push(...r.outfits);
+    }
+    assert.equal(all.length, 12);
+    // 포인트 색상 2개 이상인 조합 없음, 포인트 있는 조합이 다수
+    assert.ok(all.every((o) => o.pointColors.length <= 1),
+      all.map((o) => o.pointColors.join('+')).join(' / '));
+    assert.ok(all.filter((o) => o.pointColors.length === 1).length >= 6,
+      `${typeKey} 포인트 조합 부족`);
+    // 퍼스널 만점(20) 도배 해소
+    assert.ok(all.filter((o) => o.breakdown.personal >= 20).length <= 6,
+      `${typeKey} personal 만점 ${all.filter((o) => o.breakdown.personal >= 20).length}/12`);
+    // 비현실 조합 부재: 종류별 허용 색상만
+    for (const o of all) {
+      for (const i of o.items) {
+        assert.ok(colorAllowedFor(i.subCategory, i.colorName), `비현실 조합: ${i.name}`);
+      }
+    }
+  }
+  // 포인트 위치 다양성 (한파: 상의/아우터/미드/목도리 중 3곳 이상)
+  let state = null;
+  const slots = new Set();
+  for (let page = 0; page < 4; page++) {
+    const r = recommendVirtualOutfits(
+      { temp: -2, feelsLike: -5, precipProb: 10 }, { typeKey: 'autumn-deep' }, { state });
+    state = r.state;
+    r.outfits.forEach((o) => { if (o.pointSlot) slots.add(o.pointSlot); });
+  }
+  assert.ok(slots.size >= 3, `포인트 위치: ${[...slots].join(',')}`);
 });
 
 test('가상 새로고침: 누적 제외 + 페이지마다 다른 색 조합', () => {
@@ -782,7 +831,7 @@ test('Soft Penalty: 포멀리티 격차는 감점일 뿐 제외가 아님 (싱�
   assert.ok(adj.points > -10); // 감점 수준이지 탈락 수준이 아님
 });
 
-test('Soft Penalty: 고채도 포인트 2개 감점, 다크 버건디·네이비는 베이스', () => {
+test('Soft Penalty: 포인트 색상 2개 감점, 버건디도 포인트로 셈', () => {
   assert.equal(isHighChroma('#d90429'), true); // 레드
   assert.equal(isHighChroma('#e67e22'), true); // 오렌지
   assert.equal(isHighChroma('#6e1423'), false); // 다크 버건디
@@ -795,7 +844,16 @@ test('Soft Penalty: 고채도 포인트 2개 감점, 다크 버건디·네이비
   ];
   const adj = outfitRuleAdjustment(outfit, { feelsLike: 17 });
   assert.equal(adj.details.highChromaCount, 2);
-  assert.ok(adj.reasons.some((r) => r.includes('고채도 포인트 2개 감점 -8')), adj.reasons.join(','));
+  assert.equal(adj.details.accentCount, 2);
+  assert.ok(adj.reasons.some((r) => r.includes('포인트 색상 2개 감점 -10')), adj.reasons.join(','));
+  // 버건디+머스타드처럼 저채도라도 포인트 색상 2개면 감점 (팔레트 도배 방지)
+  const paletteSpam = outfitRuleAdjustment([
+    vItem('발마칸코트', '버건디', '#6e1423', '아우터'),
+    vItem('터틀넥', '머스타드', '#d9a441', '상의'),
+    vItem('와이드 슬랙스', '블랙', '#111111', '하의'),
+  ], { feelsLike: 0 });
+  assert.equal(paletteSpam.details.accentCount, 2);
+  assert.ok(paletteSpam.reasons.some((r) => r.includes('포인트 색상 2개')));
 });
 
 test('Soft Penalty: 샌드위치 톤 일치 가산 + 체크 중복 감점', () => {
