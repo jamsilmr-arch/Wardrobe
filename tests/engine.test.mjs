@@ -139,3 +139,93 @@ test('픽셀 분석: 투명 비율과 대표 컬러', () => {
   assert.equal(r.transparencyRatio, 0.5);
   assert.ok(r.dominantHex.startsWith('#6'));
 });
+
+import {
+  TAXONOMY, normalizeItemCategory, categoryPath, silhouetteSvg, shadeHex,
+} from '../engine.js';
+
+test('분류: 대분류는 기존 4개만 유지', () => {
+  assert.deepEqual(Object.keys(TAXONOMY), ['아우터', '상의', '하의', '목도리']);
+  assert.ok(TAXONOMY['아우터']['코트'].includes('트렌치코트'));
+});
+
+test('분류 매핑: 기존 subtype 문자열 자동 매핑 (공백 차이 허용)', () => {
+  const cases = [
+    [{ category: '아우터', subtype: '발마칸 코트' }, '아우터 > 코트 > 발마칸코트'],
+    [{ category: '아우터', subtype: '싱글 코트' }, '아우터 > 코트 > 싱글코트'],
+    [{ category: '아우터', subtype: '블루종' }, '아우터 > 자켓 > 블루종'],
+    [{ category: '아우터', subtype: '청자켓' }, '아우터 > 자켓 > 청자켓'],
+    [{ category: '상의', subtype: '터틀넥' }, '상의 > 니트 > 터틀넥'],
+    [{ category: '상의', subtype: '모크넥 니트' }, '상의 > 니트 > 모크넥'],
+    [{ category: '상의', subtype: '니트' }, '상의 > 니트 > 라운드넥 니트'],
+    [{ category: '하의', subtype: '슬랙스' }, '하의 > 슬랙스 > 스트레이트 슬랙스'],
+    [{ category: '하의', subtype: '데님 팬츠' }, '하의 > 데님 > 스트레이트 데님'],
+    [{ category: '목도리', subtype: '목도리' }, '목도리 > 머플러 > 니트 머플러'],
+  ];
+  for (const [input, path] of cases) {
+    const n = normalizeItemCategory(input);
+    assert.equal(categoryPath(n), path, JSON.stringify(input));
+    assert.equal(n.subtype, n.subCategory); // 하위호환 동기화
+  }
+});
+
+test('분류 매핑: 이미 분류된 아이템 유지, 중분류 불일치는 소분류 기준 교정', () => {
+  const ok = normalizeItemCategory({ category: '아우터', midCategory: '코트', subCategory: '트렌치코트' });
+  assert.equal(categoryPath(ok), '아우터 > 코트 > 트렌치코트');
+  const fixed = normalizeItemCategory({ category: '아우터', midCategory: '자켓', subCategory: '트렌치코트' });
+  assert.equal(fixed.midCategory, '코트');
+});
+
+test('분류 매핑: 매핑 안 되면 첫 중/소분류 폴백 + 원래 subtype 보존', () => {
+  const n = normalizeItemCategory({ category: '하의', subtype: '내가 만든 바지' });
+  assert.equal(n.midCategory, '슬랙스');
+  assert.equal(n.subCategory, '와이드 슬랙스');
+  assert.equal(n.subtype, '내가 만든 바지');
+});
+
+test('실루엣: 소분류별 SVG에 아이템 색상이 본체로 들어감', () => {
+  const trench = silhouetteSvg({ category: '아우터', midCategory: '코트', subCategory: '트렌치코트', hex: '#3b2416' });
+  assert.ok(trench.startsWith('<svg'));
+  assert.ok(trench.includes('data-sub="트렌치코트"'));
+  assert.ok(trench.includes('#3b2416'));
+  // 벨트 + 더블 버튼(좌우 2열) 존재
+  assert.ok((trench.match(/<circle/g) || []).length >= 8);
+  const blouson = silhouetteSvg('블루종', '#111111');
+  assert.ok(blouson.includes('#111111'));
+  assert.notEqual(trench.replaceAll('#3b2416', 'X'), blouson.replaceAll('#111111', 'X'));
+});
+
+test('실루엣: 모든 소분류가 서로 다른 SVG를 만들고 검은 옷도 윤곽선 존재', () => {
+  const seen = new Set();
+  for (const [cat, mids] of Object.entries(TAXONOMY)) {
+    for (const [mid, subs] of Object.entries(mids)) {
+      for (const sub of subs) {
+        const svg = silhouetteSvg({ category: cat, midCategory: mid, subCategory: sub, hex: '#111111' });
+        assert.ok(svg.includes('#111111'), sub);
+        assert.ok(svg.includes('#9a9a9a'), `${sub} 검은 옷 윤곽선`);
+        seen.add(svg.replace(`data-sub="${sub}"`, '').replace(`aria-label="${sub} 표준 실루엣"`, ''));
+      }
+    }
+  }
+  const total = Object.values(TAXONOMY).flatMap((m) => Object.values(m)).flat().length;
+  assert.equal(seen.size, total);
+});
+
+test('실루엣 색상 명암 변형', () => {
+  assert.equal(shadeHex('#000000', 0.5), '#000000');
+  assert.ok(shadeHex('#6e1423', 1.45) !== '#6e1423');
+  assert.ok(shadeHex('#6e1423', 0.5) < '#6e1423');
+});
+
+test('트렌치코트: 9~14℃와 15~19℃ 구간 적합 아우터', () => {
+  assert.ok(tempBand(12).outerTypes.includes('트렌치코트'));
+  assert.ok(tempBand(17).outerTypes.includes('트렌치코트'));
+  const items = [
+    item({ id: 'trench', category: '아우터', midCategory: '코트', subCategory: '트렌치코트', subtype: '트렌치코트', colorName: '다크 브라운', hex: '#3b2416', warmth: 3 }),
+    item({ id: 'top', category: '상의', subtype: '모크넥', colorName: '블랙', hex: '#111111', warmth: 3 }),
+    item({ id: 'bottom', category: '하의', subtype: '와이드 슬랙스', colorName: '블랙', hex: '#111111', warmth: 2, fit: '투턱' }),
+  ];
+  const { outfits } = recommendOutfits(items, { temp: 12, feelsLike: 12 });
+  assert.ok(outfits[0].items.some((i) => i.id === 'trench'));
+  assert.ok(outfits[0].reasons.some((r) => r.includes('트렌치코트')));
+});

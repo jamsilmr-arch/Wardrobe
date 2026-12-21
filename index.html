@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon.svg">
-<link rel="stylesheet" href="styles.css?v=3">
+<link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
 <header class="app-header">
@@ -57,9 +57,10 @@
   <!-- 옷장 -->
   <section id="view-closet" class="view">
     <div class="toolbar">
-      <input id="search" type="search" placeholder="이름·종류·컬러 검색">
+      <input id="search" type="search" placeholder="이름·분류·컬러 검색 (예: 트렌치코트)">
     </div>
     <div id="category-chips" class="chips"></div>
+    <div id="mid-category-chips" class="chips chips-sub"></div>
     <div id="closet-grid" class="grid"></div>
 
     <h2 class="section-title">데이터 관리</h2>
@@ -82,29 +83,26 @@
       <label>누끼 이미지 (투명 배경 PNG/WebP)
         <input id="f-image" type="file" accept="image/png,image/webp,image/*">
       </label>
-      <div id="image-preview" class="preview checkerboard"><span class="muted">이미지 없음 — 컬러 블록으로 표시됩니다</span></div>
+      <div id="image-preview" class="preview"></div>
+      <p class="muted preview-note">사진이 없으면 소분류의 정석 디자인 실루엣에 선택한 색상을 입혀 표시합니다. 누끼 사진을 등록하면 사진이 우선 표시됩니다.</p>
       <p id="transparency-warn" class="warn" hidden></p>
 
       <label>이름 <input id="f-name" required placeholder="예: 블랙 발마칸 코트"></label>
 
-      <div class="form-grid">
-        <label>카테고리
+      <div class="form-grid form-grid-3">
+        <label>대분류
           <select id="f-category">
             <option>아우터</option><option>상의</option><option>하의</option><option>목도리</option>
           </select>
         </label>
-        <label>세부 종류
-          <input id="f-subtype" list="subtype-list" placeholder="선택 또는 직접 입력">
-          <datalist id="subtype-list">
-            <option value="발마칸 코트"></option><option value="싱글 코트"></option>
-            <option value="블루종"></option><option value="청자켓"></option>
-            <option value="터틀넥"></option><option value="모크넥 니트"></option>
-            <option value="니트"></option><option value="셔츠"></option>
-            <option value="슬랙스"></option><option value="데님 팬츠"></option>
-            <option value="치노 팬츠"></option><option value="목도리"></option>
-          </datalist>
+        <label>중분류
+          <select id="f-mid-category"></select>
+        </label>
+        <label>소분류
+          <select id="f-sub-category"></select>
         </label>
       </div>
+      <p class="muted" id="category-path-preview"></p>
 
       <div class="form-grid">
         <label>컬러명
@@ -199,6 +197,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=3"></script>
+<script type="module" src="app.js?v=4"></script>
 </body>
 </html>

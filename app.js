@@ -2,7 +2,9 @@ import {
   FORBIDDEN_COLORS, RECOMMENDED_COLORS, PERSONAL_TYPES,
   isForbidden, forbiddenColorOf, tempBand, recommendOutfits,
   analyzePixels, classifyPersonalColor, rgbToHex,
-} from './engine.js';
+  TAXONOMY, normalizeItemCategory, categoryPath,
+  midCategoriesOf, subCategoriesOf, silhouetteSvg,
+} from './engine.js?v=4';
 
 const $ = (id) => document.getElementById(id);
 const JAMSIL = { lat: 37.5133, lon: 127.1001, label: '서울 잠실 (기본값)' };
@@ -22,6 +24,7 @@ let items = [];
 let profile = loadJson('wardrobe-profile', { typeKey: 'deep-dark-common' });
 let weather = { temp: 2, feelsLike: 0, min: -2, max: 6, precipProb: 10, label: '날씨 불러오는 중…' };
 let closetFilter = '전체';
+let closetMidFilter = '전체';
 let editingId = null;
 let pendingImage = null; // dataURL for the form
 let pendingTransparency = null;
@@ -55,7 +58,12 @@ const dbDelete = (id) => idb('readwrite', (s) => s.delete(id));
 const dbClear = () => idb('readwrite', (s) => s.clear());
 
 async function reloadItems() {
-  items = (await dbAll()) || [];
+  const raw = (await dbAll()) || [];
+  items = raw.map((i) => normalizeItemCategory(i));
+  // Persist the 3-level category migration for legacy items.
+  for (let idx = 0; idx < items.length; idx++) {
+    if (JSON.stringify(items[idx]) !== JSON.stringify(raw[idx])) await dbPut(items[idx]);
+  }
   items.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
 }
 
@@ -73,7 +81,7 @@ function esc(s) {
 }
 function visualHtml(item) {
   if (item.image) return `<div class="visual checkerboard"><img src="${item.image}" alt="${esc(item.name)}"></div>`;
-  return `<div class="visual" style="background:${esc(item.hex || '#333')}"><span class="block-label">${esc(item.subtype || item.category)}</span></div>`;
+  return `<div class="visual silhouette-wrap">${silhouetteSvg(item)}</div>`;
 }
 function openModal(html) {
   $('modal-content').innerHTML = html;
@@ -241,21 +249,23 @@ function renderRecommendations() {
 }
 
 async function loadSamples() {
+  // [name, 대분류, 중분류, 소분류, colorName, warmth, fit, length, untuck]
   const samples = [
-    ['샘플 블랙 발마칸 코트', '아우터', '발마칸 코트', '블랙', 5, '레귤러', '롱', false],
-    ['샘플 다크 브라운 싱글 코트', '아우터', '싱글 코트', '다크 브라운', 5, '레귤러', '롱', false],
-    ['샘플 블랙 블루종', '아우터', '블루종', '블랙', 3, '레귤러', '레귤러', false],
-    ['샘플 데님 청자켓', '아우터', '청자켓', '데님', 2, '레귤러', '레귤러', false],
-    ['샘플 버건디 터틀넥', '상의', '터틀넥', '버건디', 4, '슬림', '레귤러', true],
-    ['샘플 블랙 모크넥 니트', '상의', '모크넥 니트', '블랙', 3, '레귤러', '레귤러', true],
-    ['샘플 크림 니트 (금지 컬러 확인용)', '상의', '니트', '크림', 3, '레귤러', '레귤러', true],
-    ['샘플 블랙 투턱 슬랙스', '하의', '슬랙스', '블랙', 2, '투턱', '레귤러', false],
-    ['샘플 데님 팬츠', '하의', '데님 팬츠', '데님', 2, '논플리츠', '레귤러', false],
-    ['샘플 버건디 목도리', '목도리', '목도리', '버건디', 2, '레귤러', '롱', false],
+    ['샘플 블랙 발마칸코트', '아우터', '코트', '발마칸코트', '블랙', 5, '레귤러', '롱', false],
+    ['샘플 다크 브라운 싱글코트', '아우터', '코트', '싱글코트', '다크 브라운', 5, '레귤러', '롱', false],
+    ['샘플 다크 브라운 트렌치코트', '아우터', '코트', '트렌치코트', '다크 브라운', 3, '레귤러', '롱', false],
+    ['샘플 블랙 블루종', '아우터', '자켓', '블루종', '블랙', 3, '레귤러', '레귤러', false],
+    ['샘플 데님 청자켓', '아우터', '자켓', '청자켓', '데님', 2, '레귤러', '레귤러', false],
+    ['샘플 버건디 터틀넥', '상의', '니트', '터틀넥', '버건디', 4, '슬림', '레귤러', true],
+    ['샘플 블랙 모크넥', '상의', '니트', '모크넥', '블랙', 3, '레귤러', '레귤러', true],
+    ['샘플 크림 라운드넥 니트 (금지 컬러 확인용)', '상의', '니트', '라운드넥 니트', '크림', 3, '레귤러', '레귤러', true],
+    ['샘플 블랙 와이드 슬랙스', '하의', '슬랙스', '와이드 슬랙스', '블랙', 2, '투턱', '레귤러', false],
+    ['샘플 스트레이트 데님', '하의', '데님', '스트레이트 데님', '데님', 2, '논플리츠', '레귤러', false],
+    ['샘플 버건디 니트 머플러', '목도리', '머플러', '니트 머플러', '버건디', 2, '레귤러', '롱', false],
   ];
-  for (const [name, category, subtype, colorName, warmth, fit, length, untuck] of samples) {
+  for (const [name, category, midCategory, subCategory, colorName, warmth, fit, length, untuck] of samples) {
     await dbPut({
-      id: crypto.randomUUID(), name, category, subtype, colorName,
+      id: crypto.randomUUID(), name, category, midCategory, subCategory, subtype: subCategory, colorName,
       hex: COLOR_HEX[colorName], warmth, fit, length, untuck,
       formality: '스마트 캐주얼', status: '착용 가능', image: null,
       sample: true, wearCount: 0, lastWornAt: null, createdAt: new Date().toISOString(),
@@ -273,6 +283,14 @@ function renderCategoryChips() {
     `<button class="chip-btn ${c === closetFilter ? 'active' : ''}" data-cat="${c}" type="button">${c}</button>`).join('');
   $('category-chips').querySelectorAll('.chip-btn').forEach((b) => b.addEventListener('click', () => {
     closetFilter = b.dataset.cat;
+    closetMidFilter = '전체';
+    renderCategoryChips(); renderCloset();
+  }));
+  const mids = closetFilter === '전체' ? [] : ['전체', ...midCategoriesOf(closetFilter)];
+  $('mid-category-chips').innerHTML = mids.map((m) =>
+    `<button class="chip-btn chip-btn-sub ${m === closetMidFilter ? 'active' : ''}" data-mid="${esc(m)}" type="button">${esc(m)}</button>`).join('');
+  $('mid-category-chips').querySelectorAll('.chip-btn').forEach((b) => b.addEventListener('click', () => {
+    closetMidFilter = b.dataset.mid;
     renderCategoryChips(); renderCloset();
   }));
 }
@@ -281,7 +299,8 @@ function renderCloset() {
   const q = $('search').value.trim().toLowerCase();
   const list = items.filter((i) =>
     (closetFilter === '전체' || i.category === closetFilter)
-    && (!q || `${i.name} ${i.subtype} ${i.colorName}`.toLowerCase().includes(q)));
+    && (closetMidFilter === '전체' || i.midCategory === closetMidFilter)
+    && (!q || `${i.name} ${categoryPath(i)} ${i.subtype || ''} ${i.colorName}`.toLowerCase().includes(q)));
   const grid = $('closet-grid');
   if (!list.length) {
     grid.innerHTML = '<p class="muted">표시할 아이템이 없습니다.</p>';
@@ -292,7 +311,7 @@ function renderCloset() {
     return `<button class="item-card" data-id="${i.id}" type="button">
       ${visualHtml(i)}
       <div class="name">${esc(i.name)}</div>
-      <div class="meta">${esc(i.category)} · ${esc(i.subtype || '-')} · ${esc(i.colorName)}<br>
+      <div class="meta">${esc(categoryPath(i))} · ${esc(i.colorName)}<br>
       보온성 ${i.warmth}/5 · ${esc(i.fit || '')} · 착용 ${i.wearCount || 0}회</div>
       ${forbidden ? `<span class="badge forbidden">금지 컬러(${esc(forbidden.label)}) · 추천 제외</span>` : ''}
       ${i.status !== '착용 가능' ? `<span class="badge status">${esc(i.status)}</span>` : ''}
@@ -312,7 +331,7 @@ function showItemDetail(item) {
     ${visualHtml(item)}
     <h3 style="margin:0 0 8px">${esc(item.name)}</h3>
     <p class="muted">
-      ${esc(item.category)} · ${esc(item.subtype || '-')} · ${esc(item.colorName)} (${esc(item.hex)})<br>
+      ${esc(categoryPath(item))} · ${esc(item.colorName)} (${esc(item.hex)})<br>
       보온성 ${item.warmth}/5 · 핏 ${esc(item.fit || '-')} · 기장 ${esc(item.length || '-')} · 언턱 ${item.untuck ? '적합' : '부적합'}<br>
       격식도 ${esc(item.formality || '-')} · 상태 ${esc(item.status)} · 착용 ${item.wearCount || 0}회
       ${item.lastWornAt ? `<br>마지막 착용 ${esc(item.lastWornAt.slice(0, 10))}` : ''}
@@ -342,7 +361,47 @@ function syncFitOptions() {
   $('f-fit').innerHTML = FIT_OPTIONS[cat].map((f) => `<option>${f}</option>`).join('');
   if (FIT_OPTIONS[cat].includes(prev)) $('f-fit').value = prev;
 }
-$('f-category').addEventListener('change', syncFitOptions);
+
+function formCategory() {
+  return {
+    category: $('f-category').value,
+    midCategory: $('f-mid-category').value,
+    subCategory: $('f-sub-category').value,
+  };
+}
+
+// Live preview: photo wins; otherwise the standard silhouette in the chosen color.
+function renderFormPreview() {
+  const { category, midCategory, subCategory } = formCategory();
+  $('category-path-preview').textContent = `분류: ${category} > ${midCategory} > ${subCategory}`;
+  $('f-name').placeholder = `예: ${currentColorName() || '블랙'} ${subCategory}`;
+  if (pendingImage) {
+    $('image-preview').innerHTML = `<img src="${pendingImage}" alt="미리보기">`;
+  } else {
+    $('image-preview').innerHTML = silhouetteSvg(
+      { category, midCategory, subCategory, hex: $('f-hex').value },
+    );
+  }
+}
+
+function syncCategoryOptions({ mid = null, sub = null } = {}) {
+  const cat = $('f-category').value;
+  const mids = midCategoriesOf(cat);
+  $('f-mid-category').innerHTML = mids.map((m) => `<option>${esc(m)}</option>`).join('');
+  $('f-mid-category').value = mids.includes(mid) ? mid : mids[0];
+  const subs = subCategoriesOf(cat, $('f-mid-category').value);
+  $('f-sub-category').innerHTML = subs.map((x) => `<option>${esc(x)}</option>`).join('');
+  $('f-sub-category').value = subs.includes(sub) ? sub : subs[0];
+  syncFitOptions();
+  renderFormPreview();
+}
+$('f-category').addEventListener('change', () => syncCategoryOptions());
+$('f-mid-category').addEventListener('change', () => {
+  const subs = subCategoriesOf($('f-category').value, $('f-mid-category').value);
+  $('f-sub-category').innerHTML = subs.map((x) => `<option>${esc(x)}</option>`).join('');
+  renderFormPreview();
+});
+$('f-sub-category').addEventListener('change', renderFormPreview);
 $('f-warmth').addEventListener('input', () => { $('warmth-label').textContent = $('f-warmth').value; });
 
 function currentColorName() {
@@ -364,9 +423,10 @@ $('f-color-name').addEventListener('change', () => {
   $('custom-color-wrap').hidden = v !== '__custom';
   if (COLOR_HEX[v]) $('f-hex').value = COLOR_HEX[v];
   syncForbiddenWarn();
+  renderFormPreview();
 });
-$('f-color-custom').addEventListener('input', syncForbiddenWarn);
-$('f-hex').addEventListener('input', syncForbiddenWarn);
+$('f-color-custom').addEventListener('input', () => { syncForbiddenWarn(); renderFormPreview(); });
+$('f-hex').addEventListener('input', () => { syncForbiddenWarn(); renderFormPreview(); });
 
 async function analyzeImageFile(file) {
   const bitmap = await createImageBitmap(file);
@@ -396,7 +456,7 @@ $('f-image').addEventListener('change', async (e) => {
     const { transparencyRatio, dominantHex, dataUrl } = await analyzeImageFile(file);
     pendingImage = dataUrl;
     pendingTransparency = transparencyRatio;
-    $('image-preview').innerHTML = `<img src="${dataUrl}" alt="미리보기">`;
+    renderFormPreview();
     const warn = $('transparency-warn');
     if (transparencyRatio < 0.05) {
       warn.hidden = false;
@@ -407,7 +467,7 @@ $('f-image').addEventListener('change', async (e) => {
     }
     if (dominantHex) {
       $('f-hex').value = dominantHex;
-      syncForbiddenWarn();
+      syncForbiddenWarn(); renderFormPreview();
       toast('이미지에서 대표 컬러를 추출했습니다');
     }
   } catch {
@@ -424,7 +484,7 @@ $('extract-btn').addEventListener('click', () => {
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(img, 0, 0);
     const { dominantHex } = analyzePixels(ctx.getImageData(0, 0, canvas.width, canvas.height).data);
-    if (dominantHex) { $('f-hex').value = dominantHex; syncForbiddenWarn(); toast('대표 컬러 추출 완료'); }
+    if (dominantHex) { $('f-hex').value = dominantHex; syncForbiddenWarn(); renderFormPreview(); toast('대표 컬러 추출 완료'); }
   };
   img.src = pendingImage;
 });
@@ -436,13 +496,12 @@ function resetForm() {
   $('item-form').reset();
   $('f-hex').value = COLOR_HEX['버건디'];
   $('warmth-label').textContent = '3';
-  $('image-preview').innerHTML = '<span class="muted">이미지 없음 — 컬러 블록으로 표시됩니다</span>';
   $('transparency-warn').hidden = true;
   $('custom-color-wrap').hidden = true;
   $('form-title').textContent = '아이템 등록';
   $('submit-btn').textContent = '등록하기';
   $('cancel-edit').hidden = true;
-  syncFitOptions();
+  syncCategoryOptions();
   syncForbiddenWarn();
 }
 $('cancel-edit').addEventListener('click', resetForm);
@@ -450,10 +509,10 @@ $('cancel-edit').addEventListener('click', resetForm);
 function startEdit(item) {
   editingId = item.id;
   pendingImage = item.image || null;
+  const norm = normalizeItemCategory(item);
   $('f-name').value = item.name;
-  $('f-category').value = item.category;
-  syncFitOptions();
-  $('f-subtype').value = item.subtype || '';
+  $('f-category').value = norm.category;
+  syncCategoryOptions({ mid: norm.midCategory, sub: norm.subCategory });
   if (COLOR_HEX[item.colorName]) {
     $('f-color-name').value = item.colorName;
     $('custom-color-wrap').hidden = true;
@@ -470,9 +529,7 @@ function startEdit(item) {
   $('f-formality').value = item.formality || '스마트 캐주얼';
   $('f-status').value = item.status;
   $('f-untuck').checked = !!item.untuck;
-  $('image-preview').innerHTML = item.image
-    ? `<img src="${item.image}" alt="미리보기">`
-    : '<span class="muted">이미지 없음 — 컬러 블록으로 표시됩니다</span>';
+  renderFormPreview();
   $('form-title').textContent = '아이템 수정';
   $('submit-btn').textContent = '수정 저장';
   $('cancel-edit').hidden = false;
@@ -487,7 +544,9 @@ $('item-form').addEventListener('submit', async (e) => {
     id: editingId || crypto.randomUUID(),
     name: $('f-name').value.trim(),
     category: $('f-category').value,
-    subtype: $('f-subtype').value.trim() || $('f-category').value,
+    midCategory: $('f-mid-category').value,
+    subCategory: $('f-sub-category').value,
+    subtype: $('f-sub-category').value,
     colorName: currentColorName() || '미지정',
     hex: $('f-hex').value,
     warmth: Number($('f-warmth').value),
@@ -533,7 +592,7 @@ $('import-file').addEventListener('change', async (e) => {
     if (!Array.isArray(data.items)) throw new Error('bad format');
     if (!confirm(`백업에서 ${data.items.length}개 아이템을 가져올까요? 현재 옷장은 교체됩니다.`)) return;
     await dbClear();
-    for (const item of data.items) await dbPut(item);
+    for (const item of data.items) await dbPut(normalizeItemCategory(item));
     if (data.profile) { profile = data.profile; saveJson('wardrobe-profile', profile); }
     if (Array.isArray(data.wearLog)) saveJson('wardrobe-wearlog', data.wearLog);
     await reloadItems();
@@ -680,7 +739,7 @@ function renderAll() {
 }
 
 (async () => {
-  syncFitOptions();
+  syncCategoryOptions();
   syncForbiddenWarn();
   await reloadItems();
   renderAll();
