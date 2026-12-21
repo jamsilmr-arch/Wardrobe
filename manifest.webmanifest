@@ -1,6 +1,6 @@
 {
   "background_color": "#000000",
-  "description": "퍼스널 컬러와 날씨 기반 옷장 코디 추천",
+  "description": "가상 옷장 색 조합과 퍼스널 컬러 추천",
   "display": "standalone",
   "icons": [
     {

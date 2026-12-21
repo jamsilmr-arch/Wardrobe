@@ -884,29 +884,6 @@ export function tempBand(tempC) {
   return { key: 'warm', label: '20℃ 이상', outer: 'none', outerTypes: [], scarf: 'none', targetWarmth: 3 };
 }
 
-/** Analyze raw RGBA pixels: transparency ratio + dominant opaque color. */
-export function analyzePixels(data) {
-  let total = 0, transparent = 0;
-  const buckets = new Map();
-  for (let i = 0; i + 3 < data.length; i += 4) {
-    total += 1;
-    const a = data[i + 3];
-    if (a < 16) { transparent += 1; continue; }
-    if (a < 200) continue; // semi-transparent edge pixels skew the color
-    const r = data[i], g = data[i + 1], b = data[i + 2];
-    const key = `${r >> 4},${g >> 4},${b >> 4}`;
-    const cur = buckets.get(key) || { n: 0, r: 0, g: 0, b: 0 };
-    cur.n += 1; cur.r += r; cur.g += g; cur.b += b;
-    buckets.set(key, cur);
-  }
-  let best = null;
-  for (const v of buckets.values()) if (!best || v.n > best.n) best = v;
-  return {
-    transparencyRatio: total ? transparent / total : 0,
-    dominantHex: best ? rgbToHex({ r: best.r / best.n, g: best.g / best.n, b: best.b / best.n }) : null,
-  };
-}
-
 const HARMONY_GOOD = new Set([
   'burgundy|black', 'burgundy|dark-brown', 'burgundy|denim',
   'black|dark-brown', 'black|denim', 'dark-brown|denim',
@@ -1167,6 +1144,497 @@ export function recommendOutfitPage(items, weather, profile = {}, { limit = 3, n
   const page = recommendOutfits(items, weather, profile, { limit, now, excludeKeys: lastKeys });
   const keys = page.outfits.map((o) => o.key);
   return { ...page, state: { seenKeys: [...lastKeys, ...keys], lastKeys: keys }, reset: true, insufficient: false };
+}
+
+/* ---------- 가상 옷장 (등록 없이 모든 옷이 있다고 가정) ---------- */
+// Every sub-category x every color exists as a virtual item. Recommendation
+// narrows candidates by weather-suitable sub-categories and a color pool
+// (personal palette + neutrals) so the combination space stays in the
+// hundreds of thousands, then scores it exhaustively with precomputed
+// per-item values and keeps only the top pool. Refresh excludes seen
+// combinations cumulatively and penalizes already-shown color trios and
+// frequently shown items, so each page is a fresh color combination from
+// the top score band rather than a near-duplicate of the previous page.
+
+export const VIRTUAL_COLORS = [
+  ['버건디', '#6e1423', 'warm'], ['다크 브라운', '#3b2416', 'neutral'],
+  ['블랙', '#111111', 'neutral'], ['데님', '#2e4a6b', 'neutral'],
+  ['그레이', '#7d7d7d', 'neutral'], ['네이비', '#1d2a4a', 'neutral'],
+  ['화이트', '#f5f5f5', 'neutral'], ['브라운', '#6b4a2f', 'neutral'],
+  ['크림', '#f3ead8', 'neutral'], ['오트밀', '#d8cbb8', 'neutral'],
+  ['베이지', '#c8a97e', 'neutral'], ['카키', '#7a7a52', 'neutral'],
+  ['하늘색', '#a8c8e8', 'cool'], ['코랄', '#f08080', 'warm'],
+  ['오렌지', '#e67e22', 'warm'], ['머스타드', '#d9a441', 'warm'],
+  ['테라코타', '#c1663e', 'warm'], ['라벤더', '#b8a9d9', 'cool'],
+  ['로즈핑크', '#e8a2b8', 'cool'], ['레드', '#d90429', 'warm'],
+  ['로열블루', '#1f3fbf', 'cool'], ['그린', '#27ae60', 'warm'],
+].map(([name, hex, tone]) => ({ name, hex, tone }));
+
+const NEUTRAL_COLOR_NAMES = VIRTUAL_COLORS.filter((c) => c.tone === 'neutral').map((c) => c.name);
+const SHOE_COLOR_NAMES = ['블랙', '화이트', '브라운', '다크 브라운', '그레이', '네이비', '버건디', '베이지'];
+
+// subCategory -> [warmth, fit, length, untuck, formality]
+const VIRTUAL_DEFAULTS = {
+  '트렌치코트': [3, '레귤러', '롱', false, '스마트 캐주얼'],
+  '발마칸코트': [5, '레귤러', '롱', false, '스마트 캐주얼'],
+  '싱글코트': [5, '레귤러', '롱', false, '포멀'],
+  '더블코트': [5, '레귤러', '롱', false, '포멀'],
+  '오버코트': [5, '오버', '롱', false, '스마트 캐주얼'],
+  '블루종': [3, '레귤러', '레귤러', false, '캐주얼'],
+  '청자켓': [2, '레귤러', '레귤러', false, '캐주얼'],
+  '가죽자켓': [3, '레귤러', '레귤러', false, '캐주얼'],
+  '블레이저': [2, '레귤러', '레귤러', false, '포멀'],
+  '워크자켓': [3, '레귤러', '레귤러', false, '캐주얼'],
+  '숏패딩': [5, '레귤러', '레귤러', false, '캐주얼'],
+  '롱패딩': [5, '레귤러', '롱', false, '캐주얼'],
+  '바람막이': [1, '레귤러', '레귤러', false, '캐주얼'],
+  '항공점퍼': [3, '레귤러', '레귤러', false, '캐주얼'],
+  '터틀넥': [4, '슬림', '레귤러', true, '스마트 캐주얼'],
+  '모크넥': [3, '레귤러', '레귤러', true, '스마트 캐주얼'],
+  '라운드넥 니트': [3, '레귤러', '레귤러', true, '스마트 캐주얼'],
+  '브이넥 니트': [3, '레귤러', '레귤러', true, '스마트 캐주얼'],
+  '가디건': [3, '레귤러', '레귤러', true, '스마트 캐주얼'],
+  '옥스포드셔츠': [2, '레귤러', '레귤러', false, '스마트 캐주얼'],
+  '데님셔츠': [2, '레귤러', '레귤러', true, '캐주얼'],
+  '체크셔츠': [2, '레귤러', '레귤러', true, '캐주얼'],
+  '반팔셔츠': [1, '레귤러', '레귤러', true, '캐주얼'],
+  '반팔티': [1, '레귤러', '레귤러', true, '캐주얼'],
+  '긴팔티': [2, '레귤러', '레귤러', true, '캐주얼'],
+  '헨리넥': [2, '레귤러', '레귤러', true, '캐주얼'],
+  '맨투맨': [3, '레귤러', '레귤러', true, '캐주얼'],
+  '후드티': [3, '오버', '레귤러', true, '캐주얼'],
+  '와이드 슬랙스': [2, '투턱', '레귤러', false, '스마트 캐주얼'],
+  '테이퍼드 슬랙스': [2, '원턱', '레귤러', false, '스마트 캐주얼'],
+  '스트레이트 슬랙스': [2, '논플리츠', '레귤러', false, '스마트 캐주얼'],
+  '스트레이트 데님': [2, '논플리츠', '레귤러', false, '캐주얼'],
+  '와이드 데님': [2, '논플리츠', '레귤러', false, '캐주얼'],
+  '슬림 데님': [2, '논플리츠', '레귤러', false, '캐주얼'],
+  '치노팬츠': [2, '원턱', '레귤러', false, '스마트 캐주얼'],
+  '쇼츠': [1, '논플리츠', '크롭', false, '캐주얼'],
+  '니트 머플러': [2, '레귤러', '롱', false, '스마트 캐주얼'],
+  '울 머플러': [2, '레귤러', '롱', false, '스마트 캐주얼'],
+  '체크 머플러': [2, '레귤러', '롱', false, '스마트 캐주얼'],
+  '더비슈즈': [2, '레귤러', '레귤러', false, '포멀'],
+  '로퍼': [1, '레귤러', '레귤러', false, '스마트 캐주얼'],
+  '레더 스니커즈': [1, '레귤러', '레귤러', false, '캐주얼'],
+  '러닝화': [1, '레귤러', '레귤러', false, '캐주얼'],
+  '첼시부츠': [2, '레귤러', '레귤러', false, '스마트 캐주얼'],
+  '워커부츠': [2, '레귤러', '레귤러', false, '캐주얼'],
+};
+
+const displayColorName = (name) => name.replace('다크 브라운', '다크브라운');
+
+let virtualItemsCache = null;
+export function virtualItems() {
+  if (virtualItemsCache) return virtualItemsCache;
+  const items = [];
+  for (const [category, mids] of Object.entries(TAXONOMY)) {
+    for (const [midCategory, subs] of Object.entries(mids)) {
+      for (const subCategory of subs) {
+        const [warmth, fit, length, untuck, formality] = VIRTUAL_DEFAULTS[subCategory];
+        for (const color of VIRTUAL_COLORS) {
+          items.push({
+            id: `v:${subCategory}:${color.name}`,
+            name: color.name === '데님' ? subCategory : `${displayColorName(color.name)} ${subCategory}`,
+            category, midCategory, subCategory, subtype: subCategory,
+            colorName: color.name, hex: color.hex, tone: color.tone,
+            warmth, fit, length, untuck, formality,
+            status: '착용 가능', virtual: true, lastWornAt: null,
+          });
+        }
+      }
+    }
+  }
+  virtualItemsCache = items;
+  return items;
+}
+const virtualIndex = () => new Map(virtualItems().map((i, idx) => [i.id, idx + 1]));
+let virtualIndexCache = null;
+let virtualByIdCache = null;
+function virtualById() {
+  if (!virtualByIdCache) virtualByIdCache = new Map(virtualItems().map((i) => [i.id, i]));
+  return virtualByIdCache;
+}
+const paletteLabCache = new Map();
+const paletteMatchCache = new Map();
+
+// Realism limits: denim pieces only in denim-family colors, leather jackets
+// only in leather colors. Everything else takes the full candidate pool.
+function colorAllowed(subCategory, colorName) {
+  const denimPiece = subCategory === '청자켓' || subCategory === '데님셔츠' || subCategory.endsWith('데님');
+  if (denimPiece) return ['데님', '블랙', '그레이', '화이트'].includes(colorName);
+  if (colorName === '데님') return false; // 데님은 데님 소재 아이템에만
+  if (subCategory === '가죽자켓') {
+    return ['블랙', '브라운', '다크 브라운', '버건디'].includes(colorName);
+  }
+  if (subCategory === '첼시부츠' || subCategory === '워커부츠' || subCategory === '더비슈즈') {
+    return ['블랙', '브라운', '다크 브라운', '버건디', '그레이'].includes(colorName);
+  }
+  if (subCategory === '로퍼') {
+    return ['블랙', '브라운', '다크 브라운', '버건디', '네이비', '베이지'].includes(colorName);
+  }
+  return true;
+}
+
+// Virtual palette match is stricter than the generic LAB<=18 rule so that
+// near-neutral colors do not all count as palette colors.
+function virtualPaletteMatch(item, typeKey) {
+  const cacheKey = `${typeKey}|${item.colorName}|${item.hex}`;
+  if (paletteMatchCache.has(cacheKey)) return paletteMatchCache.get(cacheKey);
+  const type = PERSONAL_TYPES[typeKey] || PERSONAL_TYPES['deep-dark-common'];
+  let result = type.palette.some((c) => c.label === item.colorName);
+  if (!result) {
+    if (!paletteLabCache.has(typeKey)) {
+      paletteLabCache.set(typeKey, type.palette.map((c) => hexToLab(c.hex)));
+    }
+    const lab = hexToLab(item.hex);
+    result = paletteLabCache.get(typeKey).some((palLab) => deltaE(lab, palLab) <= 12);
+  }
+  paletteMatchCache.set(cacheKey, result);
+  return result;
+}
+
+// Diminishing returns: 1-2 palette pieces carry the outfit; forcing every
+// slot into the palette makes unrealistic all-accent combinations win.
+function virtualPersonalScore(paletteCount) {
+  return [8, 26, 36, 40, 40][Math.min(paletteCount, 4)];
+}
+
+function topSubsFor(t) {
+  if (t <= 0) return ['터틀넥', '모크넥', '라운드넥 니트', '브이넥 니트', '가디건', '맨투맨', '후드티'];
+  if (t <= 8) return ['터틀넥', '모크넥', '라운드넥 니트', '브이넥 니트', '가디건', '맨투맨', '후드티', '긴팔티', '헨리넥'];
+  if (t <= 14) return ['터틀넥', '모크넥', '라운드넥 니트', '브이넥 니트', '가디건', '옥스포드셔츠', '데님셔츠', '체크셔츠', '긴팔티', '헨리넥', '맨투맨', '후드티'];
+  if (t <= 19) return ['라운드넥 니트', '브이넥 니트', '가디건', '옥스포드셔츠', '데님셔츠', '체크셔츠', '반팔셔츠', '반팔티', '긴팔티', '헨리넥', '맨투맨', '후드티'];
+  if (t < 25) return ['반팔티', '반팔셔츠', '헨리넥', '긴팔티', '옥스포드셔츠'];
+  return ['반팔티', '반팔셔츠'];
+}
+
+/**
+ * Weather/personal-color narrowed candidate items per slot.
+ * Color pool = personal palette colors + neutrals (+ burgundy for tops and
+ * scarves); outers/bottoms drop bright accents that rarely work there.
+ */
+export function virtualCandidates(weather, profile = {}) {
+  const t = weather.feelsLike ?? weather.temp;
+  const band = tempBand(t);
+  const typeKey = PERSONAL_TYPES[profile.typeKey] ? profile.typeKey : 'deep-dark-common';
+  const paletteNames = VIRTUAL_COLORS
+    .filter((c) => virtualPaletteMatch({ colorName: c.name, hex: c.hex }, typeKey))
+    .map((c) => c.name);
+  const union = (...lists) => [...new Set(lists.flat())];
+  const mutedPalette = paletteNames.filter((n) => ['버건디', '다크 브라운', '브라운', '카키', '그린'].includes(n));
+  const colorPools = {
+    '아우터': union(NEUTRAL_COLOR_NAMES, mutedPalette).filter((n) => n !== '화이트'),
+    '상의': union(NEUTRAL_COLOR_NAMES, paletteNames, ['버건디']),
+    '하의': union(NEUTRAL_COLOR_NAMES, paletteNames.filter((n) => ['카키', '테라코타', '그린'].includes(n))),
+    '목도리': union(NEUTRAL_COLOR_NAMES, paletteNames, ['버건디']),
+    '신발': SHOE_COLOR_NAMES,
+  };
+  const subsBySlot = {
+    '아우터': band.outerTypes,
+    '상의': topSubsFor(t),
+    '하의': t >= 20
+      ? ['와이드 슬랙스', '테이퍼드 슬랙스', '스트레이트 슬랙스', '스트레이트 데님', '와이드 데님', '슬림 데님', '치노팬츠', '쇼츠']
+      : ['와이드 슬랙스', '테이퍼드 슬랙스', '스트레이트 슬랙스', '스트레이트 데님', '와이드 데님', '슬림 데님', '치노팬츠'],
+    '목도리': t <= 8 ? ['니트 머플러', '울 머플러', '체크 머플러'] : [],
+    '신발': t >= 28
+      ? ['더비슈즈', '로퍼', '레더 스니커즈', '러닝화']
+      : ['더비슈즈', '로퍼', '레더 스니커즈', '러닝화', '첼시부츠', '워커부츠'],
+  };
+  const byId = virtualById();
+  const slots = {};
+  for (const [slot, subs] of Object.entries(subsBySlot)) {
+    slots[slot] = subs.flatMap((sub) => colorPools[slot]
+      .filter((colorName) => colorAllowed(sub, colorName))
+      .map((colorName) => byId.get(`v:${sub}:${colorName}`)));
+  }
+  const outerOptions = band.outer === 'none' ? 1
+    : band.outer === 'optional' ? slots['아우터'].length + 1
+    : slots['아우터'].length;
+  const totalCombos = outerOptions * slots['상의'].length * slots['하의'].length;
+  return { band, typeKey, slots, colorPools, totalCombos };
+}
+
+const HARMONY_GOOD_PAIRS = new Set([
+  '버건디|데님', '버건디|네이비', '버건디|카키', '머스타드|네이비',
+  '테라코타|데님', '코랄|데님', '오렌지|네이비', '레드|네이비',
+  '그린|브라운', '그린|베이지', '라벤더|그레이', '로즈핑크|그레이',
+  '하늘색|네이비', '로열블루|그레이',
+]);
+function pairHarmony(a, b) {
+  if (!a || !b) return 0.8;
+  if (a.colorName === b.colorName) return 0.6;
+  if (a.tone === 'neutral' || b.tone === 'neutral') return 1;
+  if (HARMONY_GOOD_PAIRS.has([a.colorName, b.colorName].sort().join('|'))) return 1;
+  return a.tone === b.tone ? 0.8 : 0.4;
+}
+const COLOR_INDEX = new Map(VIRTUAL_COLORS.map((c, i) => [c.name, i]));
+const PAIR_TABLE = VIRTUAL_COLORS.map((a) => VIRTUAL_COLORS.map((b) => pairHarmony(
+  { colorName: a.name, tone: a.tone }, { colorName: b.name, tone: b.tone },
+)));
+function harmonyByIndex(idxs) {
+  let pairs = 0, sum = 0;
+  for (let i = 0; i < idxs.length; i++) {
+    for (let j = i + 1; j < idxs.length; j++) {
+      pairs += 1;
+      sum += PAIR_TABLE[idxs[i]][idxs[j]];
+    }
+  }
+  if (!pairs) return 8;
+  return Math.round(15 * (0.35 + 0.65 * (sum / pairs)));
+}
+export function virtualHarmony(items) {
+  let pairs = 0, sum = 0;
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      pairs += 1;
+      sum += pairHarmony(items[i], items[j]);
+    }
+  }
+  if (!pairs) return 8;
+  return Math.round(15 * (0.35 + 0.65 * (sum / pairs)));
+}
+
+/**
+ * One page of virtual-wardrobe color combinations.
+ * state: { seenCodes, lastCodes, seenColorCodes, itemUse } (opaque; pass the
+ * returned state back on refresh). Seen combinations are excluded
+ * cumulatively; shown color trios and items are penalized so refresh keeps
+ * surfacing fresh combinations from the top score band.
+ */
+export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now = Date.now(), state = null } = {}) {
+  const started = performance.now();
+  const { band, typeKey, slots, totalCombos } = virtualCandidates(weather, profile);
+  if (!virtualIndexCache) virtualIndexCache = virtualIndex();
+  const seenCodes = new Set(state?.seenCodes || []);
+  const lastCodes = state?.lastCodes || [];
+  const itemUse = state?.itemUse || {};
+  const availableCombos = Math.max(0, totalCombos - seenCodes.size);
+  if (availableCombos < limit && totalCombos > limit && seenCodes.size) {
+    // Practically unreachable with the virtual space; restart the cycle
+    // excluding only the previous page, keeping freshness penalties.
+    const page = recommendVirtualOutfits(weather, profile, {
+      limit, now,
+      state: { seenCodes: lastCodes, lastCodes: [], seenColorCodes: state?.seenColorCodes || [], itemUse },
+    });
+    return { ...page, reset: true };
+  }
+
+  const wrap = (item) => item && ({
+    item,
+    idx: virtualIndexCache.get(item.id),
+    colorIdx: COLOR_INDEX.get(item.colorName),
+    palette: virtualPaletteMatch(item, typeKey) ? 1 : 0,
+    use: Math.min(itemUse[item.id] || 0, 3),
+    fitPts: (item.untuck ? 4 : 0)
+      + (item.length === '크롭' || item.length === '레귤러' ? 1 : 0)
+      + (item.fit === '투턱' || item.fit === '원턱' ? 1 : 0),
+  });
+  const outers = band.outer === 'none' ? [null]
+    : band.outer === 'optional' ? [null, ...slots['아우터'].map(wrap)]
+    : slots['아우터'].map(wrap);
+  const tops = slots['상의'].map(wrap);
+  const bottoms = slots['하의'].map(wrap);
+  const scarfAttach = slots['목도리'].length > 0;
+  const rain = (weather.precipProb ?? 0) >= 60;
+  const seenColorCodes = new Set(state?.seenColorCodes || []);
+  const colorCodeOf = (a, b, c) => {
+    // sorted color-index trio encoded as one number (no string building)
+    const x = a ?? 31;
+    const lo = Math.min(x, b, c), hi = Math.max(x, b, c);
+    const mid = x + b + c - lo - hi;
+    return (lo * 32 + mid) * 32 + hi;
+  };
+
+  const POOL_MAX = 240;
+  let pool = [];
+  let threshold = -Infinity;
+  for (const outer of outers) {
+    for (const top of tops) {
+      for (const bottom of bottoms) {
+        const code = (((outer?.idx || 0) * 10000) + top.idx) * 10000 + bottom.idx;
+        if (seenCodes.has(code)) continue;
+        // No same-color triple (e.g. black coat + black top + black pants).
+        if (outer && outer.colorIdx === top.colorIdx && top.colorIdx === bottom.colorIdx) continue;
+        const paletteCount = (outer?.palette || 0) + top.palette + bottom.palette;
+        const personal = virtualPersonalScore(paletteCount);
+        const warmthSum = (outer?.item.warmth || 0) + top.item.warmth + bottom.item.warmth
+          + (scarfAttach ? 2 : 0);
+        let weatherScore = Math.max(0, 22 - Math.abs(warmthSum - band.targetWarmth) * 3);
+        weatherScore += band.outer === 'required' ? 8
+          : band.outer === 'optional' ? (outer ? 6 : 8) : 8;
+        if (rain && outer?.item.subCategory === '청자켓') weatherScore -= 5;
+        weatherScore = Math.max(0, Math.min(30, weatherScore));
+        const harmony = harmonyByIndex(outer
+          ? [outer.colorIdx, top.colorIdx, bottom.colorIdx]
+          : [top.colorIdx, bottom.colorIdx]);
+        const fit = Math.min(10, 4 + top.fitPts + (bottom.item.fit === '투턱' || bottom.item.fit === '원턱' ? 1 : 0));
+        const total = personal + weatherScore + harmony + fit + 5;
+        const colorCode = colorCodeOf(outer?.colorIdx, top.colorIdx, bottom.colorIdx);
+        let adjusted = total
+          - (seenColorCodes.has(colorCode) ? 10 : 0)
+          - ((outer?.use || 0) + top.use + bottom.use) * 2;
+        if (top.colorIdx === bottom.colorIdx && top.item.tone !== 'neutral') adjusted -= 4;
+        if (outer && outer.colorIdx === top.colorIdx && top.item.tone !== 'neutral') adjusted -= 4;
+        if (band.outer === 'optional' && outer) adjusted += 3; // mild days: mix in light outers
+        if (adjusted <= threshold) continue;
+        pool.push({ adjusted, total, outer, top, bottom, code, colorCode });
+        if (pool.length > POOL_MAX * 2) {
+          pool.sort((a, b) => b.adjusted - a.adjusted);
+          pool = pool.slice(0, POOL_MAX);
+          threshold = pool[pool.length - 1].adjusted;
+        }
+      }
+    }
+  }
+  pool.sort((a, b) => b.adjusted - a.adjusted);
+  pool = pool.slice(0, POOL_MAX);
+
+  // Greedy pick: penalize item reuse and repeated color trios within a page.
+  const picked = [];
+  const usedCount = new Map();
+  const pickedColorCodes = new Set();
+  const usedSubCount = new Map();
+  const rest = [...pool];
+  while (picked.length < limit && rest.length) {
+    let bestIdx = -1, bestAdj = -Infinity;
+    rest.forEach((c, idx) => {
+      if (pickedColorCodes.has(c.colorCode) && rest.some((r) => !pickedColorCodes.has(r.colorCode))) return;
+      const wraps = [c.outer, c.top, c.bottom].filter(Boolean);
+      const reuse = wraps.reduce((s, w) => s + (usedCount.get(w.item.id) || 0), 0);
+      const subReuse = wraps.reduce((s, w) => s + (usedSubCount.get(w.item.subCategory) || 0), 0);
+      const adj = c.adjusted - reuse * 6 - subReuse * 7;
+      if (adj > bestAdj) { bestAdj = adj; bestIdx = idx; }
+    });
+    if (bestIdx < 0) break;
+    const [chosen] = rest.splice(bestIdx, 1);
+    [chosen.outer, chosen.top, chosen.bottom].filter(Boolean).forEach((w) => {
+      usedCount.set(w.item.id, (usedCount.get(w.item.id) || 0) + 1);
+      usedSubCount.set(w.item.subCategory, (usedSubCount.get(w.item.subCategory) || 0) + 1);
+    });
+    pickedColorCodes.add(chosen.colorCode);
+    picked.push(chosen);
+  }
+
+  // Attach scarf (cold days) and the best shoe, with page diversity.
+  const usedScarf = new Map();
+  const usedShoe = new Map(
+    Object.entries(itemUse).filter(([id]) => id.startsWith('v:') && slots['신발'].some((sh) => sh.id === id)),
+  );
+  const outfits = picked.map((c) => {
+    const core = [c.outer?.item, c.top.item, c.bottom.item].filter(Boolean);
+    let scarf = null;
+    if (scarfAttach) {
+      let best = null;
+      for (const cand of slots['목도리']) {
+        const pairAvg = core.reduce((s, i) => s + pairHarmony(cand, i), 0) / core.length;
+        const score = pairAvg * 6
+          + (virtualPaletteMatch(cand, typeKey) ? 3 : 0)
+          - (core.some((i) => i.colorName === cand.colorName) ? 2 : 0)
+          - (usedScarf.get(cand.id) || 0) * 5
+          - Math.min(itemUse[cand.id] || 0, 3) * 2;
+        if (!best || score > best.score) best = { item: cand, score };
+      }
+      scarf = best?.item || null;
+      if (scarf) usedScarf.set(scarf.id, (usedScarf.get(scarf.id) || 0) + 1);
+    }
+    const scoredItems = scarf ? [...core, scarf] : core;
+    const scored = scoreOutfit(scoredItems, weather, profile, now);
+    const harmony = virtualHarmony(scoredItems);
+    const personal = virtualPersonalScore(
+      scoredItems.filter((i) => virtualPaletteMatch(i, typeKey)).length,
+    );
+    const breakdown = { ...scored.breakdown, harmony, personal };
+    const reasons = [...scored.reasons];
+    if (scarf) reasons.push(`목도리: ${scarf.name}`);
+    const shoePick = pickShoe(slots['신발'], scoredItems, weather, profile, { now, usedCount: usedShoe });
+    const items = [...scoredItems];
+    if (shoePick) {
+      usedShoe.set(shoePick.item.id, (usedShoe.get(shoePick.item.id) || 0) + 1);
+      items.push(shoePick.item);
+      reasons.push(`신발: ${shoePick.item.name}${shoePick.reasons.length ? ` — ${shoePick.reasons.join(', ')}` : ''}`);
+    }
+    return {
+      items,
+      key: outfitKey(scoredItems),
+      code: c.code,
+      colorKey: [c.outer?.item, c.top.item, c.bottom.item].filter(Boolean)
+        .map((i) => i.colorName).sort().join('|'),
+      colorCode: c.colorCode,
+      total: breakdown.personal + breakdown.weather + breakdown.harmony
+        + breakdown.fit + breakdown.recency,
+      breakdown,
+      reasons,
+      band,
+      warmthSum: scored.warmthSum,
+      shoe: shoePick,
+    };
+  });
+  outfits.sort((a, b) => b.total - a.total);
+
+  const nextItemUse = { ...itemUse };
+  for (const o of outfits) {
+    for (const i of o.items) nextItemUse[i.id] = (nextItemUse[i.id] || 0) + 1;
+  }
+  const codes = outfits.map((o) => o.code);
+  return {
+    outfits,
+    band,
+    missing: [],
+    totalCombos,
+    availableCombos,
+    reset: false,
+    insufficient: totalCombos <= limit,
+    state: {
+      seenCodes: [...seenCodes, ...codes],
+      lastCodes: codes,
+      seenColorCodes: [...(state?.seenColorCodes || []), ...outfits.map((o) => o.colorCode)],
+      itemUse: nextItemUse,
+    },
+    stats: {
+      candidateItems: {
+        outer: slots['아우터'].length, top: slots['상의'].length,
+        bottom: slots['하의'].length, scarf: slots['목도리'].length,
+        shoe: slots['신발'].length,
+      },
+      totalCombos,
+      elapsedMs: Math.round(performance.now() - started),
+    },
+  };
+}
+
+/** Serializable form of a recommended combination for localStorage. */
+export function serializeOutfit(outfit, savedAt = new Date().toISOString()) {
+  return {
+    id: outfit.key || outfitKey(outfit.items),
+    savedAt,
+    score: outfit.total,
+    items: outfit.items.map((i) => ({
+      category: i.category, midCategory: i.midCategory, subCategory: i.subCategory,
+      colorName: i.colorName, hex: i.hex, name: i.name,
+    })),
+  };
+}
+
+/** Validate/restore a saved combination; null when the shape is unusable. */
+export function deserializeSavedOutfit(saved) {
+  if (!saved || !Array.isArray(saved.items) || !saved.items.length) return null;
+  const items = saved.items
+    .filter((i) => i && i.category && i.subCategory && i.hex)
+    .map((i) => normalizeItemCategory({
+      ...i,
+      id: `v:${i.subCategory}:${i.colorName || ''}`,
+      name: i.name || `${displayColorName(i.colorName || '')} ${i.subCategory}`.trim(),
+      subtype: i.subCategory,
+      status: '착용 가능', virtual: true,
+    }));
+  if (!items.length) return null;
+  return {
+    id: saved.id || outfitKey(items),
+    savedAt: saved.savedAt || null,
+    score: typeof saved.score === 'number' ? saved.score : null,
+    items,
+  };
 }
 
 /**

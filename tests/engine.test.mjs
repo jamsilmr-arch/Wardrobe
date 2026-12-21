@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   recommendedColorOf, tempBand,
-  recommendOutfits, recommendOutfitPage, outfitKey, rgbToLab, classifyPersonalColor, analyzePixels,
+  recommendOutfits, recommendOutfitPage, outfitKey, rgbToLab, classifyPersonalColor,
   PERSONAL_TYPES, paletteColorOf, scoreOutfit,
 } from '../engine.js';
 
@@ -111,17 +111,6 @@ test('퍼스널 컬러: 차가운 피부 + 검은 머리 -> 겨울 쿨 다크 �
 
 test('퍼스널 컬러: 필수 샘플 없으면 null', () => {
   assert.equal(classifyPersonalColor({ cheek: { r: 200, g: 160, b: 130 } }), null);
-});
-
-test('픽셀 분석: 투명 비율과 대표 컬러', () => {
-  // 2 transparent + 2 burgundy-ish opaque pixels
-  const data = new Uint8ClampedArray([
-    0, 0, 0, 0, 0, 0, 0, 0,
-    110, 20, 35, 255, 112, 22, 36, 255,
-  ]);
-  const r = analyzePixels(data);
-  assert.equal(r.transparencyRatio, 0.5);
-  assert.ok(r.dominantHex.startsWith('#6'));
 });
 
 import {
@@ -349,7 +338,7 @@ test('성별: 기본값 male, female만 여성으로 인정', () => {
 
 import { recommendPerfume, pickShoe, scoreShoe } from '../engine.js';
 
-test('신발: 등록돼 있으면 코디에 붙고, 없으면 기존 코디 그대로', () => {
+test('신발: 후보가 있으면 코디에 붙고, 없으면 기존 코디 그대로', () => {
   const base = wardrobe();
   const noShoe = recommendOutfits(base, { temp: 5, feelsLike: 5, precipProb: 0 });
   assert.ok(noShoe.outfits.every((o) => o.shoe === null));
@@ -542,4 +531,101 @@ test('새로고침: 신발만 다른 조합은 같은 조합으로 본다', () =
   const excluded = recommendOutfits(items, warmWeather, {}, { limit: 9, excludeKeys: pageKeys(all).slice(0, 4) });
   assert.equal(excluded.availableCombos, 5);
   assert.equal(excluded.outfits.length, 5);
+});
+
+import {
+  virtualItems, virtualCandidates, recommendVirtualOutfits,
+  serializeOutfit, deserializeSavedOutfit, VIRTUAL_COLORS,
+} from '../engine.js';
+
+test('가상 옷장: 소분류 45종 x 색상 전체가 가상 아이템으로 생성됨', () => {
+  const items = virtualItems();
+  assert.equal(items.length, 45 * VIRTUAL_COLORS.length);
+  assert.equal(new Set(items.map((i) => i.subCategory)).size, 45);
+  assert.ok(items.every((i) => i.virtual && i.status === '착용 가능'));
+  const burgundyTurtle = items.find((i) => i.id === 'v:터틀넥:버건디');
+  assert.equal(burgundyTurtle.name, '버건디 터틀넥');
+  const coat = items.find((i) => i.id === 'v:발마칸코트:다크 브라운');
+  assert.equal(coat.name, '다크브라운 발마칸코트');
+});
+
+test('가상 후보: 날씨 부적합 소분류 제외 (한여름 코트/패딩/터틀넥, 한겨울 반팔/쇼츠)', () => {
+  const summer = virtualCandidates({ temp: 32, feelsLike: 34 }, { typeKey: 'summer-light' });
+  const summerSubs = Object.values(summer.slots).flat().map((i) => i.subCategory);
+  for (const banned of ['발마칸코트', '롱패딩', '숏패딩', '터틀넥', '모크넥']) {
+    assert.ok(!summerSubs.includes(banned), `여름 후보에 ${banned} 포함`);
+  }
+  assert.equal(summer.slots['아우터'].length, 0);
+  assert.ok(summerSubs.includes('쇼츠'));
+
+  const winter = virtualCandidates({ temp: -5, feelsLike: -7 }, { typeKey: 'autumn-deep' });
+  const winterSubs = Object.values(winter.slots).flat().map((i) => i.subCategory);
+  for (const banned of ['반팔티', '반팔셔츠', '쇼츠']) {
+    assert.ok(!winterSubs.includes(banned), `겨울 후보에 ${banned} 포함`);
+  }
+  assert.ok(winter.slots['목도리'].length > 0);
+  assert.ok(winter.totalCombos > 100000);
+});
+
+test('가상 추천: 추운 날 목도리+신발 포함, 같은 색상 3개 도배 없음, 점수 합 일치', () => {
+  const { outfits, totalCombos, stats } = recommendVirtualOutfits(
+    { temp: -5, feelsLike: -7, precipProb: 10 }, { typeKey: 'autumn-deep' },
+  );
+  assert.equal(outfits.length, 3);
+  assert.ok(totalCombos > 100000);
+  assert.ok(stats.elapsedMs < 2000, `elapsed ${stats.elapsedMs}ms`);
+  for (const o of outfits) {
+    assert.ok(o.items.some((i) => i.category === '목도리'));
+    assert.ok(o.items.some((i) => i.category === '신발'));
+    const coreColors = o.items.filter((i) => ['아우터', '상의', '하의'].includes(i.category))
+      .map((i) => i.colorName);
+    assert.ok(new Set(coreColors).size >= 2, `같은 색 도배: ${coreColors}`);
+    const sum = Object.values(o.breakdown).reduce((acc, v) => acc + v, 0);
+    assert.equal(sum, o.total);
+  }
+});
+
+test('가상 추천: 퍼스널 팔레트 색상이 우대됨', () => {
+  const { outfits } = recommendVirtualOutfits(
+    { temp: 5, feelsLike: 3, precipProb: 10 }, { typeKey: 'autumn-deep' },
+  );
+  const paletteish = ['버건디', '다크 브라운', '테라코타', '머스타드', '블랙'];
+  for (const o of outfits) {
+    assert.ok(o.items.some((i) => paletteish.includes(i.colorName)), o.items.map((i) => i.name).join(','));
+    assert.ok(o.breakdown.personal >= 26);
+  }
+});
+
+test('가상 새로고침: 누적 제외 + 페이지마다 다른 색 조합', () => {
+  const weather = { temp: 12, feelsLike: 11, precipProb: 10 };
+  const profile = { typeKey: 'summer-muted' };
+  let state = null;
+  const seenKeys = new Set();
+  const seenColorKeys = new Set();
+  for (let page = 0; page < 5; page++) {
+    const r = recommendVirtualOutfits(weather, profile, { state });
+    state = r.state;
+    assert.equal(r.outfits.length, 3);
+    assert.equal(r.insufficient, false);
+    for (const o of r.outfits) {
+      assert.ok(!seenKeys.has(o.key), `조합 반복: ${o.key}`);
+      assert.ok(!seenColorKeys.has(o.colorKey), `색 조합 반복: ${o.colorKey}`);
+      seenKeys.add(o.key);
+      seenColorKeys.add(o.colorKey);
+    }
+  }
+});
+
+test('저장 조합: 직렬화/복원 라운드트립과 잘못된 데이터 거부', () => {
+  const { outfits } = recommendVirtualOutfits(
+    { temp: 17, feelsLike: 17, precipProb: 10 }, { typeKey: 'spring-light' },
+  );
+  const saved = serializeOutfit(outfits[0], '2026-12-21T00:00:00.000Z');
+  const restored = deserializeSavedOutfit(JSON.parse(JSON.stringify(saved)));
+  assert.equal(restored.id, saved.id);
+  assert.equal(restored.score, outfits[0].total);
+  assert.deepEqual(restored.items.map((i) => i.name), outfits[0].items.map((i) => i.name));
+  assert.equal(deserializeSavedOutfit(null), null);
+  assert.equal(deserializeSavedOutfit({ items: [] }), null);
+  assert.equal(deserializeSavedOutfit({ items: [{ foo: 1 }] }), null);
 });
