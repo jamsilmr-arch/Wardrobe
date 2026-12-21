@@ -4,9 +4,9 @@ import {
   analyzePixels, classifyPersonalColor, rgbToHex,
   TAXONOMY, normalizeItemCategory, categoryPath,
   midCategoriesOf, subCategoriesOf, silhouetteSvg,
-  garmentPhotoSvg, normalizeGender,
-} from './engine.js?v=5';
-import { GARMENT_PHOTOS } from './garment-photos.js?v=1';
+  garmentPhotoSvg, normalizeGender, recommendPerfume, PERFUME_TPO, CATEGORIES,
+} from './engine.js?v=6';
+import { GARMENT_PHOTOS } from './garment-photos.js?v=2';
 
 const $ = (id) => document.getElementById(id);
 const JAMSIL = { lat: 37.5133, lon: 127.1001, label: '서울 잠실 (기본값)' };
@@ -22,6 +22,7 @@ const FIT_OPTIONS = {
   '아우터': ['슬림', '레귤러', '오버'],
   '상의': ['슬림', '레귤러', '오버'],
   '목도리': ['레귤러'],
+  '신발': ['레귤러', '와이드'],
 };
 
 let items = [];
@@ -32,7 +33,9 @@ function normalizeProfile(p) {
   };
 }
 let profile = normalizeProfile(loadJson('wardrobe-profile', null));
-let weather = { temp: 2, feelsLike: 0, min: -2, max: 6, precipProb: 10, label: '날씨 불러오는 중…' };
+let weather = { temp: 2, feelsLike: 0, min: -2, max: 6, precipProb: 10, humidity: null, precipitation: 0, loaded: false, label: '날씨 불러오는 중…' };
+let perfumeTpo = 'daily';
+let topOutfitItems = []; // today's #1 outfit, feeds perfume OOTD matching
 let closetFilter = '전체';
 let closetMidFilter = '전체';
 let editingId = null;
@@ -118,7 +121,7 @@ $('profile-chip').addEventListener('click', () => switchView('color'));
 /* ---------- weather (Open-Meteo, no key) ---------- */
 async function fetchWeather(lat, lon, label) {
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
-    + '&current=temperature_2m,apparent_temperature,precipitation'
+    + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation'
     + '&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max'
     + '&timezone=Asia%2FSeoul&forecast_days=1';
   const res = await fetch(url);
@@ -130,6 +133,9 @@ async function fetchWeather(lat, lon, label) {
     min: Math.round(data.daily.temperature_2m_min[0]),
     max: Math.round(data.daily.temperature_2m_max[0]),
     precipProb: data.daily.precipitation_probability_max?.[0] ?? 0,
+    humidity: data.current.relative_humidity_2m ?? null,
+    precipitation: data.current.precipitation ?? 0,
+    loaded: true,
     label,
   };
 }
@@ -157,9 +163,9 @@ async function loadWeather() {
     try {
       await fetchWeather(JAMSIL.lat, JAMSIL.lon, `${JAMSIL.label}${reason ? ` · ${reason}` : ''}`);
     } catch {
-      weather = { ...weather, label: '날씨 조회 실패 — 수동 기온으로 테스트하세요' };
+      weather = { ...weather, loaded: false, label: '날씨 조회 실패 — 새로고침해 주세요' };
     }
-    renderWeather(); renderRecommendations();
+    renderHome();
   };
   if (!navigator.geolocation) return useFallback('위치 미지원');
   navigator.geolocation.getCurrentPosition(
@@ -169,7 +175,7 @@ async function loadWeather() {
       try {
         const label = await reverseGeocode(lat, lon);
         await fetchWeather(lat, lon, label);
-        renderWeather(); renderRecommendations();
+        renderHome();
       } catch { useFallback('조회 실패'); }
     },
     () => useFallback('위치 권한 없음'),
@@ -177,28 +183,22 @@ async function loadWeather() {
   );
 }
 
-function effectiveWeather() {
-  if ($('manual-on').checked) {
-    const t = Number($('manual-temp').value);
-    return { ...weather, temp: t, feelsLike: t };
-  }
-  return weather;
-}
-
 function renderWeather() {
-  const w = effectiveWeather();
-  const band = tempBand(w.feelsLike);
-  $('w-temp').textContent = w.temp;
-  $('w-desc').textContent = $('manual-on').checked ? '수동 기온 테스트 중' : weather.label;
-  $('w-feels').textContent = `${w.feelsLike}℃`;
-  $('w-minmax').textContent = `${weather.min}℃ / ${weather.max}℃`;
-  $('w-precip').textContent = `${weather.precipProb}%`;
-  $('w-band').textContent = band.label;
-  $('manual-temp-label').textContent = `${$('manual-temp').value}℃`;
+  $('w-temp').textContent = weather.loaded ? weather.temp : '--';
+  $('w-desc').textContent = weather.label;
+  $('w-feels').textContent = weather.loaded ? `${weather.feelsLike}℃` : '--';
+  $('w-minmax').textContent = weather.loaded ? `${weather.min}℃ / ${weather.max}℃` : '--';
+  $('w-precip').textContent = weather.loaded ? `${weather.precipProb}%` : '--';
+  $('w-humidity').textContent = weather.humidity == null ? '--' : `${Math.round(weather.humidity)}%`;
 }
 $('w-refresh').addEventListener('click', loadWeather);
-$('manual-temp').addEventListener('input', () => { renderWeather(); renderRecommendations(); });
-$('manual-on').addEventListener('change', () => { renderWeather(); renderRecommendations(); });
+
+// Home refresh: weather -> outfits -> perfume (perfume matches today's outfit)
+function renderHome() {
+  renderWeather();
+  renderRecommendations();
+  renderPerfume();
+}
 
 /* ---------- home: recommendations ---------- */
 const BREAKDOWN_LABELS = [
@@ -208,6 +208,7 @@ const BREAKDOWN_LABELS = [
 
 function renderRecommendations() {
   const box = $('recommendations');
+  topOutfitItems = [];
   if (!items.length) {
     box.innerHTML = `<div class="card empty">
       <p><strong>아직 등록된 옷이 없습니다.</strong></p>
@@ -220,7 +221,7 @@ function renderRecommendations() {
     $('go-register').addEventListener('click', () => switchView('register'));
     return;
   }
-  const { outfits, band, missing } = recommendOutfits(items, effectiveWeather(), profile);
+  const { outfits, band, missing } = recommendOutfits(items, weather, profile);
   if (!outfits.length) {
     box.innerHTML = `<div class="card empty">
       <p><strong>추천할 조합이 없습니다.</strong></p>
@@ -228,6 +229,7 @@ function renderRecommendations() {
     </div>`;
     return;
   }
+  topOutfitItems = outfits[0]?.items || [];
   box.innerHTML = outfits.map((o, idx) => `
     <article class="card outfit-card">
       <div class="outfit-head">
@@ -260,9 +262,54 @@ function renderRecommendations() {
     log.push({ date: now, itemIds: outfit.items.map((i) => i.id), score: outfit.total });
     saveJson('wardrobe-wearlog', log);
     toast('착용 기록 저장됨 — 다음 추천에서 반복을 줄입니다');
-    renderRecommendations(); renderCloset();
+    renderHome(); renderCloset();
   }));
 }
+
+/* ---------- home: perfume (weather filter -> OOTD match -> TPO) ---------- */
+function confirmedOutfitItems() {
+  const log = loadJson('wardrobe-wearlog', []);
+  const last = log[log.length - 1];
+  if (!last) return null;
+  const today = new Date().toDateString();
+  if (new Date(last.date).toDateString() !== today) return null;
+  const found = (last.itemIds || []).map((id) => items.find((i) => i.id === id)).filter(Boolean);
+  return found.length ? found : null;
+}
+
+function renderPerfume() {
+  const box = $('perfume-body');
+  document.querySelectorAll('.tpo-btn').forEach((b) => {
+    const active = b.dataset.tpo === perfumeTpo;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-pressed', String(active));
+  });
+  if (!weather.loaded) {
+    box.innerHTML = '<p class="muted">날씨를 불러오면 오늘의 코디와 목적에 맞춰 자동으로 추천합니다.</p>';
+    return;
+  }
+  const confirmed = confirmedOutfitItems();
+  const outfit = confirmed || topOutfitItems;
+  const r = recommendPerfume(weather, outfit, perfumeTpo);
+  if (!r) {
+    box.innerHTML = '<p class="muted">날씨 정보를 기다리는 중입니다.</p>';
+    return;
+  }
+  const basis = confirmed ? '오늘 입기로 확정한 코디 기준'
+    : outfit.length ? '오늘의 코디 1순위 기준' : '날씨 기준 (코디 없음)';
+  box.innerHTML = `
+    <div class="perfume-head">
+      <strong class="perfume-family">${esc(r.family)} 계열</strong>
+      <span class="perfume-intensity">${esc(r.intensity)} · ${esc(r.sprays)} 분사</span>
+    </div>
+    <p class="perfume-notes">대표 노트: ${r.notes.map(esc).join(' · ')}</p>
+    <p class="muted perfume-reason">${esc(r.reason)}</p>
+    <p class="muted perfume-basis">${esc(PERFUME_TPO[r.tpo].label)} · ${esc(basis)}${r.excluded.length ? ` · 제외 계열: ${r.excluded.map(esc).join(', ')}` : ''}</p>`;
+}
+document.querySelectorAll('.tpo-btn').forEach((b) => b.addEventListener('click', () => {
+  perfumeTpo = b.dataset.tpo;
+  renderPerfume();
+}));
 
 async function loadSamples() {
   // [name, 대분류, 중분류, 소분류, colorName, warmth, fit, length, untuck]
@@ -278,6 +325,8 @@ async function loadSamples() {
     ['샘플 블랙 와이드 슬랙스', '하의', '슬랙스', '와이드 슬랙스', '블랙', 2, '투턱', '레귤러', false],
     ['샘플 스트레이트 데님', '하의', '데님', '스트레이트 데님', '데님', 2, '논플리츠', '레귤러', false],
     ['샘플 버건디 니트 머플러', '목도리', '머플러', '니트 머플러', '버건디', 2, '레귤러', '롱', false],
+    ['샘플 블랙 더비슈즈', '신발', '구두', '더비슈즈', '블랙', 2, '레귤러', '레귤러', false],
+    ['샘플 화이트 레더 스니커즈', '신발', '스니커즈', '레더 스니커즈', '화이트', 1, '레귤러', '레귤러', false],
   ];
   for (const [name, category, midCategory, subCategory, colorName, warmth, fit, length, untuck] of samples) {
     await dbPut({
@@ -289,12 +338,12 @@ async function loadSamples() {
   }
   await reloadItems();
   toast('샘플 옷장 불러옴');
-  renderRecommendations(); renderCloset();
+  renderHome(); renderCloset();
 }
 
 /* ---------- closet ---------- */
 function renderCategoryChips() {
-  const cats = ['전체', '아우터', '상의', '하의', '목도리'];
+  const cats = ['전체', ...CATEGORIES];
   $('category-chips').innerHTML = cats.map((c) =>
     `<button class="chip-btn ${c === closetFilter ? 'active' : ''}" data-cat="${c}" type="button">${c}</button>`).join('');
   $('category-chips').querySelectorAll('.chip-btn').forEach((b) => b.addEventListener('click', () => {
@@ -345,7 +394,7 @@ function showItemDetail(item) {
     <h3 style="margin:0 0 8px">${esc(item.name)}</h3>
     <p class="muted">
       ${esc(categoryPath(item))} · ${esc(item.colorName)} (${esc(item.hex)})<br>
-      보온성 ${item.warmth}/5 · 핏 ${esc(item.fit || '-')} · 기장 ${esc(item.length || '-')} · 언턱 ${item.untuck ? '적합' : '부적합'}<br>
+      보온성 ${item.warmth}/5 · 핏 ${esc(item.fit || '-')}${item.category === '신발' ? '' : ` · 기장 ${esc(item.length || '-')} · 언턱 ${item.untuck ? '적합' : '부적합'}`}<br>
       격식도 ${esc(item.formality || '-')} · 상태 ${esc(item.status)} · 착용 ${item.wearCount || 0}회
       ${item.lastWornAt ? `<br>마지막 착용 ${esc(item.lastWornAt.slice(0, 10))}` : ''}
     </p>
@@ -362,13 +411,16 @@ function showItemDetail(item) {
     await reloadItems();
     closeModal();
     toast('삭제됨');
-    renderCloset(); renderRecommendations();
+    renderCloset(); renderHome();
   });
 }
 
 /* ---------- register form ---------- */
 function syncFitOptions() {
   const cat = $('f-category').value;
+  const isShoe = cat === '신발';
+  $('f-length-wrap').hidden = isShoe;
+  $('f-untuck-wrap').hidden = isShoe;
   const prev = $('f-fit').value;
   $('f-fit').innerHTML = FIT_OPTIONS[cat].map((f) => `<option>${f}</option>`).join('');
   if (FIT_OPTIONS[cat].includes(prev)) $('f-fit').value = prev;
@@ -552,8 +604,8 @@ $('item-form').addEventListener('submit', async (e) => {
     hex: $('f-hex').value,
     warmth: Number($('f-warmth').value),
     fit: $('f-fit').value,
-    length: $('f-length').value,
-    untuck: $('f-untuck').checked,
+    length: $('f-category').value === '신발' ? '레귤러' : $('f-length').value,
+    untuck: $('f-category').value === '신발' ? false : $('f-untuck').checked,
     formality: $('f-formality').value,
     status: $('f-status').value,
     image: pendingImage,
@@ -566,7 +618,7 @@ $('item-form').addEventListener('submit', async (e) => {
   await reloadItems();
   toast(editingId ? '수정 저장됨' : '등록됨');
   resetForm();
-  renderCloset(); renderRecommendations();
+  renderCloset(); renderHome();
   switchView('closet');
 });
 
@@ -758,7 +810,7 @@ function renderProfile() {
     profile = { ...profile, typeKey: b.dataset.type };
     saveJson('wardrobe-profile', profile);
     renderProfile();
-    renderRecommendations();
+    renderHome();
   }));
 }
 
@@ -767,8 +819,7 @@ function renderAll() {
   renderProfile();
   renderCategoryChips();
   renderCloset();
-  renderWeather();
-  renderRecommendations();
+  renderHome();
   renderSampleStatus();
 }
 

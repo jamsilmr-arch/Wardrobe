@@ -218,6 +218,11 @@ export const TAXONOMY = {
   '목도리': {
     '머플러': ['니트 머플러', '울 머플러', '체크 머플러'],
   },
+  '신발': {
+    '구두': ['더비슈즈', '로퍼'],
+    '스니커즈': ['레더 스니커즈', '러닝화'],
+    '부츠': ['첼시부츠', '워커부츠'],
+  },
 };
 
 export const CATEGORIES = Object.keys(TAXONOMY);
@@ -244,6 +249,12 @@ const LEGACY_ALIASES = {
   '치노팬츠': ['하의', '치노', '치노팬츠'],
   '목도리': ['목도리', '머플러', '니트 머플러'],
   '머플러': ['목도리', '머플러', '니트 머플러'],
+  '더비': ['신발', '구두', '더비슈즈'],
+  '로퍼': ['신발', '구두', '로퍼'],
+  '스니커즈': ['신발', '스니커즈', '레더 스니커즈'],
+  '운동화': ['신발', '스니커즈', '러닝화'],
+  '첼시부츠': ['신발', '부츠', '첼시부츠'],
+  '워커': ['신발', '부츠', '워커부츠'],
 };
 
 function findInTaxonomy(name) {
@@ -318,7 +329,7 @@ export function shadeHex(hex, factor) {
 function fabricOf(sub) {
   if (/니트|터틀넥|모크넥|가디건|맨투맨|후드티/.test(sub)) return 'knit';
   if (/데님|청자켓/.test(sub)) return 'denim';
-  if (/가죽/.test(sub)) return 'leather';
+  if (/가죽|더비|로퍼|첼시|워커|레더/.test(sub)) return 'leather';
   if (/코트|블레이저|울 머플러/.test(sub)) return 'wool';
   if (/체크/.test(sub)) return 'check';
   if (/패딩|바람막이|항공점퍼|블루종/.test(sub)) return 'nylon';
@@ -728,6 +739,35 @@ function silhouetteInner(sub, p) {
       <path d="M62 72 Q100 96 138 68" fill="none" stroke="${p.shade}" stroke-width="3.2"/>
       ${fringeL}${fringeR}`;
     }
+    case '더비슈즈': case '로퍼': case '레더 스니커즈':
+    case '러닝화': case '첼시부츠': case '워커부츠': {
+      // Side-profile shoe fallback (photo is the primary visual).
+      const boot = sub.includes('부츠');
+      const topY = boot ? 58 : 104;
+      const soleY = 168;
+      const upper = boot
+        ? `M52 ${topY} L96 ${topY + 4} C 100 104, 116 128, 142 142 C 162 152, 172 158, 172 ${soleY - 8} L52 ${soleY - 8} Z`
+        : `M40 118 C 58 100, 78 92, 96 104 C 118 120, 146 138, 168 148 C 178 152, 180 158, 179 ${soleY - 8} L40 ${soleY - 8} Z`;
+      const detail = sub === '더비슈즈' || sub === '레더 스니커즈' || sub === '러닝화' || sub === '워커부츠'
+        ? [0, 1, 2, 3].map((i) => `<path d="M${74 + i * 11} ${boot ? 86 + i * 12 : 104 + i * 8} L${92 + i * 11} ${boot ? 94 + i * 12 : 110 + i * 8}" stroke="${p.detail}" stroke-width="3" stroke-linecap="round"/>`).join('')
+        : sub === '로퍼'
+          ? `<path d="M78 108 L118 122 L114 134 L74 120 Z" fill="${p.dark}" stroke="${p.outline}" stroke-width="1.6"/>`
+          : `<path d="M60 ${topY + 8} L86 ${topY + 10} L86 128 L60 128 Z" fill="${p.darker}" opacity="0.8"/>`;
+      const sole = sub === '러닝화'
+        ? `<path d="M36 ${soleY - 8} L182 ${soleY - 8} C 186 ${soleY + 4}, 178 ${soleY + 12}, 164 ${soleY + 12} L52 ${soleY + 12} C 40 ${soleY + 12}, 34 ${soleY + 2}, 36 ${soleY - 8} Z" fill="${p.light}" stroke="${p.outline}" stroke-width="1.8"/>`
+        : `<path d="M38 ${soleY - 8} L180 ${soleY - 8} L180 ${soleY + 2} L74 ${soleY + 2} L74 ${soleY + 10} L42 ${soleY + 10} Z" fill="${p.darker}" stroke="${p.outline}" stroke-width="1.8"/>`;
+      const extra = sub === '레더 스니커즈'
+        ? `<path d="M38 ${soleY - 14} L180 ${soleY - 14} L180 ${soleY - 8} L38 ${soleY - 8} Z" fill="${p.light}"/>`
+        : sub === '더비슈즈'
+          ? `<path d="M138 132 C 148 142, 152 152, 152 ${soleY - 8}" fill="none" stroke="${p.detail}" stroke-width="2.2"/>`
+          : '';
+      return `
+      ${groundShadow(190, 72)}
+      <path d="${upper}" fill="${fillGrad(p)}" stroke="${p.outline}" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="${upper}" fill="url(#${p.tex})"/>
+      ${detail}${extra}${sole}
+      <path d="M52 132 C 84 142, 128 152, 168 156" fill="none" stroke="${p.sheen}" stroke-width="3"/>`;
+    }
     default: return `
       ${groundShadow(178, 58)}
       ${topBody(p)}
@@ -951,9 +991,74 @@ export function scoreOutfit(items, weather, profile = {}, now = Date.now()) {
   return { total, breakdown, reasons, band, warmthSum };
 }
 
+const SHOE_RAIN_SCORE = { '워커부츠': 7, '첼시부츠': 6, '더비슈즈': 3, '로퍼': 2, '레더 스니커즈': 0, '러닝화': -6 };
+const SHOE_FORMALITY = { '더비슈즈': 2, '로퍼': 2, '첼시부츠': 1, '레더 스니커즈': 1, '워커부츠': 0, '러닝화': 0 };
+const FORMALITY_LEVEL = { '캐주얼': 0, '스마트 캐주얼': 1, '포멀': 2 };
+
 /**
- * Build Top-N outfits. Forbidden colors and non-available items are hard
- * filtered before any combination is generated.
+ * Score one shoe against a finished outfit. Shoes are attached after the
+ * outfit is chosen (best single shoe), so combinations never explode.
+ * Factors: color harmony with the outfit, personal-color palette,
+ * weather (rain favors boots/dress shoes over runners), formality match
+ * with the outer/top, and recency.
+ */
+export function scoreShoe(shoe, outfitItems, weather, profile = {}, now = Date.now()) {
+  const sub = normalizeItemCategory(shoe).subCategory;
+  const reasons = [];
+  let score = 10;
+  const shoeKey = recommendedColorOf(shoe)?.key;
+  const outfitKeys = outfitItems.map((i) => recommendedColorOf(i)?.key).filter(Boolean);
+  if (shoeKey && outfitKeys.length) {
+    const good = outfitKeys.filter((k) => k === shoeKey
+      || HARMONY_GOOD.has([k, shoeKey].sort().join('|'))).length;
+    score += Math.round(6 * (good / outfitKeys.length));
+    if (good === outfitKeys.length) reasons.push('코디 컬러와 조화');
+  } else {
+    score += 3;
+  }
+  const typeKey = PERSONAL_TYPES[profile.typeKey] ? profile.typeKey : 'deep-dark-common';
+  if (paletteColorOf(shoe, typeKey)) { score += 3; reasons.push('퍼스널 컬러 팔레트'); }
+  const t = weather.feelsLike ?? weather.temp;
+  if ((weather.precipProb ?? 0) >= 60 || (weather.precipitation ?? 0) > 0) {
+    score += SHOE_RAIN_SCORE[sub] ?? 0;
+    if ((SHOE_RAIN_SCORE[sub] ?? 0) >= 6) reasons.push('비 오는 날 부츠');
+    if ((SHOE_RAIN_SCORE[sub] ?? 0) < 0) reasons.push('비 오는 날 러닝화는 감점');
+  }
+  if (t <= 0 && sub.includes('부츠')) { score += 4; reasons.push('한파에 부츠'); }
+  if (t >= 25) {
+    if (sub.includes('부츠')) score -= 4;
+    if (sub === '로퍼' || sub === '레더 스니커즈') score += 3;
+  }
+  const anchor = outfitItems.find((i) => i.category === '아우터')
+    || outfitItems.find((i) => i.category === '상의');
+  const anchorLevel = FORMALITY_LEVEL[anchor?.formality] ?? 1;
+  score += 4 - Math.abs((SHOE_FORMALITY[sub] ?? 1) - anchorLevel) * 2;
+  if (!shoe.lastWornAt) score += 2;
+  else {
+    const days = (now - new Date(shoe.lastWornAt).getTime()) / 86400000;
+    if (days >= 7) score += 2;
+    else if (days < 1) score -= 3;
+  }
+  return { score, reasons };
+}
+
+/** Best shoe for an outfit, or null when no wearable shoe is registered. */
+export function pickShoe(shoes, outfitItems, weather, profile = {}, { now = Date.now(), usedCount = new Map() } = {}) {
+  const usable = shoes.filter((s) => s.status === '착용 가능');
+  if (!usable.length) return null;
+  let best = null;
+  for (const shoe of usable) {
+    const { score, reasons } = scoreShoe(shoe, outfitItems, weather, profile, now);
+    const adjusted = score - (usedCount.get(shoe.id) || 0) * 5; // Top 3 diversity
+    if (!best || adjusted > best.adjusted) best = { item: shoe, score, adjusted, reasons };
+  }
+  return best;
+}
+
+/**
+ * Build Top-N outfits. Non-available items are hard filtered before any
+ * combination is generated. Shoes do not join the combination loop; the
+ * best shoe is attached to each picked outfit afterwards.
  */
 export function recommendOutfits(items, weather, profile = {}, { limit = 3, now = Date.now() } = {}) {
   const band = tempBand(weather.feelsLike ?? weather.temp);
@@ -999,6 +1104,21 @@ export function recommendOutfits(items, weather, profile = {}, { limit = 3, now 
     const [chosen] = pool.splice(bestIdx, 1);
     chosen.items.forEach((i) => usedCount.set(i.id, (usedCount.get(i.id) || 0) + 1));
     picked.push(chosen);
+  }
+  // Attach the best shoe to each outfit (score kept separate from the
+  // 100-point outfit breakdown so existing score semantics stay intact).
+  const shoes = by('신발');
+  const usedShoeCount = new Map();
+  for (const outfit of picked) {
+    const pickedShoe = pickShoe(shoes, outfit.items, weather, profile, { now, usedCount: usedShoeCount });
+    outfit.shoe = pickedShoe;
+    if (pickedShoe) {
+      usedShoeCount.set(pickedShoe.item.id, (usedShoeCount.get(pickedShoe.item.id) || 0) + 1);
+      outfit.items = [...outfit.items, pickedShoe.item];
+      const sub = normalizeItemCategory(pickedShoe.item).subCategory;
+      outfit.reasons = [...outfit.reasons,
+        `신발: ${pickedShoe.item.name} (${sub})${pickedShoe.reasons.length ? ` — ${pickedShoe.reasons.join(', ')}` : ''}`];
+    }
   }
   return { outfits: picked, band, missing: [] };
 }
@@ -1057,5 +1177,163 @@ export function classifyPersonalColor(samples) {
       skinLab: { L: Math.round(skin.L), a: Math.round(skin.a), b: Math.round(skin.b) },
       hairLab: { L: Math.round(hair.L), a: Math.round(hair.a), b: Math.round(hair.b) },
     },
+  };
+}
+
+/* ---------- 날씨 + OOTD + TPO 향수 추천 ---------- */
+// Composition order: (1) weather filter (excluded families can never win),
+// (2) OOTD color/mood matching, (3) TPO adjustment. Pure function.
+// Weather data comes from Open-Meteo (temperature, apparent temperature,
+// relative humidity, precipitation probability): the Korea Meteorological
+// Administration API needs an auth key, which a serverless static PWA would
+// have to expose in client code, so it is deliberately not used.
+export const PERFUME_FAMILIES = {
+  '시트러스': { notes: ['베르가못', '레몬', '자몽'], heavy: false },
+  '아쿠아틱': { notes: ['바다 소금', '수분감 있는 머스크', '오존'], heavy: false },
+  '그린': { notes: ['베티버', '무화과 잎', '그린 티'], heavy: false },
+  '플로럴': { notes: ['네롤리', '아이리스', '은방울꽃'], heavy: false },
+  '머스크': { notes: ['화이트 머스크', '비누향', '앰브레트'], heavy: false },
+  '우디': { notes: ['샌달우드', '시더우드', '베티버'], heavy: true },
+  '스파이시': { notes: ['블랙페퍼', '카다멈', '시나몬'], heavy: true },
+  '앰버': { notes: ['앰버', '벤조인', '통카빈'], heavy: true },
+  '구르망': { notes: ['바닐라', '통카빈', '카라멜'], heavy: true },
+  '가죽': { notes: ['레더', '스웨이드', '자작나무 타르'], heavy: true },
+};
+export const PERFUME_TPO = {
+  daily: { label: '일상' },
+  work: { label: '출근' },
+  date: { label: '데이트·공연' },
+  workout: { label: '운동 후' },
+};
+
+function outfitMood(items) {
+  const subs = items.map((i) => normalizeItemCategory(i).subCategory);
+  const colorKeys = items.map((i) => recommendedColorOf(i)?.key).filter(Boolean);
+  const has = (re) => subs.some((s) => re.test(s));
+  const top = items.find((i) => i.category === '상의');
+  const topLab = top ? hexToLab(top.hex) : null;
+  return {
+    classicCoat: has(/코트|블레이저/) && colorKeys.some((k) => k === 'burgundy' || k === 'dark-brown'),
+    coat: has(/코트/),
+    denimCasual: has(/청자켓|데님/),
+    leather: has(/가죽자켓/),
+    blackMono: colorKeys.length >= 2 && colorKeys.every((k) => k === 'black'),
+    brightKnit: Boolean(top && /니트|터틀넥|모크넥|가디건/.test(normalizeItemCategory(top).subCategory)
+      && topLab && topLab.L >= 62),
+    burgundy: colorKeys.includes('burgundy'),
+    darkBrown: colorKeys.includes('dark-brown'),
+  };
+}
+
+/**
+ * weather: { temp, feelsLike, humidity, precipProb, precipitation }
+ * outfitItems: today's outfit items (may be empty)
+ * tpo: 'daily' | 'work' | 'date' | 'workout'
+ * Returns null when there is no weather temperature yet.
+ */
+export function recommendPerfume(weather, outfitItems = [], tpo = 'daily') {
+  const t = weather?.feelsLike ?? weather?.temp;
+  if (t == null || Number.isNaN(Number(t))) return null;
+  const temp = Number(t);
+  const humidity = weather.humidity == null ? null : Number(weather.humidity);
+  const precipProb = weather.precipProb ?? 0;
+  const raining = precipProb >= 60 || (weather.precipitation ?? 0) > 0;
+  const hotHumid = (temp >= 26 && (humidity ?? 0) >= 65) || (temp >= 28 && (humidity ?? 0) >= 60);
+  const mood = outfitMood(outfitItems || []);
+  const tpoKey = PERFUME_TPO[tpo] ? tpo : 'daily';
+
+  const scores = Object.fromEntries(Object.keys(PERFUME_FAMILIES).map((f) => [f, 0]));
+  const excluded = [];
+  const drivers = { weather: '', ootd: '', tpo: '' };
+  const add = (map) => { for (const [f, v] of Object.entries(map)) scores[f] += v; };
+
+  // (1) Weather filter + base preference
+  if (hotHumid) {
+    // Heavy woody/vanilla-gourmand/amber/leather/spicy are excluded outright.
+    for (const f of ['우디', '구르망', '앰버', '가죽', '스파이시']) excluded.push(f);
+    add({ '시트러스': 6, '아쿠아틱': 6, '그린': 3, '머스크': 1 });
+    drivers.weather = `고온다습(${Math.round(temp)}℃·습도 ${Math.round(humidity)}%)이라 무거운 우디·바닐라 계열 제외`;
+  } else if (temp >= 26) {
+    add({ '시트러스': 5, '아쿠아틱': 4, '그린': 3, '구르망': -4, '앰버': -3, '가죽': -3 });
+    drivers.weather = `더운 날씨(${Math.round(temp)}℃)라 가벼운 계열 우선`;
+  } else if (raining) {
+    add({ '그린': 5, '머스크': 4, '아쿠아틱': 3, '구르망': -2 });
+    drivers.weather = '비 오는 날이라 그린·머스크 계열 우선';
+  } else if (temp <= 5) {
+    add({ '우디': 5, '앰버': 5, '스파이시': 4, '구르망': 3, '가죽': 3, '시트러스': -4, '아쿠아틱': -4 });
+    drivers.weather = `추운 날씨(${Math.round(temp)}℃)라 묵직한 우디·앰버 우선`;
+  } else if (temp <= 11) {
+    add({ '우디': 4, '머스크': 3, '스파이시': 3, '앰버': 2, '시트러스': -2 });
+    drivers.weather = `쌀쌀한 날씨(${Math.round(temp)}℃)라 우디·머스크 우선`;
+  } else if (temp <= 17) {
+    add({ '머스크': 4, '플로럴': 3, '우디': 2, '그린': 2 });
+    drivers.weather = `온화한 날씨(${Math.round(temp)}℃)라 머스크·플로럴 우선`;
+  } else {
+    add({ '시트러스': 4, '그린': 4, '플로럴': 3, '머스크': 2, '구르망': -3 });
+    drivers.weather = `따뜻한 날씨(${Math.round(temp)}℃)라 시트러스·그린 우선`;
+  }
+  if (humidity != null && humidity <= 40 && temp <= 11 && !hotHumid) {
+    add({ '앰버': 2, '구르망': 2 });
+    drivers.weather += ', 건조해서 앰버·구르망 가점';
+  }
+
+  // (2) OOTD color/mood matching (never resurrects excluded families)
+  if (mood.classicCoat) {
+    add({ '우디': 5, '앰버': 4, '가죽': 4, '스파이시': 3 });
+    drivers.ootd = `${mood.burgundy ? '버건디' : '다크 브라운'} 클래식 코트와 어울리는 우디·앰버·가죽`;
+  } else if (mood.coat && temp <= 11) {
+    add({ '우디': 4, '앰버': 3, '가죽': 3 });
+    drivers.ootd = '겨울 코트 착장에 묵직한 우디·앰버·가죽';
+  } else if (mood.leather) {
+    add({ '가죽': 5, '우디': 3, '스파이시': 2 });
+    drivers.ootd = '가죽자켓 무드에 맞는 가죽·우디';
+  } else if (mood.denimCasual) {
+    add({ '시트러스': 4, '그린': 4, '아쿠아틱': 3 });
+    drivers.ootd = '청자켓·데님 캐주얼에 시트러스·그린·아쿠아';
+  } else if (mood.blackMono) {
+    add({ '머스크': 5, '우디': 4 });
+    drivers.ootd = '블랙 모노톤에 머스크·우디';
+  } else if (mood.brightKnit) {
+    add({ '플로럴': 5, '머스크': 4 });
+    drivers.ootd = '밝은 니트에 플로럴·머스크';
+  }
+
+  // (3) TPO adjustment
+  if (tpoKey === 'work') {
+    add({ '머스크': 5, '그린': 3, '플로럴': 2, '구르망': -4, '스파이시': -3, '가죽': -3 });
+    drivers.tpo = '출근용이라 은은한 비누·머스크로 강도 낮게';
+  } else if (tpoKey === 'date') {
+    add({ '우디': 4, '앰버': 4, '플로럴': 3, '가죽': 2 });
+    drivers.tpo = '데이트·클래식 공연용 드레시한 우디·앰버·플로럴';
+  } else if (tpoKey === 'workout') {
+    add({ '시트러스': 6, '아쿠아틱': 5, '그린': 2, '구르망': -5, '앰버': -4, '가죽': -4 });
+    drivers.tpo = '운동 후 상쾌한 시트러스 코롱';
+  }
+
+  const ranked = Object.entries(scores)
+    .filter(([f]) => !excluded.includes(f))
+    .sort((a, b) => b[1] - a[1]);
+  const family = ranked[0][0];
+  const heavy = PERFUME_FAMILIES[family].heavy;
+
+  // Intensity / sprays: heat, humidity and TPO cap it; cold + date raise it.
+  let level = 1; // 0 light, 1 normal, 2 rich
+  if (temp >= 24 || hotHumid) level = 0;
+  if (temp <= 5 && heavy) level = 2;
+  if (tpoKey === 'work' || tpoKey === 'workout') level = Math.min(level, 0);
+  if (tpoKey === 'date' && temp <= 17) level = Math.max(level, heavy ? 2 : 1);
+  const intensity = ['가볍게', '보통', '진하게'][level];
+  const sprays = level === 0 ? '1~2회' : level === 1 ? '2~3회' : '3회';
+
+  const reasonParts = [drivers.weather, drivers.ootd, drivers.tpo].filter(Boolean);
+  return {
+    family,
+    notes: PERFUME_FAMILIES[family].notes,
+    intensity,
+    sprays,
+    excluded,
+    drivers,
+    tpo: tpoKey,
+    reason: reasonParts.join(' · '),
   };
 }

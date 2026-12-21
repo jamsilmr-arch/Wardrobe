@@ -128,9 +128,14 @@ import {
   TAXONOMY, normalizeItemCategory, categoryPath, silhouetteSvg, shadeHex,
 } from '../engine.js';
 
-test('분류: 대분류는 기존 4개만 유지', () => {
-  assert.deepEqual(Object.keys(TAXONOMY), ['아우터', '상의', '하의', '목도리']);
+test('분류: 대분류 5개 (신발 포함)', () => {
+  assert.deepEqual(Object.keys(TAXONOMY), ['아우터', '상의', '하의', '목도리', '신발']);
   assert.ok(TAXONOMY['아우터']['코트'].includes('트렌치코트'));
+  assert.deepEqual(TAXONOMY['신발'], {
+    '구두': ['더비슈즈', '로퍼'],
+    '스니커즈': ['레더 스니커즈', '러닝화'],
+    '부츠': ['첼시부츠', '워커부츠'],
+  });
 });
 
 test('분류 매핑: 기존 subtype 문자열 자동 매핑 (공백 차이 허용)', () => {
@@ -279,9 +284,9 @@ test('실루엣: 원단 질감 패턴과 문구 없음 (플랫레이 가이드)'
 import { garmentPhotoSvg, colorizeMatrix, normalizeGender } from '../engine.js';
 import { GARMENT_PHOTOS } from '../garment-photos.js';
 
-test('대표 사진: 남성/여성 모두 전 소분류 39종 보유, 서로 다른 사진', () => {
+test('대표 사진: 남성/여성 모두 전 소분류 45종 보유, 서로 다른 사진', () => {
   const subs = Object.values(TAXONOMY).flatMap((m) => Object.values(m)).flat();
-  assert.equal(subs.length, 39);
+  assert.equal(subs.length, 45);
   for (const gender of ['male', 'female']) {
     assert.deepEqual(Object.keys(GARMENT_PHOTOS[gender]).sort(), [...subs].sort(), gender);
     for (const sub of subs) {
@@ -340,4 +345,103 @@ test('성별: 기본값 male, female만 여성으로 인정', () => {
   assert.equal(normalizeGender('male'), 'male');
   assert.equal(normalizeGender('female'), 'female');
   assert.equal(normalizeGender('other'), 'male');
+});
+
+import { recommendPerfume, pickShoe, scoreShoe } from '../engine.js';
+
+test('신발: 등록돼 있으면 코디에 붙고, 없으면 기존 코디 그대로', () => {
+  const base = wardrobe();
+  const noShoe = recommendOutfits(base, { temp: 5, feelsLike: 5, precipProb: 0 });
+  assert.ok(noShoe.outfits.every((o) => o.shoe === null));
+  assert.ok(noShoe.outfits.every((o) => !o.items.some((i) => i.category === '신발')));
+  const withShoes = [...base,
+    item({ id: 'derby', category: '신발', midCategory: '구두', subCategory: '더비슈즈', subtype: '더비슈즈', colorName: '블랙', hex: '#111111', warmth: 2 }),
+    item({ id: 'runner', category: '신발', midCategory: '스니커즈', subCategory: '러닝화', subtype: '러닝화', colorName: '화이트', hex: '#f5f5f5', warmth: 1 }),
+  ];
+  const { outfits } = recommendOutfits(withShoes, { temp: 5, feelsLike: 5, precipProb: 0 });
+  assert.ok(outfits.length >= 1);
+  for (const o of outfits) {
+    assert.ok(o.shoe && o.items.some((i) => i.id === o.shoe.item.id), '신발 슬롯 포함');
+    // 100점 분해는 신발과 무관하게 유지
+    assert.equal(Object.values(o.breakdown).reduce((a, b) => a + b, 0), o.total);
+    assert.ok(o.reasons.some((r) => r.startsWith('신발:')));
+  }
+});
+
+test('신발: 비 오는 날 부츠가 러닝화보다 우선', () => {
+  const outfit = [item({ category: '상의', subtype: '터틀넥' }),
+    item({ category: '하의', subtype: '슬랙스', fit: '투턱' })];
+  const shoes = [
+    item({ id: 'runner', category: '신발', subCategory: '러닝화', subtype: '러닝화', colorName: '블랙', hex: '#111111' }),
+    item({ id: 'chelsea', category: '신발', subCategory: '첼시부츠', subtype: '첼시부츠', colorName: '블랙', hex: '#111111' }),
+  ];
+  const rainy = pickShoe(shoes, outfit, { temp: 12, feelsLike: 12, precipProb: 80 });
+  assert.equal(rainy.item.id, 'chelsea');
+  assert.ok(scoreShoe(shoes[1], outfit, { temp: 12, feelsLike: 12, precipProb: 80 }).score
+    > scoreShoe(shoes[0], outfit, { temp: 12, feelsLike: 12, precipProb: 80 }).score);
+  // 세탁 중 신발은 제외, 신발 없으면 null
+  assert.equal(pickShoe([{ ...shoes[0], status: '세탁 중' }], outfit, { temp: 12 }), null);
+  assert.equal(pickShoe([], outfit, { temp: 12 }), null);
+});
+
+test('향수: 고온다습하면 우디·바닐라(구르망) 제외, 시트러스·아쿠아 우선', () => {
+  const r = recommendPerfume({ temp: 30, feelsLike: 32, humidity: 80, precipProb: 10 }, [], 'daily');
+  assert.ok(r.excluded.includes('우디') && r.excluded.includes('구르망'));
+  assert.ok(['시트러스', '아쿠아틱'].includes(r.family), r.family);
+  assert.equal(r.intensity, '가볍게');
+  // 데이트 TPO가 우디를 밀어도 제외 계열은 부활하지 않음
+  const date = recommendPerfume({ temp: 30, feelsLike: 32, humidity: 80, precipProb: 10 }, [], 'date');
+  assert.ok(!['우디', '구르망', '앰버', '가죽'].includes(date.family), date.family);
+});
+
+test('향수: 겨울 버건디 코트 코디면 우디·앰버·가죽 우선 + 이유 표시', () => {
+  const outfit = [
+    item({ category: '아우터', subCategory: '싱글코트', subtype: '싱글코트', colorName: '버건디', hex: '#6e1423' }),
+    item({ category: '상의', subCategory: '터틀넥', subtype: '터틀넥', colorName: '블랙', hex: '#111111' }),
+    item({ category: '하의', subCategory: '와이드 슬랙스', subtype: '와이드 슬랙스', colorName: '블랙', hex: '#111111' }),
+  ];
+  const r = recommendPerfume({ temp: -2, feelsLike: -5, humidity: 35, precipProb: 0 }, outfit, 'daily');
+  assert.ok(['우디', '앰버', '가죽'].includes(r.family), r.family);
+  assert.ok(r.reason.includes('버건디'), r.reason);
+  assert.equal(r.intensity, '진하게');
+});
+
+test('향수: OOTD 무드 매칭 (데님 캐주얼/블랙 모노톤/밝은 니트)', () => {
+  const denim = recommendPerfume({ temp: 20, feelsLike: 20, humidity: 50, precipProb: 0 }, [
+    item({ category: '아우터', subCategory: '청자켓', subtype: '청자켓', colorName: '데님', hex: '#2e4a6b' }),
+    item({ category: '하의', subCategory: '스트레이트 데님', subtype: '스트레이트 데님', colorName: '데님', hex: '#2e4a6b' }),
+  ], 'daily');
+  assert.ok(['시트러스', '그린', '아쿠아틱'].includes(denim.family), denim.family);
+  const mono = recommendPerfume({ temp: 15, feelsLike: 15, humidity: 50, precipProb: 0 }, [
+    item({ category: '상의', subCategory: '모크넥', subtype: '모크넥', colorName: '블랙', hex: '#111111' }),
+    item({ category: '하의', subCategory: '와이드 슬랙스', subtype: '와이드 슬랙스', colorName: '블랙', hex: '#111111' }),
+  ], 'daily');
+  assert.ok(['머스크', '우디'].includes(mono.family), mono.family);
+  const bright = recommendPerfume({ temp: 18, feelsLike: 18, humidity: 50, precipProb: 0 }, [
+    item({ category: '상의', subCategory: '라운드넥 니트', subtype: '라운드넥 니트', colorName: '크림', hex: '#f3ead8' }),
+    item({ category: '하의', subCategory: '테이퍼드 슬랙스', subtype: '테이퍼드 슬랙스', colorName: '베이지', hex: '#c8a97e' }),
+  ], 'daily');
+  assert.ok(['플로럴', '머스크'].includes(bright.family), bright.family);
+});
+
+test('향수: TPO별 강도 차이 (출근/운동 후 가볍게, 데이트 진하게)', () => {
+  const weather = { temp: 8, feelsLike: 6, humidity: 45, precipProb: 0 };
+  const work = recommendPerfume(weather, [], 'work');
+  const workout = recommendPerfume(weather, [], 'workout');
+  const date = recommendPerfume(weather, [], 'date');
+  assert.equal(work.intensity, '가볍게');
+  assert.equal(workout.intensity, '가볍게');
+  assert.ok(['시트러스', '아쿠아틱'].includes(workout.family), workout.family);
+  assert.ok(['우디', '앰버', '플로럴'].includes(date.family), date.family);
+  assert.notEqual(date.intensity, '가볍게');
+  assert.ok(work.reason.includes('출근') && date.reason.includes('데이트'));
+});
+
+test('향수: 비 오는 날 그린·머스크, 날씨 없으면 null', () => {
+  const rain = recommendPerfume({ temp: 16, feelsLike: 16, humidity: 85, precipProb: 80 }, [], 'daily');
+  assert.ok(['그린', '머스크', '아쿠아틱'].includes(rain.family), rain.family);
+  assert.equal(recommendPerfume({}, [], 'daily'), null);
+  assert.equal(recommendPerfume(null, [], 'daily'), null);
+  // 알 수 없는 TPO는 일상으로 폴백
+  assert.equal(recommendPerfume({ temp: 20, feelsLike: 20 }, [], 'party').tpo, 'daily');
 });

@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon.svg">
-<link rel="stylesheet" href="styles.css?v=10">
+<link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
 <header class="app-header">
@@ -38,16 +38,21 @@
         <div><span class="muted">체감</span><strong id="w-feels">--</strong></div>
         <div><span class="muted">최저/최고</span><strong id="w-minmax">--</strong></div>
         <div><span class="muted">강수 확률</span><strong id="w-precip">--</strong></div>
-        <div><span class="muted">구간</span><strong id="w-band">--</strong></div>
+        <div><span class="muted">습도</span><strong id="w-humidity">--</strong></div>
       </div>
-      <label class="slider-row">
-        <span>수동 기온 테스트 <strong id="manual-temp-label"></strong></span>
-        <input id="manual-temp" type="range" min="-10" max="32" step="1" value="2">
-      </label>
-      <label class="check-row">
-        <input id="manual-on" type="checkbox"> 수동 기온으로 추천 보기
-      </label>
       <p class="source-note">날씨 데이터: Open-Meteo</p>
+    </div>
+
+
+    <h2 class="section-title">오늘의 향수</h2>
+    <div class="card perfume-card">
+      <div class="chips perfume-tpo" role="group" aria-label="향수 목적">
+        <button class="chip-btn tpo-btn active" data-tpo="daily" type="button">일상</button>
+        <button class="chip-btn tpo-btn" data-tpo="work" type="button">출근</button>
+        <button class="chip-btn tpo-btn" data-tpo="date" type="button">데이트·공연</button>
+        <button class="chip-btn tpo-btn" data-tpo="workout" type="button">운동 후</button>
+      </div>
+      <div id="perfume-body"><p class="muted">날씨를 불러오면 오늘의 코디와 목적에 맞춰 자동으로 추천합니다.</p></div>
     </div>
 
     <h2 class="section-title">오늘의 코디 Top 3</h2>
@@ -98,7 +103,7 @@
       <div class="form-grid form-grid-3">
         <label>대분류
           <select id="f-category">
-            <option>아우터</option><option>상의</option><option>하의</option><option>목도리</option>
+            <option>아우터</option><option>상의</option><option>하의</option><option>목도리</option><option>신발</option>
           </select>
         </label>
         <label>중분류
@@ -137,7 +142,7 @@
           <input id="f-warmth" type="range" min="1" max="5" step="1" value="3">
         </label>
         <label>핏 <select id="f-fit"></select></label>
-        <label>기장
+        <label id="f-length-wrap">기장
           <select id="f-length"><option>크롭</option><option selected>레귤러</option><option>롱</option></select>
         </label>
         <label>격식도
@@ -147,7 +152,7 @@
           <select id="f-status"><option>착용 가능</option><option>세탁 중</option><option>보관</option></select>
         </label>
       </div>
-      <label class="check-row"><input id="f-untuck" type="checkbox"> 빼서 입기(언턱) 적합</label>
+      <label class="check-row" id="f-untuck-wrap"><input id="f-untuck" type="checkbox"> 빼서 입기(언턱) 적합</label>
 
       <div class="btn-row">
         <button class="btn primary" type="submit" id="submit-btn">등록하기</button>
@@ -214,6 +219,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=11"></script>
+<script type="module" src="app.js?v=12"></script>
 </body>
 </html>
