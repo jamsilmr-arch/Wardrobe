@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   isForbidden, forbiddenColorOf, recommendedColorOf, tempBand,
   recommendOutfits, rgbToLab, classifyPersonalColor, analyzePixels,
+  PERSONAL_TYPES, paletteColorOf, scoreOutfit,
 } from '../engine.js';
 
 const item = (over) => ({
@@ -228,4 +229,36 @@ test('트렌치코트: 9~14℃와 15~19℃ 구간 적합 아우터', () => {
   const { outfits } = recommendOutfits(items, { temp: 12, feelsLike: 12 });
   assert.ok(outfits[0].items.some((i) => i.id === 'trench'));
   assert.ok(outfits[0].reasons.some((r) => r.includes('트렌치코트')));
+});
+
+test('퍼스널 컬러 타입: 8타입+뉴트럴+공통, 팔레트 존재', () => {
+  const keys = Object.keys(PERSONAL_TYPES);
+  assert.ok(keys.length >= 11, `타입 ${keys.length}개`);
+  for (const k of ['spring-light', 'spring-bright', 'summer-light', 'summer-muted',
+    'autumn-muted', 'autumn-deep', 'winter-bright', 'winter-dark',
+    'warm-neutral', 'cool-neutral', 'deep-dark-common']) {
+    assert.ok(PERSONAL_TYPES[k], k);
+    assert.ok(PERSONAL_TYPES[k].palette.length >= 4, `${k} 팔레트`);
+    assert.ok(PERSONAL_TYPES[k].group && PERSONAL_TYPES[k].description, `${k} 그룹/설명`);
+  }
+});
+
+test('타입 팔레트가 퍼스널 점수에 반영됨', () => {
+  const coralTop = { category: '상의', subCategory: '반팔티', colorName: '코랄', hex: '#f08080', warmth: 1, status: '착용 가능', untuck: true, length: '레귤러' };
+  const blackBottom = { category: '하의', subCategory: '스트레이트 슬랙스', colorName: '블랙', hex: '#111111', warmth: 2, status: '착용 가능', fit: '투턱' };
+  const weather = { temp: 24, feelsLike: 24, precipProb: 0 };
+  const orangeScarf = { category: '목도리', subCategory: '니트 머플러', colorName: '오렌지', hex: '#e67e22', warmth: 1, status: '착용 가능' };
+  const spring = scoreOutfit([coralTop, blackBottom, orangeScarf], weather, { typeKey: 'spring-light' });
+  const winter = scoreOutfit([coralTop, blackBottom, orangeScarf], weather, { typeKey: 'winter-dark' });
+  assert.ok(spring.breakdown.personal > winter.breakdown.personal,
+    `봄 라이트 ${spring.breakdown.personal} > 겨울 다크 ${winter.breakdown.personal}`);
+  assert.equal(paletteColorOf(coralTop, 'spring-light')?.label, '코랄');
+});
+
+test('타입과 무관하게 금지 컬러는 여전히 제외', () => {
+  const cream = { category: '상의', subCategory: '라운드넥 니트', colorName: '크림', hex: '#f3ead8', warmth: 3, status: '착용 가능' };
+  assert.equal(isForbidden(cream), true);
+  for (const k of Object.keys(PERSONAL_TYPES)) {
+    assert.ok(!PERSONAL_TYPES[k].palette.some((c) => ['크림', '오트밀', '베이지', '카키', '하늘색'].includes(c.label)), k);
+  }
 });

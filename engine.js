@@ -15,12 +15,64 @@ export const RECOMMENDED_COLORS = [
   { key: 'denim', label: '데님', hex: '#2e4a6b', aliases: ['데님', 'denim', '청', '인디고', 'indigo'] },
 ];
 
+const pal = (...pairs) => pairs.map(([label, hex]) => ({ label, hex }));
+
 export const PERSONAL_TYPES = {
-  'autumn-deep': { label: '가을 웜 딥', palette: ['버건디', '다크 브라운', '블랙', '데님'] },
-  'winter-dark': { label: '겨울 쿨 다크', palette: ['블랙', '버건디', '데님', '다크 브라운'] },
-  'spring-light': { label: '봄 웜 라이트', palette: ['버건디', '데님', '다크 브라운', '블랙'] },
-  'summer-muted': { label: '여름 쿨 뮤트', palette: ['데님', '블랙', '버건디', '다크 브라운'] },
-  'deep-dark-common': { label: '딥/다크 공통', palette: ['버건디', '다크 브라운', '블랙', '데님'] },
+  'spring-light': {
+    label: '봄 웜 라이트', group: '봄 웜',
+    description: '밝고 따뜻한 파스텔 계열이 잘 어울리는 타입',
+    palette: pal(['코랄', '#f08080'], ['살몬', '#fa8072'], ['오렌지', '#e67e22'], ['옐로우', '#f2c94c'], ['라이트 브라운', '#a9744f']),
+  },
+  'spring-bright': {
+    label: '봄 웜 브라이트', group: '봄 웜',
+    description: '선명하고 생기 있는 웜 컬러가 잘 어울리는 타입',
+    palette: pal(['코랄 레드', '#ff5349'], ['오렌지', '#f2994a'], ['비비드 옐로우', '#f7d117'], ['그린', '#27ae60'], ['코발트 블루', '#2456c8']),
+  },
+  'summer-light': {
+    label: '여름 쿨 라이트', group: '여름 쿨',
+    description: '맑고 연한 쿨 파스텔이 잘 어울리는 타입',
+    palette: pal(['라벤더', '#b8a9d9'], ['로즈핑크', '#e8a2b8'], ['그레이', '#9aa0a6'], ['네이비', '#2c3e70'], ['화이트', '#f5f5f5']),
+  },
+  'summer-muted': {
+    label: '여름 쿨 뮤트', group: '여름 쿨',
+    description: '차분하고 부드러운 쿨톤이 잘 어울리는 타입',
+    palette: pal(['더스티 로즈', '#c08a94'], ['모브', '#9b7b9e'], ['그레이', '#7d7d7d'], ['네이비', '#1d2a4a'], ['데님', '#2e4a6b']),
+  },
+  'autumn-muted': {
+    label: '가을 웜 뮤트', group: '가을 웜',
+    description: '따뜻하고 차분한 어스톤이 잘 어울리는 타입',
+    palette: pal(['테라코타', '#c1663e'], ['머스타드', '#d9a441'], ['브라운', '#6b4a2f'], ['다크 브라운', '#3b2416'], ['버건디', '#6e1423']),
+  },
+  'autumn-deep': {
+    label: '가을 웜 딥', group: '가을 웜',
+    description: '깊고 진한 웜 컬러가 잘 어울리는 타입',
+    palette: pal(['버건디', '#6e1423'], ['다크 브라운', '#3b2416'], ['테라코타', '#a34a28'], ['머스타드', '#c99700'], ['블랙', '#111111']),
+  },
+  'winter-bright': {
+    label: '겨울 쿨 브라이트', group: '겨울 쿨',
+    description: '선명하고 강한 대비의 쿨 컬러가 잘 어울리는 타입',
+    palette: pal(['블랙', '#111111'], ['화이트', '#f5f5f5'], ['로열블루', '#1f3fbf'], ['푸시아', '#c2187a'], ['레드', '#d90429']),
+  },
+  'winter-dark': {
+    label: '겨울 쿨 다크', group: '겨울 쿨',
+    description: '깊고 어두운 쿨 컬러와 강한 대비가 잘 어울리는 타입',
+    palette: pal(['블랙', '#111111'], ['버건디', '#6e1423'], ['네이비', '#1d2a4a'], ['데님', '#2e4a6b'], ['다크 그레이', '#3a3a3a']),
+  },
+  'warm-neutral': {
+    label: '웜 뉴트럴', group: '뉴트럴',
+    description: '웜톤에 가깝지만 극단적이지 않은 중간 타입',
+    palette: pal(['브라운', '#6b4a2f'], ['버건디', '#6e1423'], ['데님', '#2e4a6b'], ['그레이', '#7d7d7d'], ['테라코타', '#c1663e']),
+  },
+  'cool-neutral': {
+    label: '쿨 뉴트럴', group: '뉴트럴',
+    description: '쿨톤에 가깝지만 극단적이지 않은 중간 타입',
+    palette: pal(['네이비', '#1d2a4a'], ['그레이', '#7d7d7d'], ['블랙', '#111111'], ['버건디', '#6e1423'], ['데님', '#2e4a6b']),
+  },
+  'deep-dark-common': {
+    label: '딥/다크 공통 (미확정)', group: '기타',
+    description: '타입이 확정되지 않았을 때 쓰는 딥·다크 공통 팔레트',
+    palette: pal(['버건디', '#6e1423'], ['다크 브라운', '#3b2416'], ['블랙', '#111111'], ['데님', '#2e4a6b']),
+  },
 };
 
 export function hexToRgb(hex) {
@@ -111,6 +163,24 @@ export function recommendedColorOf(item) {
   for (const c of RECOMMENDED_COLORS) {
     const d = deltaE(lab, hexToLab(c.hex));
     if (d <= 16 && (!best || d < best.d)) best = { c, d };
+  }
+  return best ? best.c : null;
+}
+
+/** Does the item color belong to the selected personal-color palette? */
+export function paletteColorOf(item, typeKey) {
+  const type = PERSONAL_TYPES[typeKey] || PERSONAL_TYPES['deep-dark-common'];
+  if (!item) return null;
+  const name = String(item.colorName || '').replace(/\s+/g, '');
+  for (const c of type.palette) {
+    if (name && name.includes(c.label.replace(/\s+/g, ''))) return c;
+  }
+  const lab = hexToLab(item.hex);
+  if (!lab) return null;
+  let best = null;
+  for (const c of type.palette) {
+    const d = deltaE(lab, hexToLab(c.hex));
+    if (d <= 18 && (!best || d < best.d)) best = { c, d };
   }
   return best ? best.c : null;
 }
@@ -543,10 +613,11 @@ export function scoreOutfit(items, weather, profile = {}, now = Date.now()) {
   const band = tempBand(weather.feelsLike ?? weather.temp);
   const reasons = [];
 
-  // Personal color /40
-  const recCount = items.filter((i) => recommendedColorOf(i)).length;
+  // Personal color /40: match against the selected type's palette.
+  const typeKey = PERSONAL_TYPES[profile.typeKey] ? profile.typeKey : 'deep-dark-common';
+  const recCount = items.filter((i) => paletteColorOf(i, typeKey)).length;
   const personal = Math.round(40 * (items.length ? recCount / items.length : 0));
-  if (recCount) reasons.push(`추천 컬러 ${recCount}/${items.length}개 포함`);
+  if (recCount) reasons.push(`${PERSONAL_TYPES[typeKey].label} 팔레트 ${recCount}/${items.length}개 포함`);
 
   // Weather /30: warmth sum vs target + outer type fit + rain
   const warmthSum = items.reduce((s, i) => s + (Number(i.warmth) || 0), 0);

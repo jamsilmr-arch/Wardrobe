@@ -12,6 +12,8 @@ const COLOR_HEX = {
   '버건디': '#6e1423', '다크 브라운': '#3b2416', '블랙': '#111111', '데님': '#2e4a6b',
   '그레이': '#7d7d7d', '네이비': '#1d2a4a', '화이트': '#f5f5f5', '브라운': '#6b4a2f',
   '크림': '#f3ead8', '오트밀': '#d8cbb8', '베이지': '#c8a97e', '카키': '#7a7a52', '하늘색': '#a8c8e8',
+  '코랄': '#f08080', '오렌지': '#e67e22', '머스타드': '#d9a441', '테라코타': '#c1663e',
+  '라벤더': '#b8a9d9', '로즈핑크': '#e8a2b8', '레드': '#d90429', '로열블루': '#1f3fbf', '그린': '#27ae60',
 };
 const FIT_OPTIONS = {
   '하의': ['투턱', '원턱', '논플리츠'],
@@ -700,9 +702,9 @@ $('analyze-btn').addEventListener('click', () => {
       언더톤 ${m.undertone} · 명도 ${m.depth} · 피부-머리카락 대비 ${m.contrast}<br>
       <span class="muted">피부 LAB(${m.skinLab.L}, ${m.skinLab.a}, ${m.skinLab.b}) · 머리카락 LAB(${m.hairLab.L}, ${m.hairLab.a}, ${m.hairLab.b})</span>
       <div class="swatches">
-        ${RECOMMENDED_COLORS.map((c) => `<div class="swatch"><div style="background:${c.hex}"></div>${c.label}</div>`).join('')}
+        ${palette.map((c) => `<div class="swatch"><div style="background:${c.hex}"></div>${c.label}</div>`).join('')}
       </div>
-      추천 팔레트: ${palette.join(' · ')}<br>
+      추천 팔레트: ${palette.map((c) => c.label).join(' · ')}<br>
       <span class="warn">한계: 조명·화이트밸런스·필터·메이크업·사진 압축에 따라 달라지는 추정입니다. 확정 진단이 아니며, 결과가 어색하면 아래에서 수동 선택하세요. 사진은 저장되지 않았습니다.</span>
       <div class="btn-row">
         <button class="btn primary" id="apply-type" type="button">이 타입 적용</button>
@@ -717,9 +719,23 @@ $('analyze-btn').addEventListener('click', () => {
 });
 
 function renderProfile() {
-  $('profile-chip').textContent = PERSONAL_TYPES[profile.typeKey]?.label || '딥/다크 공통';
-  $('type-options').innerHTML = Object.entries(PERSONAL_TYPES).map(([key, t]) =>
-    `<button class="chip-btn ${key === profile.typeKey ? 'active' : ''}" data-type="${key}" type="button">${t.label}</button>`).join('');
+  const current = PERSONAL_TYPES[profile.typeKey] || PERSONAL_TYPES['deep-dark-common'];
+  $('profile-chip').textContent = current.label;
+  const groups = [...new Set(Object.values(PERSONAL_TYPES).map((t) => t.group))];
+  $('type-options').innerHTML = groups.map((g) => `
+    <div class="type-group">
+      <div class="type-group-label">${g}</div>
+      <div class="chips">${Object.entries(PERSONAL_TYPES)
+        .filter(([, t]) => t.group === g)
+        .map(([key, t]) => `<button class="chip-btn ${key === profile.typeKey ? 'active' : ''}" data-type="${key}" type="button">${t.label}</button>`)
+        .join('')}</div>
+    </div>`).join('');
+  $('type-palette').innerHTML = `
+    <strong>${current.label}</strong> — ${current.description}
+    <div class="swatches">${current.palette.map((c) =>
+      `<div class="swatch"><div style="background:${c.hex}"></div>${c.label}</div>`).join('')}</div>
+    <span class="muted">선택한 타입의 팔레트가 추천 점수(퍼스널 컬러 40점)에 반영됩니다.<br>
+    전면 금지(추천 제외): 크림 · 오트밀 · 베이지 · 카키 · 하늘색 — 타입과 무관하게 유지됩니다.</span>`;
   $('type-options').querySelectorAll('.chip-btn').forEach((b) => b.addEventListener('click', () => {
     profile = { typeKey: b.dataset.type };
     saveJson('wardrobe-profile', profile);

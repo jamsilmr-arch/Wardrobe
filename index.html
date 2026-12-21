@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon.svg">
-<link rel="stylesheet" href="styles.css?v=4">
+<link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
 <header class="app-header">
@@ -109,6 +109,8 @@
           <select id="f-color-name">
             <option>버건디</option><option>다크 브라운</option><option>블랙</option><option>데님</option>
             <option>그레이</option><option>네이비</option><option>화이트</option><option>브라운</option>
+            <option>코랄</option><option>오렌지</option><option>머스타드</option><option>테라코타</option>
+            <option>라벤더</option><option>로즈핑크</option><option>레드</option><option>로열블루</option><option>그린</option>
             <option>크림</option><option>오트밀</option><option>베이지</option><option>카키</option><option>하늘색</option>
             <option value="__custom">직접 입력…</option>
           </select>
@@ -172,9 +174,8 @@
 
     <h2 class="section-title">타입 수동 선택</h2>
     <div class="card">
-      <div id="type-options" class="chips"></div>
-      <p class="muted">추천 팔레트: 버건디 · 다크 브라운 · 블랙 · 데님<br>
-      전면 금지(추천 제외): 크림 · 오트밀 · 베이지 · 카키 · 하늘색</p>
+      <div id="type-options"></div>
+      <div id="type-palette" class="type-palette"></div>
     </div>
   </section>
   <footer class="app-footer">
@@ -197,6 +198,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=4"></script>
+<script type="module" src="app.js?v=5"></script>
 </body>
 </html>
