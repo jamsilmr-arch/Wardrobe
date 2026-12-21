@@ -4,7 +4,9 @@ import {
   analyzePixels, classifyPersonalColor, rgbToHex,
   TAXONOMY, normalizeItemCategory, categoryPath,
   midCategoriesOf, subCategoriesOf, silhouetteSvg,
-} from './engine.js?v=4';
+  garmentPhotoSvg, normalizeGender,
+} from './engine.js?v=5';
+import { GARMENT_PHOTOS } from './garment-photos.js?v=1';
 
 const $ = (id) => document.getElementById(id);
 const JAMSIL = { lat: 37.5133, lon: 127.1001, label: '서울 잠실 (기본값)' };
@@ -23,7 +25,13 @@ const FIT_OPTIONS = {
 };
 
 let items = [];
-let profile = loadJson('wardrobe-profile', { typeKey: 'deep-dark-common' });
+function normalizeProfile(p) {
+  return {
+    typeKey: (p && p.typeKey) || 'deep-dark-common',
+    gender: normalizeGender(p && p.gender),
+  };
+}
+let profile = normalizeProfile(loadJson('wardrobe-profile', null));
 let weather = { temp: 2, feelsLike: 0, min: -2, max: 6, precipProb: 10, label: '날씨 불러오는 중…' };
 let closetFilter = '전체';
 let closetMidFilter = '전체';
@@ -81,9 +89,14 @@ function toast(msg) {
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
+function garmentVisual(item) {
+  // Representative photo tinted with the item color; SVG silhouette fallback.
+  return garmentPhotoSvg(item, item.hex, GARMENT_PHOTOS[profile.gender])
+    || silhouetteSvg(item);
+}
 function visualHtml(item) {
   if (item.image) return `<div class="visual checkerboard"><img src="${item.image}" alt="${esc(item.name)}"></div>`;
-  return `<div class="visual silhouette-wrap">${silhouetteSvg(item)}</div>`;
+  return `<div class="visual silhouette-wrap">${garmentVisual(item)}</div>`;
 }
 function openModal(html) {
   $('modal-content').innerHTML = html;
@@ -369,7 +382,8 @@ function formCategory() {
   };
 }
 
-// Live preview: photo wins; otherwise the standard silhouette in the chosen color.
+// Live preview: user photo wins; otherwise the representative garment
+// photo for the profile gender, tinted with the chosen color.
 function renderFormPreview() {
   const { category, midCategory, subCategory } = formCategory();
   $('category-path-preview').textContent = `분류: ${category} > ${midCategory} > ${subCategory}`;
@@ -377,7 +391,7 @@ function renderFormPreview() {
   if (pendingImage) {
     $('image-preview').innerHTML = `<img src="${pendingImage}" alt="미리보기">`;
   } else {
-    $('image-preview').innerHTML = silhouetteSvg(
+    $('image-preview').innerHTML = garmentVisual(
       { category, midCategory, subCategory, hex: $('f-hex').value },
     );
   }
@@ -580,7 +594,7 @@ $('import-file').addEventListener('change', async (e) => {
     if (!confirm(`백업에서 ${data.items.length}개 아이템을 가져올까요? 현재 옷장은 교체됩니다.`)) return;
     await dbClear();
     for (const item of data.items) await dbPut(normalizeItemCategory(item));
-    if (data.profile) { profile = data.profile; saveJson('wardrobe-profile', profile); }
+    if (data.profile) { profile = normalizeProfile(data.profile); saveJson('wardrobe-profile', profile); }
     if (Array.isArray(data.wearLog)) saveJson('wardrobe-wearlog', data.wearLog);
     await reloadItems();
     renderAll();
@@ -696,14 +710,30 @@ $('analyze-btn').addEventListener('click', () => {
       </div>
     </div>`;
   $('apply-type').addEventListener('click', () => {
-    profile = { typeKey: result.typeKey };
+    profile = { ...profile, typeKey: result.typeKey };
     saveJson('wardrobe-profile', profile);
     renderProfile();
     toast(`${result.label} 적용됨`);
   });
 });
 
+function setGender(gender) {
+  profile = { ...profile, gender: normalizeGender(gender) };
+  saveJson('wardrobe-profile', profile);
+  renderAll();
+  renderFormPreview();
+  toast(profile.gender === 'female' ? '여성복 대표 사진으로 변경' : '남성복 대표 사진으로 변경');
+}
+document.querySelectorAll('.gender-btn').forEach((b) => {
+  b.addEventListener('click', () => setGender(b.dataset.gender));
+});
+
 function renderProfile() {
+  document.querySelectorAll('.gender-btn').forEach((b) => {
+    const active = b.dataset.gender === profile.gender;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-pressed', String(active));
+  });
   const isSet = Boolean(PERSONAL_TYPES[profile.typeKey]) && profile.typeKey !== 'deep-dark-common';
   const current = isSet ? PERSONAL_TYPES[profile.typeKey] : PERSONAL_TYPES['deep-dark-common'];
   const chip = $('profile-chip');
@@ -725,7 +755,7 @@ function renderProfile() {
       `<div class="swatch"><div style="background:${c.hex}"></div>${c.label}</div>`).join('')}</div>
     <span class="muted">선택한 타입의 팔레트가 추천 점수(퍼스널 컬러 40점)에 반영됩니다.</span>`;
   $('type-options').querySelectorAll('.chip-btn').forEach((b) => b.addEventListener('click', () => {
-    profile = { typeKey: b.dataset.type };
+    profile = { ...profile, typeKey: b.dataset.type };
     saveJson('wardrobe-profile', profile);
     renderProfile();
     renderRecommendations();

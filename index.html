@@ -84,7 +84,13 @@
         <input id="f-image" type="file" accept="image/png,image/webp,image/*">
       </label>
       <div id="image-preview" class="preview"></div>
-      <p class="muted preview-note">사진이 없으면 소분류의 정석 디자인 실루엣에 선택한 색상을 입혀 표시합니다. 누끼 사진을 등록하면 사진이 우선 표시됩니다.</p>
+      <div class="gender-row"><span class="muted">대표 사진</span>
+      <div class="gender-toggle" role="group" aria-label="대표 사진 성별">
+        <button class="chip-btn gender-btn" data-gender="male" type="button">남성</button>
+        <button class="chip-btn gender-btn" data-gender="female" type="button">여성</button>
+      </div>
+      </div>
+      <p class="muted preview-note">사진이 없으면 소분류의 대표 제품 사진에 선택한 색상을 입혀 표시합니다. 누끼 사진을 등록하면 본인 사진이 우선 표시됩니다.</p>
       <p id="transparency-warn" class="warn" hidden></p>
 
       <label>이름 <input id="f-name" required placeholder="예: 블랙 발마칸 코트"></label>
@@ -152,6 +158,17 @@
 
   <!-- 퍼스널 컬러 -->
   <section id="view-color" class="view">
+    <h2 class="section-title">프로필</h2>
+    <div class="card">
+      <div class="gender-row"><span>대표 사진 성별</span>
+      <div class="gender-toggle" role="group" aria-label="대표 사진 성별">
+        <button class="chip-btn gender-btn" data-gender="male" type="button">남성</button>
+        <button class="chip-btn gender-btn" data-gender="female" type="button">여성</button>
+      </div>
+      </div>
+      <p class="muted">등록 미리보기·옷장·추천·상세의 대표 제품 사진이 선택한 성별 사진으로 바뀝니다. 누끼 사진을 등록한 아이템은 본인 사진이 우선 표시됩니다.</p>
+    </div>
+
     <h2 class="section-title">퍼스널 컬러 분석</h2>
     <div class="card">
       <p>얼굴 사진을 올리면 <strong>이 기기 브라우저 안에서만</strong> 분석합니다. 사진은 업로드·저장되지 않습니다.</p>
@@ -197,6 +214,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=10"></script>
+<script type="module" src="app.js?v=11"></script>
 </body>
 </html>

@@ -275,3 +275,69 @@ test('실루엣: 원단 질감 패턴과 문구 없음 (플랫레이 가이드)'
   assert.notEqual(pat(knit), pat(denim));
   assert.notEqual(pat(denim), pat(wool));
 });
+
+import { garmentPhotoSvg, colorizeMatrix, normalizeGender } from '../engine.js';
+import { GARMENT_PHOTOS } from '../garment-photos.js';
+
+test('대표 사진: 남성/여성 모두 전 소분류 39종 보유, 서로 다른 사진', () => {
+  const subs = Object.values(TAXONOMY).flatMap((m) => Object.values(m)).flat();
+  assert.equal(subs.length, 39);
+  for (const gender of ['male', 'female']) {
+    assert.deepEqual(Object.keys(GARMENT_PHOTOS[gender]).sort(), [...subs].sort(), gender);
+    for (const sub of subs) {
+      assert.ok(GARMENT_PHOTOS[gender][sub].startsWith('data:image/webp;base64,'), `${gender} ${sub}`);
+    }
+  }
+  for (const sub of subs) {
+    assert.notEqual(GARMENT_PHOTOS.male[sub], GARMENT_PHOTOS.female[sub], sub);
+  }
+});
+
+test('대표 사진: 컬러라이즈 SVG 생성, 색상별 필터 id, 문구 없음', () => {
+  const svg = garmentPhotoSvg(
+    { category: '아우터', midCategory: '코트', subCategory: '트렌치코트', hex: '#6e1423' },
+    '#6e1423', GARMENT_PHOTOS.male,
+  );
+  assert.ok(svg.startsWith('<svg'));
+  assert.ok(svg.includes('class="garment-photo"'));
+  assert.ok(svg.includes('data-sub="트렌치코트"'));
+  assert.ok(svg.includes('id="gp-6e1423"') && svg.includes('url(#gp-6e1423)'));
+  assert.ok(svg.includes('color-interpolation-filters="sRGB"'));
+  assert.ok(svg.includes(GARMENT_PHOTOS.male['트렌치코트'].slice(0, 60)));
+  assert.ok(!svg.includes('<text'), '옷 이미지 안 문구 없음');
+  // 성별 전환: 같은 소분류라도 여성 사진으로 교체
+  const female = garmentPhotoSvg('트렌치코트', '#6e1423', GARMENT_PHOTOS.female);
+  assert.ok(female.includes(GARMENT_PHOTOS.female['트렌치코트'].slice(0, 60)));
+  assert.notEqual(svg, female);
+  // 사진 없는 맵이면 null -> 실루엣 폴백
+  assert.equal(garmentPhotoSvg('트렌치코트', '#111111', {}), null);
+  assert.equal(garmentPhotoSvg('트렌치코트', '#111111', null), null);
+});
+
+test('컬러라이즈 매트릭스: 밝은 색 리프트, 검은 옷 셰인, 알파 보존', () => {
+  const rows = (hex) => colorizeMatrix(hex).split(' ').map(Number);
+  // 20개 값 (4x5), 알파 행은 항등
+  const black = rows('#111111');
+  assert.equal(black.length, 20);
+  assert.deepEqual(black.slice(15), [0, 0, 0, 1, 0]);
+  // 블랙: 셰인 항(h)이 있어 명암이 살아남는다 (계수 합 > 0.15)
+  assert.ok(black[0] * 3 > 0.15, '블랙 셰인');
+  // 크림은 블랙보다 오프셋(알파 열)이 커서 밝게 읽힌다
+  const cream = rows('#f3ead8');
+  assert.ok(cream[3] > 0.4, '크림 리프트');
+  assert.ok(cream[3] > black[3]);
+  // 버건디는 R 채널이 G보다 크다 (색상 유지)
+  const burgundy = rows('#6e1423');
+  assert.ok(burgundy[0] > burgundy[5]);
+  assert.ok(burgundy[3] > burgundy[8]);
+  // 잘못된 hex도 안전
+  assert.equal(rows('nope').length, 20);
+});
+
+test('성별: 기본값 male, female만 여성으로 인정', () => {
+  assert.equal(normalizeGender(undefined), 'male');
+  assert.equal(normalizeGender(null), 'male');
+  assert.equal(normalizeGender('male'), 'male');
+  assert.equal(normalizeGender('female'), 'female');
+  assert.equal(normalizeGender('other'), 'male');
+});

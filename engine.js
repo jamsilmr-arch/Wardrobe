@@ -782,6 +782,59 @@ export function silhouetteSvg(itemOrSub, hex) {
   return `<svg class="silhouette" viewBox="0 0 200 200" role="img" aria-label="${n.subCategory} 표준 실루엣" data-sub="${n.subCategory}" xmlns="http://www.w3.org/2000/svg">${defs}${silhouetteInner(n.subCategory, p)}</svg>`;
 }
 
+/** Profile gender: only 'female' opts out of the male default. */
+export function normalizeGender(gender) {
+  return gender === 'female' ? 'female' : 'male';
+}
+
+/**
+ * feColorMatrix values that tint a grayscale shading photo (garment-photos.js)
+ * with an item color. Source pixels are neutral gray: R=G=B=shading
+ * (0.10 shadow .. 0.95 highlight), alpha is the garment cutout.
+ *   out_channel = (c*s1 + h) * shading + c*s0
+ * s0/s1 lift light colors (cream/white would otherwise read gray); h adds a
+ * neutral sheen so black garments keep visible detail, reduced for
+ * saturated colors so burgundy does not wash out. The c*s0 term rides on
+ * the alpha column instead of the constant column so semi-transparent edge
+ * pixels do not get a bright fringe.
+ */
+export function colorizeMatrix(hex) {
+  const { r, g, b } = hexToRgb(hex) || { r: 17, g: 17, b: 17 };
+  const c = [r / 255, g / 255, b / 255];
+  const lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  const mx = Math.max(...c);
+  const sat = mx === 0 ? 0 : (mx - Math.min(...c)) / mx;
+  const lift = Math.min(1, Math.max(0, (lum - 0.5) / 0.5));
+  const s0 = 0.34 + 0.20 * lift;
+  const s1 = 0.76 - 0.18 * lift;
+  const h = 0.22 * (1 - lum) * (1 - 0.65 * sat);
+  const rows = c.map((v) => {
+    const k = ((v * s1 + h) / 3).toFixed(4);
+    return `${k} ${k} ${k} ${(v * s0).toFixed(4)} 0`;
+  });
+  rows.push('0 0 0 1 0');
+  return rows.join(' ');
+}
+
+/**
+ * Photorealistic representative garment photo for a sub-category, tinted
+ * with the item color. `photos` is one gender map from garment-photos.js.
+ * Returns null when no photo exists so callers can fall back to the SVG
+ * silhouette. No text is drawn inside the garment.
+ */
+export function garmentPhotoSvg(itemOrSub, hex, photos) {
+  const item = typeof itemOrSub === 'string' ? { subCategory: itemOrSub, hex } : (itemOrSub || {});
+  const n = normalizeItemCategory(item);
+  const src = photos && photos[n.subCategory];
+  if (!src) return null;
+  const color = hex || item.hex || '#111111';
+  const id = `gp-${String(color).replace(/[^0-9a-f]/gi, '').toLowerCase()}`;
+  return `<svg class="garment-photo" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${n.subCategory} 대표 사진" data-sub="${n.subCategory}" xmlns="http://www.w3.org/2000/svg">`
+    + `<defs><filter id="${id}" color-interpolation-filters="sRGB" x="-5%" y="-5%" width="110%" height="110%">`
+    + `<feColorMatrix type="matrix" values="${colorizeMatrix(color)}"/></filter></defs>`
+    + `<image href="${src}" width="100" height="100" preserveAspectRatio="xMidYMid meet" filter="url(#${id})"/></svg>`;
+}
+
 export function tempBand(tempC) {
   const t = Number(tempC);
   if (t <= 0) return { key: 'freezing', label: '0℃ 이하', outer: 'required', outerTypes: ['발마칸코트', '싱글코트', '더블코트', '오버코트', '롱패딩'], scarf: 'recommended', targetWarmth: 12 };

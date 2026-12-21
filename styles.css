@@ -288,3 +288,19 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
 .type-group-label { font-size: 12px; font-weight: 700; color: #e50914; letter-spacing: 0.08em; margin-bottom: 6px; }
 .type-group .chips { margin: 0; }
 .type-palette { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 14px; line-height: 1.6; }
+
+/* ---------- 실사 대표 사진 + 성별 토글 ---------- */
+.visual svg.garment-photo, .preview svg.garment-photo {
+  width: 100%; height: 100%; display: block;
+  filter: drop-shadow(0 10px 14px rgba(60, 45, 30, 0.35));
+}
+.outfit-item .visual svg.garment-photo { padding: 4px; box-sizing: border-box; }
+.item-card .visual svg.garment-photo { padding: 6px; box-sizing: border-box; }
+.modal-sheet .visual svg.garment-photo { padding: 8px; box-sizing: border-box; }
+.preview svg.garment-photo { padding: 10px; box-sizing: border-box; }
+.gender-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; margin: 10px 0; font-size: 14px;
+}
+.gender-toggle { display: inline-flex; gap: 6px; }
+.gender-toggle .gender-btn { min-width: 72px; min-height: 40px; }
