@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   recommendedColorOf, tempBand,
-  recommendOutfits, rgbToLab, classifyPersonalColor, analyzePixels,
+  recommendOutfits, recommendOutfitPage, outfitKey, rgbToLab, classifyPersonalColor, analyzePixels,
   PERSONAL_TYPES, paletteColorOf, scoreOutfit,
 } from '../engine.js';
 
@@ -476,4 +476,70 @@ test('향수 제품: 추천 결과에 계열 제품 3개 포함, 성별 우선 �
   assert.equal(leatherMale[0].name, '재즈 클럽');
   const leatherFemale = perfumeProductsFor('가죽', 'female');
   assert.notEqual(leatherFemale[0].gender, 'male');
+});
+
+/* ---------- 새로고침: 누적 제외 / 소진 순환 / 조합 부족 ---------- */
+const manyCombos = () => [
+  ...['t1', 't2', 't3'].map((id) => item({ id, category: '상의', subtype: '반팔티', warmth: 1 })),
+  ...['b1', 'b2', 'b3'].map((id) => item({ id, category: '하의', subtype: '쇼츠', warmth: 1, fit: '논플리츠' })),
+];
+const warmWeather = { temp: 26, feelsLike: 26, precipProb: 0 };
+const pageKeys = (page) => page.outfits.map((o) => o.key);
+
+test('새로고침: 이전에 본 조합은 누적 제외되고 다음 순위가 나온다', () => {
+  const items = manyCombos(); // 상의 3 × 하의 3 = 9조합
+  const p1 = recommendOutfitPage(items, warmWeather);
+  assert.equal(p1.totalCombos, 9);
+  assert.equal(p1.outfits.length, 3);
+  assert.equal(p1.reset, false);
+  const p2 = recommendOutfitPage(items, warmWeather, {}, { state: p1.state });
+  assert.equal(p2.outfits.length, 3);
+  for (const k of pageKeys(p2)) assert.ok(!pageKeys(p1).includes(k), `반복 조합 ${k}`);
+  const p3 = recommendOutfitPage(items, warmWeather, {}, { state: p2.state });
+  const seen = [...pageKeys(p1), ...pageKeys(p2), ...pageKeys(p3)];
+  assert.equal(new Set(seen).size, 9); // 9조합 전부 한 번씩
+});
+
+test('새로고침: 소진되면 처음부터 순환하되 직전 페이지와 겹치지 않는다', () => {
+  const items = manyCombos();
+  let page = recommendOutfitPage(items, warmWeather);
+  page = recommendOutfitPage(items, warmWeather, {}, { state: page.state });
+  page = recommendOutfitPage(items, warmWeather, {}, { state: page.state });
+  const lastKeys = pageKeys(page);
+  const wrapped = recommendOutfitPage(items, warmWeather, {}, { state: page.state });
+  assert.equal(wrapped.reset, true);
+  assert.equal(wrapped.outfits.length, 3);
+  for (const k of pageKeys(wrapped)) assert.ok(!lastKeys.includes(k), `직전 조합 반복 ${k}`);
+  // 순환 후에도 누적 제외가 다시 동작한다
+  const next = recommendOutfitPage(items, warmWeather, {}, { state: wrapped.state });
+  for (const k of pageKeys(next)) assert.ok(!pageKeys(wrapped).includes(k));
+});
+
+test('새로고침: 조합이 3개 이하이면 insufficient로 같은 조합만 반환', () => {
+  const items = [
+    item({ id: 't1', category: '상의', subtype: '반팔티', warmth: 1 }),
+    item({ id: 'b1', category: '하의', subtype: '쇼츠', warmth: 1, fit: '논플리츠' }),
+    item({ id: 'b2', category: '하의', subtype: '쇼츠', warmth: 1, fit: '논플리츠' }),
+  ]; // 2조합
+  const p1 = recommendOutfitPage(items, warmWeather);
+  assert.equal(p1.totalCombos, 2);
+  assert.equal(p1.insufficient, true);
+  assert.equal(p1.outfits.length, 2);
+  const p2 = recommendOutfitPage(items, warmWeather, {}, { state: p1.state });
+  assert.equal(p2.insufficient, true);
+  assert.deepEqual(pageKeys(p2), pageKeys(p1));
+});
+
+test('새로고침: 신발만 다른 조합은 같은 조합으로 본다', () => {
+  const top = item({ id: 't1', category: '상의' });
+  const bottom = item({ id: 'b1', category: '하의' });
+  const shoeA = item({ id: 's1', category: '신발', subtype: '더비슈즈' });
+  const shoeB = item({ id: 's2', category: '신발', subtype: '로퍼' });
+  assert.equal(outfitKey([top, bottom, shoeA]), outfitKey([top, bottom, shoeB]));
+  // excludeKeys로 직접 제외도 동작한다
+  const items = manyCombos();
+  const all = recommendOutfits(items, warmWeather, {}, { limit: 9 });
+  const excluded = recommendOutfits(items, warmWeather, {}, { limit: 9, excludeKeys: pageKeys(all).slice(0, 4) });
+  assert.equal(excluded.availableCombos, 5);
+  assert.equal(excluded.outfits.length, 5);
 });

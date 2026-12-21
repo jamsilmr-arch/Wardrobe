@@ -1,11 +1,11 @@
 import {
   RECOMMENDED_COLORS, PERSONAL_TYPES,
-  tempBand, recommendOutfits,
+  tempBand, recommendOutfits, recommendOutfitPage,
   analyzePixels, classifyPersonalColor, rgbToHex,
   TAXONOMY, normalizeItemCategory, categoryPath,
   midCategoriesOf, subCategoriesOf, silhouetteSvg,
   garmentPhotoSvg, normalizeGender, recommendPerfume, PERFUME_TPO, CATEGORIES,
-} from './engine.js?v=7';
+} from './engine.js?v=8';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=2';
 
 const $ = (id) => document.getElementById(id);
@@ -36,6 +36,10 @@ let profile = normalizeProfile(loadJson('wardrobe-profile', null));
 let weather = { temp: 2, feelsLike: 0, min: -2, max: 6, precipProb: 10, humidity: null, precipitation: 0, loaded: false, label: '날씨 불러오는 중…' };
 let perfumeTpo = 'daily';
 let topOutfitItems = []; // today's #1 outfit, feeds perfume OOTD matching
+let outfitPageState = null; // refresh exclusion state { seenKeys, lastKeys }
+let outfitPageCache = null; // last rendered page, reused until refresh/signature change
+let outfitPageSignature = null;
+let outfitPageNotice = '';
 let closetFilter = '전체';
 let closetMidFilter = '전체';
 let editingId = null;
@@ -206,8 +210,17 @@ const BREAKDOWN_LABELS = [
   ['harmony', '컬러 조화', 15], ['fit', '핏·언턱', 10], ['recency', '최근 미착용', 5],
 ];
 
+// Refresh exclusion resets whenever weather, profile, or wardrobe changes.
+function recommendationSignature() {
+  const wardrobe = items.map((i) => [i.id, i.category, i.status, i.hex, i.lastWornAt || ''].join(':')).join(',');
+  return [weather.temp, weather.feelsLike, weather.precipProb, weather.humidity,
+    profile.typeKey, profile.gender, wardrobe].join('|');
+}
+
 function renderRecommendations() {
   const box = $('recommendations');
+  const refreshBtn = $('outfit-refresh');
+  const notice = $('recommend-notice');
   topOutfitItems = [];
   if (!items.length) {
     box.innerHTML = `<div class="card empty">
@@ -219,9 +232,26 @@ function renderRecommendations() {
       </div></div>`;
     $('sample-btn').addEventListener('click', loadSamples);
     $('go-register').addEventListener('click', () => switchView('register'));
+    refreshBtn.disabled = true;
+    notice.textContent = '';
     return;
   }
-  const { outfits, band, missing } = recommendOutfits(items, weather, profile);
+  const signature = recommendationSignature();
+  if (signature !== outfitPageSignature) {
+    outfitPageSignature = signature;
+    outfitPageState = null;
+    outfitPageCache = null;
+    outfitPageNotice = '';
+  }
+  if (!outfitPageCache) {
+    outfitPageCache = recommendOutfitPage(items, weather, profile, { state: outfitPageState });
+    outfitPageState = outfitPageCache.state;
+    if (outfitPageCache.reset) outfitPageNotice = '모든 조합을 보여줬어요. 처음부터 다시 추천합니다.';
+    else if (outfitPageCache.insufficient) outfitPageNotice = '조합이 3개 이하라 새로고침해도 같은 조합만 나옵니다. 옷을 더 등록해 보세요.';
+  }
+  const { outfits, band, missing, insufficient } = outfitPageCache;
+  refreshBtn.disabled = !outfits.length || insufficient;
+  notice.textContent = outfitPageNotice;
   if (!outfits.length) {
     box.innerHTML = `<div class="card empty">
       <p><strong>추천할 조합이 없습니다.</strong></p>
@@ -265,6 +295,15 @@ function renderRecommendations() {
     renderHome(); renderCloset();
   }));
 }
+
+// Refresh: exclude every combination shown so far, show the next page.
+// Perfume OOTD matching follows the refreshed #1 outfit.
+$('outfit-refresh').addEventListener('click', () => {
+  outfitPageCache = null;
+  outfitPageNotice = '';
+  renderRecommendations();
+  renderPerfume();
+});
 
 /* ---------- home: perfume (weather filter -> OOTD match -> TPO) ---------- */
 function confirmedOutfitItems() {

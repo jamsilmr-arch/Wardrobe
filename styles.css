@@ -49,6 +49,12 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
 .view { display: none; }
 .view.active { display: block; }
 .section-title { font-size: 17px; margin: 22px 0 12px; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 22px 0 12px; }
+.section-head .section-title { margin: 0; }
+.refresh-btn { min-height: 38px; padding: 7px 13px; font-size: 13px; gap: 6px; white-space: nowrap; }
+.refresh-btn span { font-size: 16px; line-height: 1; }
+.recommend-notice { margin: -4px 0 10px; }
+.recommend-notice:empty { display: none; }
 .card {
   background: var(--surface);
   border: 1px solid var(--border);

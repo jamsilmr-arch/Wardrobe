@@ -1056,11 +1056,22 @@ export function pickShoe(shoes, outfitItems, weather, profile = {}, { now = Date
 }
 
 /**
+ * Identity of an outfit combination for refresh exclusion:
+ * outer+top+bottom(+scarf) item ids. Shoes are attached afterwards,
+ * so outfits differing only by shoe count as the same combination.
+ */
+export function outfitKey(items) {
+  return items.filter((i) => i.category !== '신발').map((i) => i.id).join('|');
+}
+
+/**
  * Build Top-N outfits. Non-available items are hard filtered before any
  * combination is generated. Shoes do not join the combination loop; the
  * best shoe is attached to each picked outfit afterwards.
+ * excludeKeys: outfitKey() values to skip (refresh: already-seen combos).
+ * Returns totalCombos (all combos) and availableCombos (after exclusion).
  */
-export function recommendOutfits(items, weather, profile = {}, { limit = 3, now = Date.now() } = {}) {
+export function recommendOutfits(items, weather, profile = {}, { limit = 3, now = Date.now(), excludeKeys = [] } = {}) {
   const band = tempBand(weather.feelsLike ?? weather.temp);
   const usable = items.filter((i) => i.status === '착용 가능');
   const by = (cat) => usable.filter((i) => i.category === cat);
@@ -1068,7 +1079,7 @@ export function recommendOutfits(items, weather, profile = {}, { limit = 3, now 
   const tops = by('상의');
   const bottoms = by('하의');
   const scarves = by('목도리');
-  if (!tops.length || !bottoms.length) return { outfits: [], band, missing: [!tops.length && '상의', !bottoms.length && '하의'].filter(Boolean) };
+  if (!tops.length || !bottoms.length) return { outfits: [], band, missing: [!tops.length && '상의', !bottoms.length && '하의'].filter(Boolean), totalCombos: 0, availableCombos: 0 };
 
   const outerOptions = band.outer === 'none' ? [null]
     : band.outer === 'optional' ? [null, ...outers]
@@ -1083,17 +1094,20 @@ export function recommendOutfits(items, weather, profile = {}, { limit = 3, now 
         for (const scarf of scarfOptions) {
           const combo = [outer, top, bottom, scarf].filter(Boolean);
           const scored = scoreOutfit(combo, weather, profile, now);
-          combos.push({ items: combo, ...scored });
+          combos.push({ items: combo, key: outfitKey(combo), ...scored });
         }
       }
     }
   }
-  combos.sort((a, b) => b.total - a.total);
+  const totalCombos = combos.length;
+  const excluded = new Set(excludeKeys);
+  const available = excluded.size ? combos.filter((c) => !excluded.has(c.key)) : combos;
+  available.sort((a, b) => b.total - a.total);
 
   // Greedy diversity: penalize reusing the same item across Top 3.
   const picked = [];
   const usedCount = new Map();
-  const pool = [...combos];
+  const pool = [...available];
   while (picked.length < limit && pool.length) {
     let bestIdx = 0, bestAdj = -Infinity;
     pool.forEach((c, idx) => {
@@ -1120,7 +1134,39 @@ export function recommendOutfits(items, weather, profile = {}, { limit = 3, now 
         `신발: ${pickedShoe.item.name} (${sub})${pickedShoe.reasons.length ? ` — ${pickedShoe.reasons.join(', ')}` : ''}`];
     }
   }
-  return { outfits: picked, band, missing: [] };
+  return { outfits: picked, band, missing: [], totalCombos, availableCombos: available.length };
+}
+
+/**
+ * One page of Top-N recommendations with cumulative refresh exclusion.
+ * state: { seenKeys, lastKeys } from the previous page (null/empty first).
+ * - Seen combinations stay excluded, so refresh walks down the ranking.
+ * - When fewer than `limit` unseen combinations remain (exhausted), the
+ *   cycle resets: only the immediately previous page stays excluded, so
+ *   the new page never repeats what was just shown. reset=true then.
+ * - When total combinations <= limit there is nothing else to show:
+ *   insufficient=true and the same top page is returned.
+ */
+export function recommendOutfitPage(items, weather, profile = {}, { limit = 3, now = Date.now(), state = null } = {}) {
+  const seenKeys = state?.seenKeys || [];
+  const lastKeys = state?.lastKeys || [];
+  const first = recommendOutfits(items, weather, profile, { limit, now, excludeKeys: seenKeys });
+  const { totalCombos } = first;
+  if (!totalCombos || totalCombos <= limit) {
+    const page = seenKeys.length
+      ? recommendOutfits(items, weather, profile, { limit, now })
+      : first;
+    const keys = page.outfits.map((o) => o.key);
+    return { ...page, state: { seenKeys: keys, lastKeys: keys }, reset: false, insufficient: totalCombos > 0 };
+  }
+  if (first.availableCombos >= limit) {
+    const keys = first.outfits.map((o) => o.key);
+    return { ...first, state: { seenKeys: [...seenKeys, ...keys], lastKeys: keys }, reset: false, insufficient: false };
+  }
+  // Exhausted: restart the cycle, excluding only the previous page.
+  const page = recommendOutfits(items, weather, profile, { limit, now, excludeKeys: lastKeys });
+  const keys = page.outfits.map((o) => o.key);
+  return { ...page, state: { seenKeys: [...lastKeys, ...keys], lastKeys: keys }, reset: true, insufficient: false };
 }
 
 /**
