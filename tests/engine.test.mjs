@@ -431,6 +431,61 @@ test('향수: TPO별 강도 차이 (출근/운동 후 가볍게, 데이트 진�
   assert.ok(work.reason.includes('출근') && date.reason.includes('데이트'));
 });
 
+test('향수: 겨울 코트여도 TPO마다 계열이 달라진다 (우디 고정 방지)', () => {
+  const weather = { temp: -2, feelsLike: -5, humidity: 55, precipProb: 0 };
+  const outfit = [
+    item({ category: '아우터', subCategory: '발마칸코트', subtype: '발마칸코트', colorName: '블랙', hex: '#111111' }),
+    item({ category: '상의', subCategory: '터틀넥', subtype: '터틀넥', colorName: '버건디', hex: '#6e1423' }),
+    item({ category: '하의', subCategory: '테이퍼드 슬랙스', subtype: '테이퍼드 슬랙스', colorName: '블랙', hex: '#111111' }),
+  ];
+  const daily = recommendPerfume(weather, outfit, 'daily');
+  const work = recommendPerfume(weather, outfit, 'work');
+  const date = recommendPerfume(weather, outfit, 'date');
+  const workout = recommendPerfume(weather, outfit, 'workout');
+  assert.equal(work.family, '머스크', JSON.stringify(work.ranked));
+  assert.ok(['시트러스', '아쿠아틱'].includes(workout.family), workout.family);
+  assert.ok(['앰버', '우디'].includes(date.family), date.family);
+  assert.ok(new Set([daily.family, work.family, date.family, workout.family]).size >= 3,
+    [daily.family, work.family, date.family, workout.family].join(','));
+});
+
+test('향수: 로테이션하면 상위 계열이 순환하고 제외 계열은 안 나온다', () => {
+  const weather = { temp: -2, feelsLike: -5, humidity: 55, precipProb: 0 };
+  const outfit = [
+    item({ category: '아우터', subCategory: '발마칸코트', subtype: '발마칸코트', colorName: '블랙', hex: '#111111' }),
+    item({ category: '상의', subCategory: '터틀넥', subtype: '터틀넥', colorName: '버건디', hex: '#6e1423' }),
+  ];
+  const fams = [0, 1, 2, 3, 4, 5].map((rotate) =>
+    recommendPerfume(weather, outfit, 'daily', 'male', { rotate }).family);
+  assert.ok(new Set(fams).size >= 3, fams.join(','));
+  // 고온다습: 로테이션해도 무거운 계열은 절대 안 나옴
+  const hot = { temp: 30, feelsLike: 32, humidity: 80, precipProb: 10 };
+  for (let rotate = 0; rotate < 8; rotate++) {
+    const r = recommendPerfume(hot, outfit, 'date', 'male', { rotate });
+    assert.ok(!r.excluded.includes(r.family), `${rotate}: ${r.family}`);
+    assert.ok(!['우디', '구르망', '앰버', '가죽', '스파이시'].includes(r.family), r.family);
+  }
+  // 운동 후 로테이션은 가벼운 계열만
+  for (let rotate = 0; rotate < 6; rotate++) {
+    const r = recommendPerfume(weather, outfit, 'workout', 'male', { rotate });
+    assert.ok(!PERFUME_FAMILIES[r.family].heavy, `${rotate}: ${r.family}`);
+  }
+});
+
+test('향수: 무드 라벨이 계열 순위에 반영된다', () => {
+  const weather = { temp: 8, feelsLike: 6, humidity: 50, precipProb: 0 };
+  const outfit = [
+    item({ category: '아우터', subCategory: '트렌치코트', subtype: '트렌치코트', colorName: '베이지', hex: '#c8a97e' }),
+    item({ category: '상의', subCategory: '모크넥', subtype: '모크넥', colorName: '블랙', hex: '#111111' }),
+  ];
+  const minimal = recommendPerfume(weather, outfit, 'daily', 'male', { mood: '미니멀' });
+  const classic = recommendPerfume(weather, outfit, 'daily', 'male', { mood: '클래식' });
+  const scoreOf = (r, f) => r.ranked.find((x) => x.family === f).score;
+  assert.ok(scoreOf(minimal, '머스크') > scoreOf(classic, '머스크'));
+  assert.ok(scoreOf(classic, '우디') > scoreOf(minimal, '우디'));
+  assert.ok(minimal.reason.includes('미니멀'), minimal.reason);
+});
+
 test('향수: 비 오는 날 그린·머스크, 날씨 없으면 null', () => {
   const rain = recommendPerfume({ temp: 16, feelsLike: 16, humidity: 85, precipProb: 80 }, [], 'daily');
   assert.ok(['그린', '머스크', '아쿠아틱'].includes(rain.family), rain.family);

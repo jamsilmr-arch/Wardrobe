@@ -2,7 +2,7 @@ import {
   PERSONAL_TYPES, recommendVirtualOutfits, serializeOutfit, deserializeSavedOutfit,
   classifyPersonalColor, rgbToHex, silhouetteSvg, garmentPhotoSvg,
   normalizeGender, recommendPerfume, PERFUME_TPO,
-} from './engine.js?v=10';
+} from './engine.js?v=11';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=3';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
@@ -28,7 +28,9 @@ function normalizeProfile(p) {
 let profile = normalizeProfile(loadJson('wardrobe-profile', null));
 let weather = { temp: 2, feelsLike: 0, min: -2, max: 6, precipProb: 10, humidity: null, precipitation: 0, loaded: false, label: '날씨 불러오는 중…' };
 let perfumeTpo = 'daily';
+let perfumeRotate = 0; // cycles eligible perfume families (outfit refresh / 다른 계열 보기)
 let topOutfitItems = []; // today's #1 combination, feeds perfume OOTD matching
+let topOutfitMood = ''; // mood label of the #1 combination
 let outfitPageState = null; // refresh exclusion state (opaque, from engine)
 let outfitPageCache = null;
 let outfitPageSignature = null;
@@ -173,6 +175,7 @@ function renderRecommendations() {
     outfitPageState = null;
     outfitPageCache = null;
     outfitPageNotice = '';
+    perfumeRotate = 0; // weather/profile changed: back to the best family
   }
   if (!outfitPageCache) {
     outfitPageCache = recommendVirtualOutfits(weather, profile, { state: outfitPageState });
@@ -184,6 +187,7 @@ function renderRecommendations() {
   notice.textContent = outfitPageNotice
     || `모든 옷이 있다고 가정한 가상 옷장 조합 ${totalCombos.toLocaleString()}개 중 추천 · 새로고침하면 다른 색 조합이 나옵니다.`;
   topOutfitItems = outfits[0]?.items || [];
+  topOutfitMood = outfits[0]?.mood || '';
   if (!outfits.length) {
     box.innerHTML = '<div class="card empty"><p><strong>추천할 조합이 없습니다.</strong></p></div>';
     return;
@@ -258,6 +262,7 @@ function renderSavedOutfits() {
 $('outfit-refresh').addEventListener('click', () => {
   outfitPageCache = null;
   outfitPageNotice = '';
+  perfumeRotate += 1; // new combination, next suitable perfume family
   renderRecommendations();
   renderPerfume();
 });
@@ -274,12 +279,15 @@ function renderPerfume() {
     box.innerHTML = '<p class="muted">날씨를 불러오면 오늘의 색 조합과 목적에 맞춰 자동으로 추천합니다.</p>';
     return;
   }
-  const r = recommendPerfume(weather, topOutfitItems, perfumeTpo, profile.gender);
+  const r = recommendPerfume(weather, topOutfitItems, perfumeTpo, profile.gender,
+    { mood: topOutfitMood, rotate: perfumeRotate });
   if (!r) {
     box.innerHTML = '<p class="muted">날씨 정보를 기다리는 중입니다.</p>';
     return;
   }
-  const basis = topOutfitItems.length ? '오늘의 색 조합 1순위 기준' : '날씨 기준 (조합 없음)';
+  const basis = topOutfitItems.length
+    ? `오늘의 색 조합 1순위${topOutfitMood ? ` (${topOutfitMood} 무드)` : ''} 기준`
+    : '날씨 기준 (조합 없음)';
   box.innerHTML = `
     <div class="perfume-head">
       <strong class="perfume-family">${esc(r.family)} 계열</strong>
@@ -288,6 +296,7 @@ function renderPerfume() {
     <p class="perfume-notes">대표 노트: ${r.notes.map(esc).join(' · ')}</p>
     <p class="muted perfume-reason">${esc(r.reason)}</p>
     <p class="muted perfume-basis">${esc(PERFUME_TPO[r.tpo].label)} · ${esc(basis)}${r.excluded.length ? ` · 제외 계열: ${r.excluded.map(esc).join(', ')}` : ''}</p>
+    ${r.eligible.length > 1 ? `<div class="btn-row perfume-rotate-row"><button class="btn ghost" id="perfume-rotate" type="button">↻ 다른 계열 보기 (${r.eligible.map((e) => esc(e.family)).join(' · ')})</button></div>` : ''}
     <div class="perfume-products">
       <p class="perfume-products-title">추천 제품</p>
       <ul>
@@ -301,9 +310,15 @@ function renderPerfume() {
         </li>`).join('')}
       </ul>
     </div>`;
+  const rotateBtn = $('perfume-rotate');
+  if (rotateBtn) rotateBtn.addEventListener('click', () => {
+    perfumeRotate += 1;
+    renderPerfume();
+  });
 }
 document.querySelectorAll('.tpo-btn').forEach((b) => b.addEventListener('click', () => {
   perfumeTpo = b.dataset.tpo;
+  perfumeRotate = 0; // show this TPO's best family first
   renderPerfume();
 }));
 

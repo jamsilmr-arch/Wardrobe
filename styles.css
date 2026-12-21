@@ -315,6 +315,8 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
 .perfume-notes { margin: 8px 0 4px; font-size: 14px; }
 .perfume-reason { margin: 4px 0; line-height: 1.55; }
 .perfume-basis { margin: 4px 0 0; font-size: 12px; }
+.perfume-rotate-row { margin-top: 10px; }
+.perfume-rotate-row .btn { width: 100%; min-height: 44px; }
 
 .perfume-products { margin-top: 14px; border-top: 1px solid #2a2a2a; padding-top: 12px; }
 .perfume-products-title { margin: 0 0 8px; font-weight: 800; font-size: 15px; }

@@ -2141,13 +2141,32 @@ function outfitMood(items) {
   };
 }
 
+// Outfit mood label -> small family nudge. Only reorders families inside the
+// eligible top tier; it can never resurrect a weather-excluded family.
+export const PERFUME_MOOD_BONUS = {
+  '클래식': { '우디': 2, '앰버': 2 },
+  '미니멀': { '머스크': 2, '그린': 1 },
+  '시티보이': { '그린': 2, '시트러스': 1 },
+  '빈티지': { '가죽': 2, '스파이시': 1 },
+  '프레피': { '플로럴': 2, '그린': 1 },
+  '모던': { '머스크': 2, '우디': 1 },
+  '스포티': { '시트러스': 2, '아쿠아틱': 1 },
+  '캐주얼': { '그린': 2, '머스크': 1 },
+};
+
 /**
  * weather: { temp, feelsLike, humidity, precipProb, precipitation }
  * outfitItems: today's outfit items (may be empty)
  * tpo: 'daily' | 'work' | 'date' | 'workout'
+ * options: { mood, rotate } — mood is the outfit mood label; rotate cycles
+ * through the eligible top-tier families (score within 5 of the leader,
+ * never weather-excluded) so refreshing the outfit / tapping
+ * "다른 계열 보기" surfaces a different suitable family instead of the
+ * same argmax winner every time (in winter weather+coat bonuses stacked
+ * on 우디, so it won every TPO and every refresh).
  * Returns null when there is no weather temperature yet.
  */
-export function recommendPerfume(weather, outfitItems = [], tpo = 'daily', gender = 'male') {
+export function recommendPerfume(weather, outfitItems = [], tpo = 'daily', gender = 'male', options = {}) {
   const t = weather?.feelsLike ?? weather?.temp;
   if (t == null || Number.isNaN(Number(t))) return null;
   const temp = Number(t);
@@ -2160,7 +2179,7 @@ export function recommendPerfume(weather, outfitItems = [], tpo = 'daily', gende
 
   const scores = Object.fromEntries(Object.keys(PERFUME_FAMILIES).map((f) => [f, 0]));
   const excluded = [];
-  const drivers = { weather: '', ootd: '', tpo: '' };
+  const drivers = { weather: '', ootd: '', tpo: '', mood: '', rotation: '' };
   const add = (map) => { for (const [f, v] of Object.entries(map)) scores[f] += v; };
 
   // (1) Weather filter + base preference
@@ -2214,22 +2233,45 @@ export function recommendPerfume(weather, outfitItems = [], tpo = 'daily', gende
     drivers.ootd = '밝은 니트에 플로럴·머스크';
   }
 
-  // (3) TPO adjustment
+  // (3) TPO adjustment. Weights are strong enough to actually change the
+  // winner in winter (previously weather+coat stacked 우디 to 9-10, so
+  // 출근 머스크 +5 and 운동 후 시트러스 +6 could never catch up).
   if (tpoKey === 'work') {
-    add({ '머스크': 5, '그린': 3, '플로럴': 2, '구르망': -4, '스파이시': -3, '가죽': -3 });
+    add({ '머스크': 10, '그린': 4, '플로럴': 2, '우디': -3, '앰버': -3, '구르망': -4, '스파이시': -3, '가죽': -3 });
     drivers.tpo = '출근용이라 은은한 비누·머스크로 강도 낮게';
   } else if (tpoKey === 'date') {
-    add({ '우디': 4, '앰버': 4, '플로럴': 3, '가죽': 2 });
-    drivers.tpo = '데이트·클래식 공연용 드레시한 우디·앰버·플로럴';
+    add({ '앰버': 5, '우디': 3, '플로럴': 3, '가죽': 2 });
+    drivers.tpo = '데이트·클래식 공연용 드레시한 앰버·우디·플로럴';
   } else if (tpoKey === 'workout') {
-    add({ '시트러스': 6, '아쿠아틱': 5, '그린': 2, '구르망': -5, '앰버': -4, '가죽': -4 });
+    add({ '시트러스': 10, '아쿠아틱': 8, '그린': 3, '우디': -4, '구르망': -5, '앰버': -4, '가죽': -4 });
     drivers.tpo = '운동 후 상쾌한 시트러스 코롱';
+  }
+
+  // (4) Outfit mood nudge (small; reorders within the top tier only)
+  const moodLabel = options?.mood;
+  if (moodLabel && PERFUME_MOOD_BONUS[moodLabel]) {
+    add(PERFUME_MOOD_BONUS[moodLabel]);
+    drivers.mood = `${moodLabel} 무드 조합에 맞춘 계열 가점`;
   }
 
   const ranked = Object.entries(scores)
     .filter(([f]) => !excluded.includes(f))
     .sort((a, b) => b[1] - a[1]);
-  const family = ranked[0][0];
+  // Eligible top tier for rotation: suitable families close to the leader.
+  // Weather-excluded families never enter; after a workout only light
+  // families rotate (no heavy woody right after exercise).
+  const topScore = ranked[0][1];
+  let eligible = ranked.filter(([, s]) => s > 0 && s >= topScore - 5);
+  if (tpoKey === 'workout') {
+    const light = eligible.filter(([f]) => !PERFUME_FAMILIES[f].heavy);
+    if (light.length) eligible = light;
+  }
+  if (!eligible.length) eligible = [ranked[0]];
+  const rotate = Math.max(0, Math.floor(Number(options?.rotate) || 0));
+  const family = eligible[rotate % eligible.length][0];
+  if (rotate > 0 && eligible.length > 1) {
+    drivers.rotation = `상위 계열(${eligible.map(([f]) => f).join('·')}) 중 로테이션`;
+  }
   const heavy = PERFUME_FAMILIES[family].heavy;
 
   // Intensity / sprays: heat, humidity and TPO cap it; cold + date raise it.
@@ -2241,7 +2283,7 @@ export function recommendPerfume(weather, outfitItems = [], tpo = 'daily', gende
   const intensity = ['가볍게', '보통', '진하게'][level];
   const sprays = level === 0 ? '1~2회' : level === 1 ? '2~3회' : '3회';
 
-  const reasonParts = [drivers.weather, drivers.ootd, drivers.tpo].filter(Boolean);
+  const reasonParts = [drivers.weather, drivers.ootd, drivers.tpo, drivers.mood, drivers.rotation].filter(Boolean);
   return {
     family,
     notes: PERFUME_FAMILIES[family].notes,
@@ -2252,5 +2294,9 @@ export function recommendPerfume(weather, outfitItems = [], tpo = 'daily', gende
     tpo: tpoKey,
     reason: reasonParts.join(' · '),
     products: perfumeProductsFor(family, normalizeGender(gender)),
+    // Score transparency + rotation tier (for UI/tests)
+    ranked: ranked.map(([f, s]) => ({ family: f, score: s })),
+    eligible: eligible.map(([f, s]) => ({ family: f, score: s })),
+    rotate,
   };
 }
