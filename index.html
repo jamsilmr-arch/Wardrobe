@@ -4,17 +4,17 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<title>JHP - 옷장 코디</title>
+<title>JHP 팔레트</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon.svg">
-<link rel="stylesheet" href="styles.css?v=5">
+<link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
 <header class="app-header">
   <div class="brand">
-    <span class="jhp-logo" aria-hidden="true">JHP</span>
-    <h1>옷장 코디</h1>
+    <img class="jhp-logo-img header-logo" src="icons/icon.svg" alt="" aria-hidden="true">
+    <h1>팔레트</h1>
   </div>
   <span id="profile-chip" class="chip">딥/다크 공통</span>
 </header>
@@ -23,7 +23,7 @@
   <!-- 홈 -->
   <section id="view-home" class="view active">
     <div class="hero">
-      <div class="jhp-logo hero-logo" aria-hidden="true">JHP</div>
+      <img class="jhp-logo-img hero-logo" src="icons/icon.svg" alt="JHP" >
       <p class="hero-sub">옷장 코디 &amp; 퍼스널 컬러</p>
     </div>
     <div class="card weather-card">
@@ -125,7 +125,6 @@
           </span>
         </label>
       </div>
-      <p id="forbidden-warn" class="warn" hidden></p>
 
       <div class="form-grid">
         <label>보온성 <strong id="warmth-label">3</strong>/5
@@ -179,7 +178,7 @@
     </div>
   </section>
   <footer class="app-footer">
-    <span class="jhp-logo footer-logo" aria-hidden="true">JHP</span>
+    <img class="jhp-logo-img footer-logo" src="icons/icon.svg" alt="" aria-hidden="true">
   </footer>
 </main>
 
@@ -198,6 +197,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=5"></script>
+<script type="module" src="app.js?v=6"></script>
 </body>
 </html>

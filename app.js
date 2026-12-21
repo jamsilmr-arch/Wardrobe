@@ -1,6 +1,6 @@
 import {
-  FORBIDDEN_COLORS, RECOMMENDED_COLORS, PERSONAL_TYPES,
-  isForbidden, forbiddenColorOf, tempBand, recommendOutfits,
+  RECOMMENDED_COLORS, PERSONAL_TYPES,
+  tempBand, recommendOutfits,
   analyzePixels, classifyPersonalColor, rgbToHex,
   TAXONOMY, normalizeItemCategory, categoryPath,
   midCategoriesOf, subCategoriesOf, silhouetteSvg,
@@ -210,7 +210,7 @@ function renderRecommendations() {
   if (!outfits.length) {
     box.innerHTML = `<div class="card empty">
       <p><strong>추천할 조합이 없습니다.</strong></p>
-      <p class="muted">${missing.length ? `${missing.join(', ')} 아이템이 부족합니다.` : '착용 가능 상태인 상의·하의가 있는지, 금지 컬러만 등록되어 있지 않은지 확인하세요.'}</p>
+      <p class="muted">${missing.length ? `${missing.join(', ')} 아이템이 부족합니다.` : '착용 가능 상태인 상의·하의가 등록되어 있는지 확인하세요.'}</p>
     </div>`;
     return;
   }
@@ -260,7 +260,7 @@ async function loadSamples() {
     ['샘플 데님 청자켓', '아우터', '자켓', '청자켓', '데님', 2, '레귤러', '레귤러', false],
     ['샘플 버건디 터틀넥', '상의', '니트', '터틀넥', '버건디', 4, '슬림', '레귤러', true],
     ['샘플 블랙 모크넥', '상의', '니트', '모크넥', '블랙', 3, '레귤러', '레귤러', true],
-    ['샘플 크림 라운드넥 니트 (금지 컬러 확인용)', '상의', '니트', '라운드넥 니트', '크림', 3, '레귤러', '레귤러', true],
+    ['샘플 크림 라운드넥 니트', '상의', '니트', '라운드넥 니트', '크림', 3, '레귤러', '레귤러', true],
     ['샘플 블랙 와이드 슬랙스', '하의', '슬랙스', '와이드 슬랙스', '블랙', 2, '투턱', '레귤러', false],
     ['샘플 스트레이트 데님', '하의', '데님', '스트레이트 데님', '데님', 2, '논플리츠', '레귤러', false],
     ['샘플 버건디 니트 머플러', '목도리', '머플러', '니트 머플러', '버건디', 2, '레귤러', '롱', false],
@@ -274,7 +274,7 @@ async function loadSamples() {
     });
   }
   await reloadItems();
-  toast('샘플 옷장 불러옴 (크림 니트는 금지 컬러라 추천에서 제외됩니다)');
+  toast('샘플 옷장 불러옴');
   renderRecommendations(); renderCloset();
 }
 
@@ -309,13 +309,11 @@ function renderCloset() {
     return;
   }
   grid.innerHTML = list.map((i) => {
-    const forbidden = forbiddenColorOf(i);
     return `<button class="item-card" data-id="${i.id}" type="button">
       ${visualHtml(i)}
       <div class="name">${esc(i.name)}</div>
       <div class="meta">${esc(categoryPath(i))} · ${esc(i.colorName)}<br>
       보온성 ${i.warmth}/5 · ${esc(i.fit || '')} · 착용 ${i.wearCount || 0}회</div>
-      ${forbidden ? `<span class="badge forbidden">금지 컬러(${esc(forbidden.label)}) · 추천 제외</span>` : ''}
       ${i.status !== '착용 가능' ? `<span class="badge status">${esc(i.status)}</span>` : ''}
       ${i.sample ? '<span class="badge status">샘플</span>' : ''}
     </button>`;
@@ -328,7 +326,6 @@ function renderCloset() {
 $('search').addEventListener('input', renderCloset);
 
 function showItemDetail(item) {
-  const forbidden = forbiddenColorOf(item);
   openModal(`
     ${visualHtml(item)}
     <h3 style="margin:0 0 8px">${esc(item.name)}</h3>
@@ -338,7 +335,6 @@ function showItemDetail(item) {
       격식도 ${esc(item.formality || '-')} · 상태 ${esc(item.status)} · 착용 ${item.wearCount || 0}회
       ${item.lastWornAt ? `<br>마지막 착용 ${esc(item.lastWornAt.slice(0, 10))}` : ''}
     </p>
-    ${forbidden ? `<p class="warn">금지 컬러(${esc(forbidden.label)})라 추천 후보에서 전면 제외됩니다. 등록·보관은 가능합니다.</p>` : ''}
     <div class="btn-row">
       <button class="btn primary" id="m-edit" type="button">수정</button>
       <button class="btn danger" id="m-delete" type="button">삭제</button>
@@ -411,24 +407,14 @@ function currentColorName() {
     ? $('f-color-custom').value.trim()
     : $('f-color-name').value;
 }
-function syncForbiddenWarn() {
-  const probe = { colorName: currentColorName(), hex: $('f-hex').value };
-  const forbidden = forbiddenColorOf(probe);
-  const el = $('forbidden-warn');
-  if (forbidden) {
-    el.hidden = false;
-    el.textContent = `금지 컬러(${forbidden.label})입니다. 등록은 가능하지만 추천 후보에서 전면 제외됩니다.`;
-  } else el.hidden = true;
-}
 $('f-color-name').addEventListener('change', () => {
   const v = $('f-color-name').value;
   $('custom-color-wrap').hidden = v !== '__custom';
   if (COLOR_HEX[v]) $('f-hex').value = COLOR_HEX[v];
-  syncForbiddenWarn();
   renderFormPreview();
 });
-$('f-color-custom').addEventListener('input', () => { syncForbiddenWarn(); renderFormPreview(); });
-$('f-hex').addEventListener('input', () => { syncForbiddenWarn(); renderFormPreview(); });
+$('f-color-custom').addEventListener('input', () => { renderFormPreview(); });
+$('f-hex').addEventListener('input', () => { renderFormPreview(); });
 
 async function analyzeImageFile(file) {
   const bitmap = await createImageBitmap(file);
@@ -469,7 +455,7 @@ $('f-image').addEventListener('change', async (e) => {
     }
     if (dominantHex) {
       $('f-hex').value = dominantHex;
-      syncForbiddenWarn(); renderFormPreview();
+      renderFormPreview();
       toast('이미지에서 대표 컬러를 추출했습니다');
     }
   } catch {
@@ -486,7 +472,7 @@ $('extract-btn').addEventListener('click', () => {
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(img, 0, 0);
     const { dominantHex } = analyzePixels(ctx.getImageData(0, 0, canvas.width, canvas.height).data);
-    if (dominantHex) { $('f-hex').value = dominantHex; syncForbiddenWarn(); renderFormPreview(); toast('대표 컬러 추출 완료'); }
+    if (dominantHex) { $('f-hex').value = dominantHex; renderFormPreview(); toast('대표 컬러 추출 완료'); }
   };
   img.src = pendingImage;
 });
@@ -504,7 +490,6 @@ function resetForm() {
   $('submit-btn').textContent = '등록하기';
   $('cancel-edit').hidden = true;
   syncCategoryOptions();
-  syncForbiddenWarn();
 }
 $('cancel-edit').addEventListener('click', resetForm);
 
@@ -535,7 +520,6 @@ function startEdit(item) {
   $('form-title').textContent = '아이템 수정';
   $('submit-btn').textContent = '수정 저장';
   $('cancel-edit').hidden = false;
-  syncForbiddenWarn();
   switchView('register');
 }
 
@@ -565,7 +549,7 @@ $('item-form').addEventListener('submit', async (e) => {
   };
   await dbPut(item);
   await reloadItems();
-  toast(editingId ? '수정 저장됨' : (isForbidden(item) ? '등록됨 (금지 컬러라 추천에서는 제외)' : '등록됨'));
+  toast(editingId ? '수정 저장됨' : '등록됨');
   resetForm();
   renderCloset(); renderRecommendations();
   switchView('closet');
@@ -734,8 +718,7 @@ function renderProfile() {
     <strong>${current.label}</strong> — ${current.description}
     <div class="swatches">${current.palette.map((c) =>
       `<div class="swatch"><div style="background:${c.hex}"></div>${c.label}</div>`).join('')}</div>
-    <span class="muted">선택한 타입의 팔레트가 추천 점수(퍼스널 컬러 40점)에 반영됩니다.<br>
-    전면 금지(추천 제외): 크림 · 오트밀 · 베이지 · 카키 · 하늘색 — 타입과 무관하게 유지됩니다.</span>`;
+    <span class="muted">선택한 타입의 팔레트가 추천 점수(퍼스널 컬러 40점)에 반영됩니다.</span>`;
   $('type-options').querySelectorAll('.chip-btn').forEach((b) => b.addEventListener('click', () => {
     profile = { typeKey: b.dataset.type };
     saveJson('wardrobe-profile', profile);
@@ -756,7 +739,6 @@ function renderAll() {
 
 (async () => {
   syncCategoryOptions();
-  syncForbiddenWarn();
   await reloadItems();
   renderAll();
   loadWeather();

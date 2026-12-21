@@ -1,13 +1,5 @@
 // Pure recommendation / color logic. No DOM, no storage: testable in Node.
 
-export const FORBIDDEN_COLORS = [
-  { key: 'cream', label: '크림', hex: '#f3ead8', aliases: ['크림', 'cream', '아이보리', 'ivory'] },
-  { key: 'oatmeal', label: '오트밀', hex: '#d8cbb8', aliases: ['오트밀', 'oatmeal'] },
-  { key: 'beige', label: '베이지', hex: '#c8a97e', aliases: ['베이지', 'beige', '샌드', 'sand'] },
-  { key: 'khaki', label: '카키', hex: '#7a7a52', aliases: ['카키', 'khaki', '올리브', 'olive'] },
-  { key: 'sky', label: '하늘색', hex: '#a8c8e8', aliases: ['하늘', '스카이', 'sky', '연파랑', '라이트블루', 'light blue'] },
-];
-
 export const RECOMMENDED_COLORS = [
   { key: 'burgundy', label: '버건디', hex: '#6e1423', aliases: ['버건디', 'burgundy', '와인', 'wine'] },
   { key: 'dark-brown', label: '다크 브라운', hex: '#3b2416', aliases: ['다크 브라운', '다크브라운', 'dark brown', '초콜릿', 'chocolate'] },
@@ -21,7 +13,7 @@ export const PERSONAL_TYPES = {
   'spring-light': {
     label: '봄 웜 라이트', group: '봄 웜',
     description: '밝고 따뜻한 파스텔 계열이 잘 어울리는 타입',
-    palette: pal(['코랄', '#f08080'], ['살몬', '#fa8072'], ['오렌지', '#e67e22'], ['옐로우', '#f2c94c'], ['라이트 브라운', '#a9744f']),
+    palette: pal(['크림', '#f3ead8'], ['코랄', '#f08080'], ['살몬', '#fa8072'], ['오렌지', '#e67e22'], ['옐로우', '#f2c94c']),
   },
   'spring-bright': {
     label: '봄 웜 브라이트', group: '봄 웜',
@@ -31,7 +23,7 @@ export const PERSONAL_TYPES = {
   'summer-light': {
     label: '여름 쿨 라이트', group: '여름 쿨',
     description: '맑고 연한 쿨 파스텔이 잘 어울리는 타입',
-    palette: pal(['라벤더', '#b8a9d9'], ['로즈핑크', '#e8a2b8'], ['그레이', '#9aa0a6'], ['네이비', '#2c3e70'], ['화이트', '#f5f5f5']),
+    palette: pal(['하늘색', '#a8c8e8'], ['라벤더', '#b8a9d9'], ['로즈핑크', '#e8a2b8'], ['그레이', '#9aa0a6'], ['네이비', '#2c3e70']),
   },
   'summer-muted': {
     label: '여름 쿨 뮤트', group: '여름 쿨',
@@ -41,7 +33,7 @@ export const PERSONAL_TYPES = {
   'autumn-muted': {
     label: '가을 웜 뮤트', group: '가을 웜',
     description: '따뜻하고 차분한 어스톤이 잘 어울리는 타입',
-    palette: pal(['테라코타', '#c1663e'], ['머스타드', '#d9a441'], ['브라운', '#6b4a2f'], ['다크 브라운', '#3b2416'], ['버건디', '#6e1423']),
+    palette: pal(['베이지', '#c8a97e'], ['카키', '#7a7a52'], ['테라코타', '#c1663e'], ['머스타드', '#d9a441'], ['브라운', '#6b4a2f']),
   },
   'autumn-deep': {
     label: '가을 웜 딥', group: '가을 웜',
@@ -128,29 +120,6 @@ function matchByName(colorName, table) {
     if (name.includes(a)) return c;
   }
   return null;
-}
-
-/**
- * Forbidden check: name match first. If the name is unknown/custom, fall back
- * to LAB distance against forbidden swatches (tight threshold, so a dark
- * brown is never mistaken for beige/khaki).
- */
-export function forbiddenColorOf(item) {
-  if (!item) return null;
-  const byName = matchByName(item.colorName, FORBIDDEN_COLORS);
-  if (byName) return byName;
-  const knownRecommended = matchByName(item.colorName, RECOMMENDED_COLORS);
-  if (knownRecommended) return null;
-  const lab = hexToLab(item.hex);
-  if (!lab) return null;
-  for (const c of FORBIDDEN_COLORS) {
-    if (deltaE(lab, hexToLab(c.hex)) <= 11) return c;
-  }
-  return null;
-}
-
-export function isForbidden(item) {
-  return forbiddenColorOf(item) !== null;
 }
 
 export function recommendedColorOf(item) {
@@ -663,7 +632,7 @@ export function scoreOutfit(items, weather, profile = {}, now = Date.now()) {
  */
 export function recommendOutfits(items, weather, profile = {}, { limit = 3, now = Date.now() } = {}) {
   const band = tempBand(weather.feelsLike ?? weather.temp);
-  const usable = items.filter((i) => i.status === '착용 가능' && !isForbidden(i));
+  const usable = items.filter((i) => i.status === '착용 가능');
   const by = (cat) => usable.filter((i) => i.category === cat);
   const outers = by('아우터');
   const tops = by('상의');

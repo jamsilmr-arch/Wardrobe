@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  isForbidden, forbiddenColorOf, recommendedColorOf, tempBand,
+  recommendedColorOf, tempBand,
   recommendOutfits, rgbToLab, classifyPersonalColor, analyzePixels,
   PERSONAL_TYPES, paletteColorOf, scoreOutfit,
 } from '../engine.js';
@@ -10,21 +10,6 @@ const item = (over) => ({
   id: Math.random().toString(36).slice(2), name: 'x', category: '상의', subtype: '터틀넥',
   colorName: '블랙', hex: '#111111', warmth: 3, fit: '레귤러', length: '레귤러',
   untuck: true, status: '착용 가능', lastWornAt: null, ...over,
-});
-
-test('금지 컬러: 이름 기준 전면 금지 (카테고리 무관)', () => {
-  for (const [colorName, hex] of [['크림', '#f3ead8'], ['오트밀', '#d8cbb8'], ['베이지', '#c8a97e'], ['카키', '#7a7a52'], ['하늘색', '#a8c8e8']]) {
-    for (const category of ['아우터', '상의', '하의', '목도리']) {
-      assert.equal(isForbidden(item({ colorName, hex, category })), true, `${colorName}/${category}`);
-    }
-  }
-});
-
-test('금지 컬러: 커스텀 이름이어도 hex가 가까우면 금지, 다크 브라운은 오탐 없음', () => {
-  assert.equal(isForbidden(item({ colorName: '내 색상', hex: '#c9aa80' })), true); // beige-like
-  assert.equal(isForbidden(item({ colorName: '다크 브라운', hex: '#3b2416' })), false);
-  assert.equal(isForbidden(item({ colorName: '버건디', hex: '#6e1423' })), false);
-  assert.equal(forbiddenColorOf(item({ colorName: '블랙', hex: '#111111' })), null);
 });
 
 test('추천 컬러 인식', () => {
@@ -57,13 +42,11 @@ const wardrobe = () => [
   item({ id: 'laundry', category: '상의', subtype: '터틀넥', colorName: '블랙', hex: '#111111', warmth: 4, status: '세탁 중' }),
 ];
 
-test('추천: 금지 컬러와 세탁 중 아이템은 절대 포함되지 않음', () => {
+test('추천: 세탁 중 아이템은 포함되지 않음', () => {
   const { outfits } = recommendOutfits(wardrobe(), { temp: -2, feelsLike: -4 });
   assert.ok(outfits.length >= 1 && outfits.length <= 3);
   for (const o of outfits) {
-    assert.ok(!o.items.some((i) => i.id === 'cream-top'));
     assert.ok(!o.items.some((i) => i.id === 'laundry'));
-    assert.ok(o.items.every((i) => !isForbidden(i)));
   }
 });
 
@@ -255,10 +238,13 @@ test('타입 팔레트가 퍼스널 점수에 반영됨', () => {
   assert.equal(paletteColorOf(coralTop, 'spring-light')?.label, '코랄');
 });
 
-test('타입과 무관하게 금지 컬러는 여전히 제외', () => {
-  const cream = { category: '상의', subCategory: '라운드넥 니트', colorName: '크림', hex: '#f3ead8', warmth: 3, status: '착용 가능' };
-  assert.equal(isForbidden(cream), true);
-  for (const k of Object.keys(PERSONAL_TYPES)) {
-    assert.ok(!PERSONAL_TYPES[k].palette.some((c) => ['크림', '오트밀', '베이지', '카키', '하늘색'].includes(c.label)), k);
-  }
+test('금지 컬러 없음: 크림·하늘색도 추천 후보에 포함', () => {
+  const items = [
+    item({ id: 'cream-top', category: '상의', subCategory: '라운드넥 니트', colorName: '크림', hex: '#f3ead8', warmth: 2 }),
+    item({ id: 'sky-top', category: '상의', subCategory: '반팔티', colorName: '하늘색', hex: '#a8c8e8', warmth: 1 }),
+    item({ id: 'slacks', category: '하의', subCategory: '테이퍼드 슬랙스', colorName: '블랙', hex: '#111111', warmth: 2, fit: '투턱' }),
+  ];
+  const { outfits } = recommendOutfits(items, { temp: 22, feelsLike: 22 }, { typeKey: 'spring-light' });
+  assert.ok(outfits.length >= 1);
+  assert.ok(outfits.some((o) => o.items.some((i) => i.id === 'cream-top')));
 });
