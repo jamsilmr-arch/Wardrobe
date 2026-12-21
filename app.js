@@ -1,8 +1,8 @@
 import {
   PERSONAL_TYPES, recommendVirtualOutfits, serializeOutfit, deserializeSavedOutfit,
   classifyPersonalColor, rgbToHex, silhouetteSvg, garmentPhotoSvg,
-  normalizeGender, recommendPerfume, PERFUME_TPO, normalizeExclusions,
-} from './engine.js?v=13';
+  normalizeGender, recommendPerfume, PERFUME_TPO, normalizeExclusions, normalizeWishlist,
+} from './engine.js?v=14';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=3';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
@@ -14,6 +14,7 @@ const $ = (id) => document.getElementById(id);
 const JAMSIL = { lat: 37.5133, lon: 127.1001, label: '서울 잠실 (기본값)' };
 const SAVED_KEY = 'jhp-saved-outfits';
 const EXCLUDED_KEY = 'jhp-excluded-items';
+const WISHLIST_KEY = 'jhp-wishlist';
 
 function loadJson(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
@@ -38,6 +39,7 @@ let outfitPageNotice = '';
 let savedOutfits = (loadJson(SAVED_KEY, []) || [])
   .map(deserializeSavedOutfit).filter(Boolean);
 let exclusions = normalizeExclusions(loadJson(EXCLUDED_KEY, null));
+let wishlist = normalizeWishlist(loadJson(WISHLIST_KEY, []));
 
 /* ---------- ui helpers ---------- */
 let toastTimer;
@@ -58,7 +60,7 @@ function visualHtml(item) {
 }
 function outfitItemsHtml(items, excludable = false) {
   return `<div class="outfit-items">${items.map((i) => excludable ? `
-    <button class="outfit-item excludable" type="button" data-sub="${esc(i.subCategory)}" data-color="${esc(i.colorName)}" data-name="${esc(i.name)}" aria-label="${esc(i.name)} 제외 메뉴 열기">${visualHtml(i)}
+    <button class="outfit-item excludable" type="button" data-sub="${esc(i.subCategory)}" data-color="${esc(i.colorName)}" data-name="${esc(i.name)}" data-hex="${esc(i.hex)}" aria-label="${esc(i.name)} 제외 메뉴 열기">${visualHtml(i)}
       <span class="name"><span class="swatch-dot" style="background:${esc(i.hex)}"></span>${esc(i.name)}</span>
       <span class="exclude-hint">탭해서 제외</span>
     </button>` : `
@@ -156,6 +158,7 @@ function renderHome() {
   renderSavedOutfits();
   renderPerfume();
   renderExclusions();
+  renderWishlist();
 }
 
 /* ---------- home: virtual color combinations ---------- */
@@ -194,11 +197,11 @@ function renderRecommendations() {
   const exCount = exclusions.subs.length + exclusions.items.length;
   notice.textContent = outfitPageNotice
     || (insufficient && exCount
-      ? '제외한 옷이 많아 추천할 조합이 부족합니다. 아래 "제외한 옷"에서 복원해 주세요.'
+      ? '안 살 옷 제외가 많아 추천할 조합이 부족합니다. 아래 "안 살 옷 (제외)"에서 복원해 주세요.'
       : `모든 옷이 있다고 가정한 가상 옷장 조합 ${totalCombos.toLocaleString()}개 중 추천 · 새로고침하면 다른 색 조합이 나옵니다. 없는 옷은 아이템을 탭해 제외하세요.`);
   topOutfitItems = outfits[0]?.items || [];
   if (!outfits.length) {
-    box.innerHTML = `<div class="card empty"><p><strong>추천할 조합이 없습니다.</strong></p>${exCount ? '<p class="muted">제외한 옷 때문에 후보가 부족할 수 있습니다. 아래 "제외한 옷"에서 복원해 주세요.</p>' : ''}</div>`;
+    box.innerHTML = `<div class="card empty"><p><strong>추천할 조합이 없습니다.</strong></p>${exCount ? '<p class="muted">안 살 옷 제외 때문에 후보가 부족할 수 있습니다. 아래 "안 살 옷 (제외)"에서 복원해 주세요.</p>' : ''}</div>`;
     return;
   }
   const savedIds = new Set(savedOutfits.map((s) => s.id));
@@ -233,7 +236,7 @@ function renderRecommendations() {
     renderSavedOutfits();
   }));
   box.querySelectorAll('.outfit-item.excludable').forEach((btn) => btn.addEventListener('click', () => {
-    openExcludeMenu(btn.dataset.sub, btn.dataset.color, btn.dataset.name);
+    openExcludeMenu(btn.dataset.sub, btn.dataset.color, btn.dataset.name, btn.dataset.hex);
   }));
 }
 
@@ -292,7 +295,7 @@ function applyExclusions(next, message) {
   renderExclusions();
 }
 
-function openExcludeMenu(sub, color, name) {
+function openExcludeMenu(sub, color, name, hex) {
   closeExcludeMenu();
   const overlay = document.createElement('div');
   overlay.className = 'exclude-overlay';
@@ -300,14 +303,26 @@ function openExcludeMenu(sub, color, name) {
   overlay.innerHTML = `
     <div class="exclude-sheet" role="dialog" aria-modal="true" aria-label="옷 제외 메뉴">
       <p class="exclude-title">${esc(name)}</p>
-      <p class="muted exclude-sub">없는 옷이면 제외하세요. 이후 모든 추천에서 빠집니다.</p>
-      <button class="btn primary" id="exclude-color" type="button">이 색상만 제외 (${esc(name)})</button>
+      <p class="muted exclude-sub">살 옷으로 저장하거나, 안 살 옷이면 제외하세요. 제외하면 이후 모든 추천에서 빠집니다.</p>
+      <button class="btn primary" id="wishlist-add" type="button">살 옷으로 저장 (${esc(name)})</button>
+      <button class="btn" id="exclude-color" type="button">이 색상만 제외 · 안 살 옷 (${esc(name)})</button>
       <button class="btn" id="exclude-sub" type="button">이 종류 전부 제외 (${esc(sub)} 전체)</button>
       <button class="btn ghost" id="exclude-cancel" type="button">취소</button>
     </div>`;
   document.body.appendChild(overlay);
   overlay.addEventListener('click', (e) => { if (e.target === overlay) closeExcludeMenu(); });
   $('exclude-cancel').addEventListener('click', closeExcludeMenu);
+  $('wishlist-add').addEventListener('click', () => {
+    closeExcludeMenu();
+    if (wishlist.some((w) => w.subCategory === sub && w.colorName === color)) {
+      toast('이미 살 옷에 저장됨');
+      return;
+    }
+    wishlist = normalizeWishlist([...wishlist, { subCategory: sub, colorName: color, name, hex }]);
+    saveJson(WISHLIST_KEY, wishlist);
+    toast(`${name} 살 옷에 저장됨`);
+    renderWishlist();
+  });
   $('exclude-color').addEventListener('click', () => {
     closeExcludeMenu();
     applyExclusions(
@@ -339,7 +354,7 @@ function renderExclusions() {
     }),
   ];
   if (!entries.length) {
-    box.innerHTML = '<div class="card empty"><p class="muted">제외한 옷이 없습니다. 추천 조합에서 없는 옷을 탭하면 제외할 수 있습니다.</p></div>';
+    box.innerHTML = '<div class="card empty"><p class="muted">안 살 옷으로 제외한 항목이 없습니다. 추천 조합에서 아이템을 탭하면 제외할 수 있습니다.</p></div>';
     return;
   }
   box.innerHTML = `<div class="card">
@@ -359,6 +374,27 @@ function renderExclusions() {
   $('excluded-restore-all').addEventListener('click', () => {
     applyExclusions({ subs: [], items: [] }, '제외 목록 전체 복원됨');
   });
+}
+
+function renderWishlist() {
+  const box = $('wishlist-items');
+  if (!box) return;
+  if (!wishlist.length) {
+    box.innerHTML = '<div class="card empty"><p class="muted">살 옷으로 저장한 아이템이 없습니다. 추천 조합에서 아이템을 탭해 "살 옷으로 저장"을 눌러보세요.</p></div>';
+    return;
+  }
+  box.innerHTML = `<div class="card">
+    <div class="excluded-list">${wishlist.map((w, idx) => `
+      <span class="excluded-chip"><span class="swatch-dot" style="background:${esc(w.hex)}"></span>${esc(w.name)}
+        <button class="excluded-restore wishlist-delete" type="button" data-idx="${idx}" aria-label="${esc(w.name)} 삭제">삭제</button>
+      </span>`).join('')}</div>
+  </div>`;
+  box.querySelectorAll('.wishlist-delete').forEach((btn) => btn.addEventListener('click', () => {
+    wishlist = wishlist.filter((_, i) => i !== Number(btn.dataset.idx));
+    saveJson(WISHLIST_KEY, wishlist);
+    toast('살 옷에서 삭제됨');
+    renderWishlist();
+  }));
 }
 
 /* ---------- home: perfume (weather filter -> OOTD match -> TPO) ---------- */

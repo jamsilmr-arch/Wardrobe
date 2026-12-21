@@ -1544,6 +1544,26 @@ export function normalizeExclusions(exclusions) {
   const items = Array.isArray(exclusions?.items) ? exclusions.items.filter((s) => typeof s === 'string' && s.includes('|')) : [];
   return { subs: [...new Set(subs)], items: [...new Set(items)] };
 }
+/** Wishlist ("살 옷") entries: [{ subCategory, colorName, name, hex }], deduped. */
+export function normalizeWishlist(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const w of list) {
+    if (!w || typeof w.subCategory !== 'string' || typeof w.colorName !== 'string') continue;
+    const key = `${w.subCategory}|${w.colorName}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      subCategory: w.subCategory,
+      colorName: w.colorName,
+      name: typeof w.name === 'string' && w.name ? w.name : `${w.colorName} ${w.subCategory}`,
+      hex: typeof w.hex === 'string' ? w.hex : '#888888',
+    });
+  }
+  return out;
+}
+
 export function isExcludedItem(item, exclusions) {
   const ex = normalizeExclusions(exclusions);
   return ex.subs.includes(item.subCategory) || ex.items.includes(`${item.subCategory}|${item.colorName}`);
