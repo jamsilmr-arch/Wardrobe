@@ -445,3 +445,35 @@ test('향수: 비 오는 날 그린·머스크, 날씨 없으면 null', () => {
   // 알 수 없는 TPO는 일상으로 폴백
   assert.equal(recommendPerfume({ temp: 20, feelsLike: 20 }, [], 'party').tpo, 'daily');
 });
+
+import { PERFUME_FAMILIES, PERFUME_PRODUCTS, perfumeProductsFor } from '../engine.js';
+
+test('향수 제품: 모든 계열에 제품 3개, 필수 필드와 성별 태그', () => {
+  for (const family of Object.keys(PERFUME_FAMILIES)) {
+    const list = PERFUME_PRODUCTS[family];
+    assert.ok(Array.isArray(list), family);
+    assert.equal(list.length, 3, family);
+    for (const pr of list) {
+      assert.ok(pr.brand && pr.name && pr.desc, `${family} ${pr.name}`);
+      assert.ok(pr.notes.length >= 2 && pr.notes.length <= 3, pr.name);
+      assert.ok(['male', 'female', 'unisex'].includes(pr.gender), pr.name);
+    }
+  }
+  assert.deepEqual(Object.keys(PERFUME_PRODUCTS).sort(), Object.keys(PERFUME_FAMILIES).sort());
+});
+
+test('향수 제품: 추천 결과에 계열 제품 3개 포함, 성별 우선 정렬', () => {
+  const hot = recommendPerfume({ temp: 30, feelsLike: 32, humidity: 80, precipProb: 10 }, [], 'daily', 'male');
+  assert.equal(hot.products.length, 3);
+  assert.deepEqual(hot.products.map((p) => p.name).sort(),
+    PERFUME_PRODUCTS[hot.family].map((p) => p.name).sort());
+  // 여성 프로필이면 여성/유니섹스가 남성 제품보다 앞
+  const floralFemale = perfumeProductsFor('플로럴', 'female');
+  assert.equal(floralFemale[0].gender, 'female');
+  const muskFemale = perfumeProductsFor('머스크', 'female');
+  assert.equal(muskFemale[0].name, '블랑쉬');
+  const leatherMale = perfumeProductsFor('가죽', 'male');
+  assert.equal(leatherMale[0].name, '재즈 클럽');
+  const leatherFemale = perfumeProductsFor('가죽', 'female');
+  assert.notEqual(leatherFemale[0].gender, 'male');
+});

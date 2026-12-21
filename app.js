@@ -5,7 +5,7 @@ import {
   TAXONOMY, normalizeItemCategory, categoryPath,
   midCategoriesOf, subCategoriesOf, silhouetteSvg,
   garmentPhotoSvg, normalizeGender, recommendPerfume, PERFUME_TPO, CATEGORIES,
-} from './engine.js?v=6';
+} from './engine.js?v=7';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=2';
 
 const $ = (id) => document.getElementById(id);
@@ -290,7 +290,7 @@ function renderPerfume() {
   }
   const confirmed = confirmedOutfitItems();
   const outfit = confirmed || topOutfitItems;
-  const r = recommendPerfume(weather, outfit, perfumeTpo);
+  const r = recommendPerfume(weather, outfit, perfumeTpo, profile.gender);
   if (!r) {
     box.innerHTML = '<p class="muted">날씨 정보를 기다리는 중입니다.</p>';
     return;
@@ -304,7 +304,22 @@ function renderPerfume() {
     </div>
     <p class="perfume-notes">대표 노트: ${r.notes.map(esc).join(' · ')}</p>
     <p class="muted perfume-reason">${esc(r.reason)}</p>
-    <p class="muted perfume-basis">${esc(PERFUME_TPO[r.tpo].label)} · ${esc(basis)}${r.excluded.length ? ` · 제외 계열: ${r.excluded.map(esc).join(', ')}` : ''}</p>`;
+    <p class="muted perfume-basis">${esc(PERFUME_TPO[r.tpo].label)} · ${esc(basis)}${r.excluded.length ? ` · 제외 계열: ${r.excluded.map(esc).join(', ')}` : ''}</p>
+    <div class="perfume-products">
+      <p class="perfume-products-title">추천 제품</p>
+      <ul>
+        ${r.products.map((pr) => `
+        <li>
+          <a class="perfume-product" target="_blank" rel="noopener noreferrer"
+             href="https://search.shopping.naver.com/search/all?query=${encodeURIComponent(`${pr.brand} ${pr.name}`)}">
+            <span class="perfume-product-name">${esc(pr.brand)} ${esc(pr.name)}</span>
+            <span class="perfume-product-notes">${pr.notes.map(esc).join(' · ')}</span>
+            <span class="muted perfume-product-desc">${esc(pr.desc)}</span>
+          </a>
+        </li>`).join('')}
+      </ul>
+      <p class="muted perfume-products-note">제품명을 누르면 네이버 쇼핑 검색으로 연결됩니다.</p>
+    </div>`;
 }
 document.querySelectorAll('.tpo-btn').forEach((b) => b.addEventListener('click', () => {
   perfumeTpo = b.dataset.tpo;
