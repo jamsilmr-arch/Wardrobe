@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon.svg">
-<link rel="stylesheet" href="styles.css?v=29">
+<link rel="stylesheet" href="styles.css?v=30">
 </head>
 <body>
 <main id="main">
@@ -132,13 +132,13 @@
       <div id="type-palette" class="type-palette"></div>
     </div>
   </section>
-  <!-- 저장한 코디만 보기 -->
+  <!-- 룩북: 저장한 코디만 보기 -->
   <section id="view-saved" class="view">
     <div class="section-head">
-      <h2 class="section-title">저장한 코디</h2>
+      <h2 class="section-title">룩북</h2>
       <span id="saved-count" class="chip">0개</span>
     </div>
-    <p class="muted">마음에 들어 저장한 코디만 모아봅니다.</p>
+    <p class="muted">마음에 들어 룩북에 저장한 코디만 모아봅니다.</p>
     <div id="saved-only-outfits"></div>
   </section>
   <footer class="app-footer">
@@ -147,13 +147,22 @@
 </main>
 
 <nav class="bottom-nav" aria-label="주요 메뉴">
-  <button data-view="home" class="nav-btn active" type="button">홈</button>
-  <button data-view="saved" class="nav-btn" type="button">저장<span id="saved-nav-badge" class="nav-badge" hidden>0</span></button>
-  <button data-view="color" class="nav-btn" type="button">퍼스널 컬러</button>
+  <button data-view="home" class="nav-btn active" type="button">
+    <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="icon-fill" d="M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1Z"/></svg>
+    <span class="nav-label">홈</span>
+  </button>
+  <button data-view="saved" class="nav-btn" type="button">
+    <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5V7a2.25 2.25 0 1 1 2.25-2.25"/><path class="icon-fill" d="M12 8.5 3.2 17.6A1.4 1.4 0 0 0 4.2 20h15.6a1.4 1.4 0 0 0 1-2.4Z"/></svg>
+    <span class="nav-label">룩북<span id="saved-nav-badge" class="nav-badge" hidden>0</span></span>
+  </button>
+  <button data-view="color" class="nav-btn" type="button">
+    <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="icon-fill" d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-.8-.6-1.3-.6-2.1 0-1 .8-1.7 1.9-1.7H17a4.5 4.5 0 0 0 4.5-4.4C21.3 6.7 17.1 3.5 12 3.5Z"/><circle class="icon-dot" cx="7.6" cy="10.2" r="1.25"/><circle class="icon-dot" cx="11" cy="7.4" r="1.25"/><circle class="icon-dot" cx="15.2" cy="8.6" r="1.25"/><circle class="icon-dot" cx="8.2" cy="14.6" r="1.25"/></svg>
+    <span class="nav-label">퍼스널 컬러</span>
+  </button>
 </nav>
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=29"></script>
+<script type="module" src="app.js?v=30"></script>
 </body>
 </html>

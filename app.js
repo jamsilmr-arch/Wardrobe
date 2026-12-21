@@ -196,7 +196,7 @@ function outfitCardHtml(o, idx) {
       ${outfitItemsHtml(o.items, true)}
       <div class="btn-row outfit-actions">
         <button class="btn primary save-btn" data-idx="${idx}" type="button" ${saved ? 'disabled' : ''}>
-          ${saved ? '저장됨' : '이 조합 저장'}
+          ${saved ? '룩북에 저장됨' : '룩북에 저장'}
         </button>
         <button class="btn ghost detail-toggle" type="button" aria-expanded="false">점수 상세 보기</button>
       </div>
@@ -229,8 +229,8 @@ function bindOutfitCard(card) {
     savedOutfits = [saved, ...savedOutfits];
     persistSavedOutfits();
     btn.disabled = true;
-    btn.textContent = '저장됨';
-    toast('조합 저장됨');
+    btn.textContent = '룩북에 저장됨';
+    toast('룩북에 저장됨');
     renderSavedOutfits();
   });
   card.querySelectorAll('.outfit-item.excludable').forEach((btn) => btn.addEventListener('click', () => {
@@ -417,12 +417,12 @@ function savedCardHtml(sv, idx) {
 }
 
 function renderSavedOutfits() {
-  // Saved outfits live only in the saved tab.
+  // Saved outfits live only in the lookbook tab.
   const badge = $('saved-nav-badge');
   badge.textContent = String(savedOutfits.length);
   badge.hidden = !savedOutfits.length;
   $('saved-count').textContent = `${savedOutfits.length}개`;
-  const empty = '<div class="card empty"><p class="muted">아직 저장한 조합이 없습니다. 마음에 드는 색 조합에서 "이 조합 저장"을 눌러보세요.</p></div>';
+  const empty = '<div class="card empty"><p class="muted">아직 룩북이 비어 있습니다. 마음에 드는 색 조합에서 "룩북에 저장"을 눌러보세요.</p></div>';
   const html = savedOutfits.length
     ? `<div class="pin-board">${savedOutfits.map(savedCardHtml).join('')}</div>` : empty;
   for (const box of [$('saved-only-outfits')]) {
@@ -430,7 +430,7 @@ function renderSavedOutfits() {
     box.querySelectorAll('.delete-saved-btn').forEach((btn) => btn.addEventListener('click', () => {
       savedOutfits = savedOutfits.filter((_, i) => i !== Number(btn.dataset.idx));
       persistSavedOutfits();
-      toast('저장한 조합 삭제됨');
+      toast('룩북에서 삭제됨');
       renderSavedOutfits();
       renderRecommendations();
     }));
