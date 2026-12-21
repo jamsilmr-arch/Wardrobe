@@ -100,6 +100,7 @@ function switchView(name) {
   window.scrollTo({ top: 0 });
 }
 document.querySelectorAll('.nav-btn').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
+$('profile-chip').addEventListener('click', () => switchView('color'));
 
 /* ---------- weather (Open-Meteo, no key) ---------- */
 async function fetchWeather(lat, lon, label) {
@@ -703,8 +704,12 @@ $('analyze-btn').addEventListener('click', () => {
 });
 
 function renderProfile() {
-  const current = PERSONAL_TYPES[profile.typeKey] || PERSONAL_TYPES['deep-dark-common'];
-  $('profile-chip').textContent = current.label;
+  const isSet = Boolean(PERSONAL_TYPES[profile.typeKey]) && profile.typeKey !== 'deep-dark-common';
+  const current = isSet ? PERSONAL_TYPES[profile.typeKey] : PERSONAL_TYPES['deep-dark-common'];
+  const chip = $('profile-chip');
+  chip.textContent = isSet ? current.label : '퍼스널컬러 선택';
+  chip.classList.toggle('unset', !isSet);
+  chip.setAttribute('aria-label', isSet ? `퍼스널 컬러 ${current.label}, 눌러서 변경` : '퍼스널컬러 선택하기');
   const groups = [...new Set(Object.values(PERSONAL_TYPES).map((t) => t.group))];
   $('type-options').innerHTML = groups.map((g) => `
     <div class="type-group">

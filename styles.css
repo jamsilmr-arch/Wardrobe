@@ -35,6 +35,16 @@ body {
   font-size: 12px; padding: 4px 10px; border-radius: 999px;
   border: 1px solid var(--burgundy-bright); color: #ffb3b8;
 }
+.profile-chip {
+  flex: 0 0 auto; max-width: 46vw; min-height: 36px;
+  background: transparent; font-weight: 700; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.profile-chip.unset {
+  background: linear-gradient(135deg, #e50914, #8f0f1d);
+  border-color: #ff4d57; color: #fff;
+  box-shadow: 0 0 14px rgba(229, 9, 20, 0.45);
+}
 main { padding: 16px 16px calc(var(--nav-h) + 28px); }
 .view { display: none; }
 .view.active { display: block; }
