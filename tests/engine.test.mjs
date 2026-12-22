@@ -1150,3 +1150,48 @@ test('UI 배선: 정적 버튼/칩 전부에 클릭 리스너가 있다', () => 
   assert.match(app, /outfitTpo = next;\s+perfumeTpo = next;/);
   assert.match(app, /룩으로 추천/);
 });
+
+import { rainFactor, rainItemPoints } from '../engine.js';
+
+test('강수 단계: 40% 미만 무반영, 단계별 강도, 실제 강수는 최대', () => {
+  assert.equal(rainFactor({ precipProb: 0 }), 0);
+  assert.equal(rainFactor({ precipProb: 39 }), 0);
+  assert.ok(rainFactor({ precipProb: 40 }) > 0);
+  assert.ok(rainFactor({ precipProb: 60 }) > rainFactor({ precipProb: 40 }));
+  assert.ok(rainFactor({ precipProb: 80 }) > rainFactor({ precipProb: 60 }));
+  assert.equal(rainFactor({ precipProb: 10, precipitation: 0.5 }), rainFactor({ precipProb: 90 }));
+});
+
+test('비 민감 소재 감점 / 비에 강한 소재 가점 방향', () => {
+  const rain = { precipProb: 90 };
+  const mk = (category, subCategory, colorName = '블랙') => ({ category, subCategory, colorName, hex: '#111111' });
+  assert.ok(rainItemPoints(mk('아우터', '가죽자켓'), rain) <= -14);
+  assert.ok(rainItemPoints(mk('액세서리', '스웨이드벨트'), rain) < -10);
+  assert.ok(rainItemPoints(mk('신발', '캔버스 스니커즈', '화이트'), rain) < -15);
+  assert.ok(rainItemPoints(mk('신발', '로퍼'), rain) < 0);
+  assert.ok(rainItemPoints(mk('하의', '와이드 슬랙스', '크림'), rain) < 0);
+  assert.ok(rainItemPoints(mk('아우터', '트렌치코트', '베이지'), rain) > 0);
+  assert.ok(rainItemPoints(mk('아우터', '바람막이'), rain) > 0);
+  assert.ok(rainItemPoints(mk('신발', '첼시부츠'), rain) > 0);
+  assert.equal(rainItemPoints(mk('아우터', '가죽자켓'), { precipProb: 10 }), 0);
+});
+
+test('강수 90%: 비 약한 아이템이 상위 12개에서 사라지고 후보 풀에서도 제외', () => {
+  const profile = { typeKey: 'autumn-deep', gender: 'male', ageGroup: '30s', tpo: 'daily' };
+  const bright = ['크림', '화이트', '에크루', '오트밀'];
+  for (const feelsLike of [11, 2]) {
+    const { outfits } = recommendVirtualOutfits(
+      { temp: feelsLike + 1, feelsLike, precipProb: 90, humidity: 60 }, profile, { limit: 12 });
+    const subs = outfits.flatMap((o) => o.items.map((i) => i.subCategory));
+    for (const weak of ['가죽자켓', '청자켓', '캔버스 스니커즈', '스웨이드벨트', '로퍼']) {
+      assert.ok(!subs.includes(weak), `${feelsLike}℃ ${weak} 출현`);
+    }
+    assert.ok(!outfits.some((o) => o.items.some((i) => i.category === '하의' && bright.includes(i.colorName))));
+    assert.ok(outfits.every((o) => o.reasons.some((r) => r.includes('강수확률 90%'))));
+  }
+  const { slots } = virtualCandidates({ temp: 12, feelsLike: 11, precipProb: 90 }, profile);
+  const candSubs = Object.values(slots).flat().map((i) => i.subCategory);
+  for (const weak of ['가죽자켓', '청자켓', '캔버스 스니커즈', '스웨이드벨트']) {
+    assert.ok(!candSubs.includes(weak), `후보 풀 ${weak}`);
+  }
+});

@@ -4,7 +4,7 @@ import {
   normalizeGender, genderLabel, recommendPerfume, PERFUME_TPO, normalizeExclusions, normalizeWishlist,
   PERSONAL_QUIZ, inferPersonalType, normalizeAgeGroup, ageGroupLabel,
   normalizeOutfitTpo, outfitTpoLabel,
-} from './engine.js?v=20';
+} from './engine.js?v=21';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=3';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
@@ -159,6 +159,13 @@ function renderWeather() {
   $('w-minmax').textContent = weather.loaded ? `${weather.min}℃ / ${weather.max}℃` : '--';
   $('w-precip').textContent = weather.loaded ? `${weather.precipProb}%` : '--';
   $('w-humidity').textContent = weather.humidity == null ? '--' : `${Math.round(weather.humidity)}%`;
+  const rainNote = $('w-rain-note');
+  if (weather.loaded && (weather.precipitation > 0 || weather.precipProb >= 40)) {
+    rainNote.hidden = false;
+    rainNote.textContent = weather.precipitation > 0
+      ? '비 오는 중 — 가죽·스웨이드·캔버스 등 비에 약한 소재는 빼고 추천해요'
+      : `강수확률 ${weather.precipProb}% — 비에 약한 소재(가죽·스웨이드·캔버스·밝은 하의)는 감점해 추천해요`;
+  } else rainNote.hidden = true;
 }
 $('w-refresh').addEventListener('click', loadWeather);
 

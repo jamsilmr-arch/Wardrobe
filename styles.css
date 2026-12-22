@@ -342,6 +342,7 @@ button.outfit-item.excludable .name { display: block; }
 .app-footer { text-align: center; padding: 26px 0 6px; }
 .footer-logo { width: 132px; margin: 0 auto; opacity: 0.95; }
 .source-note { margin: 6px 0 0; font-size: 11px; color: #666; text-align: right; }
+.rain-note { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; color: #f0b429; }
 .weather-temp { color: #fff; text-shadow: 0 0 22px rgba(229, 9, 20, 0.35); }
 .card { box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55); }
 .section-title { letter-spacing: 0.01em; }

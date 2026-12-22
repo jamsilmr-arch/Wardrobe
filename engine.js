@@ -1126,6 +1126,73 @@ export function tpoAdjustment(items, tpo) {
   return { points, reasons };
 }
 
+
+/* ---------- 강수 확률: 비에 약한 소재 감점 / 강한 소재 가점 ---------- */
+// 단계별 강도: 40% 미만 무반영, 40~59% 약하게, 60~79% 강하게,
+// 80% 이상(또는 실제 강수 중) 사실상 제외 수준. 값은 강도 1.0 기준 점수.
+export function rainFactor(weather) {
+  if (!weather) return 0;
+  if ((weather.precipitation ?? 0) > 0) return 1.25;
+  const p = weather.precipProb ?? 0;
+  if (p >= 80) return 1.25;
+  if (p >= 60) return 0.75;
+  if (p >= 40) return 0.3;
+  return 0;
+}
+export function rainLabel(weather) {
+  if ((weather?.precipitation ?? 0) > 0) return '비 오는 중';
+  return `강수확률 ${Math.round(weather?.precipProb ?? 0)}%`;
+}
+const RAIN_SUB_POINTS = {
+  // 비에 약한 소재: 가죽·스웨이드·캔버스는 물 얼룩/흡수, 데님은 젖으면
+  // 무겁고 잘 안 마름, 울 코트·머플러는 젖으면 무겁고 냄새, 로퍼는 발등 노출.
+  '가죽자켓': -14, '스웨이드벨트': -12, '캔버스 스니커즈': -12,
+  '청자켓': -10, '데님셔츠': -6, '러닝화': -8, '로퍼': -6,
+  '니트 머플러': -5, '울 머플러': -5, '체크 머플러': -5,
+  '발마칸코트': -4, '싱글코트': -4, '더블코트': -4, '오버코트': -4,
+  '블레이저': -3, '플란넬 셔츠': -3, '가죽벨트': -3,
+  '레더 스니커즈': -2, '더비슈즈': -1,
+  '스트레이트 데님': -3, '와이드 데님': -3, '슬림 데님': -3, '플레어 데님': -3,
+  // 비에 강한 소재: 방수/발수 계열 아우터와 부츠.
+  '바람막이': 8, '트렌치코트': 7, '첼시부츠': 6, '워커부츠': 6,
+  '숏패딩': 3, '롱패딩': 3, '해링턴 자켓': 2, '항공점퍼': 2,
+};
+const RAIN_BRIGHT_COLORS = new Set(['크림', '화이트', '에크루', '오트밀']);
+const RAIN_DARK_BOTTOMS = new Set(['블랙', '네이비', '흑청', '다크 브라운', '차콜']);
+
+/** Rain points for one item (sub-category material + bright-color stain risk). */
+export function rainItemPoints(item, weather) {
+  const factor = rainFactor(weather);
+  if (!factor || !item) return 0;
+  const sub = normalizeItemCategory(item).subCategory;
+  let pts = RAIN_SUB_POINTS[sub] || 0;
+  // 밝은 색은 빗물·흙탕물 오염이 티남: 하의/신발이 가장 심하고 아우터는 약하게.
+  if (RAIN_BRIGHT_COLORS.has(item.colorName)) {
+    if (item.category === '하의') pts -= 6;
+    else if (item.category === '신발') pts -= 5;
+    else if (item.category === '아우터') pts -= 3;
+  }
+  if (item.category === '하의' && RAIN_DARK_BOTTOMS.has(item.colorName)) pts += 2;
+  return pts * factor;
+}
+
+/** Total rain adjustment for a combination, with a human-readable reason. */
+export function rainAdjustment(items, weather, { strongReason = true } = {}) {
+  const factor = rainFactor(weather);
+  if (!factor || !items.length) return { points: 0, reasons: [] };
+  const raw = items.reduce((sum, i) => sum + rainItemPoints(i, weather), 0);
+  const points = Math.round(Math.max(-18, Math.min(12, raw)));
+  const weak = items.filter((i) => rainItemPoints(i, weather) <= -6 * factor)
+    .map((i) => normalizeItemCategory(i).subCategory);
+  const strong = items.filter((i) => rainItemPoints(i, weather) >= 6 * factor)
+    .map((i) => normalizeItemCategory(i).subCategory);
+  const reasons = [];
+  if (strong.length && strongReason) reasons.push(`${rainLabel(weather)} — 비에 강한 ${[...new Set(strong)].join('·')} 가점`);
+  if (weak.length) reasons.push(`${rainLabel(weather)} — 비에 약한 ${[...new Set(weak)].join('·')} 감점`);
+  else if (!strong.length && points) reasons.push(`${rainLabel(weather)} 소재 보정 ${points > 0 ? '+' : ''}${points}`);
+  return { points, reasons };
+}
+
 /**
  * feColorMatrix values that tint a grayscale shading photo (garment-photos.js)
  * with an item color. Source pixels are neutral gray: R=G=B=shading
@@ -1265,11 +1332,14 @@ export function scoreOutfit(items, weather, profile = {}, now = Date.now()) {
   } else if (band.outer === 'none') {
     weatherScore += outer ? 0 : 8;
   }
-  if ((weather.precipProb ?? 0) >= 60 && outer && /청자켓|데님/.test(outerSub || '')) {
-    weatherScore -= 5;
-    reasons.push('강수 확률이 높아 데님 아우터는 감점');
-  }
   weatherScore = Math.max(0, Math.min(25, Math.round(weatherScore)));
+  // Rain: weak materials (leather/suede/canvas/denim/bright bottoms) down,
+  // rain-ready pieces (windbreaker/trench/boots) up, scaled by probability.
+  const rainAdj = rainAdjustment(items, weather);
+  if (rainAdj.points) {
+    weatherScore = Math.max(0, Math.min(25, weatherScore + Math.round(rainAdj.points * 0.6)));
+    reasons.push(...rainAdj.reasons);
+  }
   reasons.push(`보온성 합 ${warmthSum} (목표 ${band.targetWarmth})`);
 
   const harmony = harmonyScore(items);
@@ -1289,7 +1359,6 @@ export function scoreOutfit(items, weather, profile = {}, now = Date.now()) {
   return { total, breakdown, reasons, band, warmthSum };
 }
 
-const SHOE_RAIN_SCORE = { '워커부츠': 7, '첼시부츠': 6, '더비슈즈': 3, '로퍼': 2, '레더 스니커즈': 0, '캔버스 스니커즈': -4, '러닝화': -6 };
 const SHOE_FORMALITY = { '더비슈즈': 2, '로퍼': 2, '첼시부츠': 1, '레더 스니커즈': 1, '캔버스 스니커즈': 0, '워커부츠': 0, '러닝화': 0 };
 const FORMALITY_LEVEL = { '캐주얼': 0, '스마트 캐주얼': 1, '포멀': 2 };
 
@@ -1323,10 +1392,11 @@ export function scoreShoe(shoe, outfitItems, weather, profile = {}, now = Date.n
     else { score += 2; reasons.push('신발 포인트'); }
   }
   const t = weather.feelsLike ?? weather.temp;
-  if ((weather.precipProb ?? 0) >= 60 || (weather.precipitation ?? 0) > 0) {
-    score += SHOE_RAIN_SCORE[sub] ?? 0;
-    if ((SHOE_RAIN_SCORE[sub] ?? 0) >= 6) reasons.push('비 오는 날 부츠');
-    if ((SHOE_RAIN_SCORE[sub] ?? 0) < 0) reasons.push('비 오는 날 러닝화는 감점');
+  const rainPts = rainItemPoints(shoe, weather);
+  if (rainPts) {
+    score += rainPts * 1.2;
+    if (rainPts >= 4) reasons.push(`${rainLabel(weather)} — 비에 강한 부츠`);
+    else if (rainPts <= -4) reasons.push(`${rainLabel(weather)} — 비에 약한 ${sub} 감점`);
   }
   if (t <= 0 && sub.includes('부츠')) { score += 4; reasons.push('한파에 부츠'); }
   if (t >= 25) {
@@ -1659,6 +1729,12 @@ export function outfitRuleAdjustment(items, weather = null, ageGroup = null, tpo
   details.tpoPoints = purpose.points;
   points += purpose.points;
   reasons.push(...purpose.reasons);
+  // Rain for shoe/belt only: core pieces already counted in weather score.
+  const rainExtras = items.filter((i) => ['신발', '액세서리'].includes(i.category));
+  const rain = rainAdjustment(rainExtras, weather, { strongReason: false });
+  details.rainPoints = rain.points;
+  points += rain.points;
+  reasons.push(...rain.reasons);
   details.points = points;
   return { points, reasons, details };
 }
@@ -1907,6 +1983,10 @@ export function virtualCandidates(weather, profile = {}, exclusions = null) {
   // 운동 룩: 코트/블레이저/구두/머플러/벨트는 후보에서 제외 (벨트 생략).
   if (tpo === 'workout') for (const sub of WORKOUT_EXCLUDED_SUBS) exSubs.add(sub);
   const exItems = new Set(ex.items);
+  // 강수 80% 이상: 비에 가장 약한 소재는 후보 풀에서 사실상 제외.
+  if (rainFactor(weather) >= 1.25) {
+    for (const sub of ['가죽자켓', '청자켓', '캔버스 스니커즈', '스웨이드벨트']) exSubs.add(sub);
+  }
   const t = weather.feelsLike ?? weather.temp;
   const band = tempBand(t);
   const typeKey = PERSONAL_TYPES[profile.typeKey] ? profile.typeKey : 'deep-dark-common';
@@ -2041,6 +2121,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
     agePts: ageItemPoints(item, profile.ageGroup),
     genderPts: genderItemPoints(item, profile.gender),
     tpoPts: tpoItemPoints(item, tpo),
+    rainPts: rainItemPoints(item, weather),
     toneAdj: baseToneAdj(item.colorName, typeKey),
     fitPts: (item.untuck ? 4 : 0)
       + (item.length === '크롭' || item.length === '레귤러' ? 1 : 0)
@@ -2052,7 +2133,6 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
   const tops = slots['상의'].map(wrap);
   const bottoms = slots['하의'].map(wrap);
   const scarfAttach = slots['목도리'].length > 0;
-  const rain = (weather.precipProb ?? 0) >= 60;
   const seenColorCodes = new Set(state?.seenColorCodes || []);
   const colorCodeOf = (a, b, c) => {
     // sorted color-index trio encoded as one number (no string building)
@@ -2109,7 +2189,6 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
         let weatherScore = Math.max(0, 17 - Math.abs(warmthSum - band.targetWarmth) * 2.5);
         weatherScore += band.outer === 'required' ? 8
           : band.outer === 'optional' ? (outer ? 6 : 8) : 8;
-        if (rain && outer?.item.subCategory === '청자켓') weatherScore -= 5;
         weatherScore = Math.max(0, Math.min(25, weatherScore));
         // Harmony /30: pair fit + one point color + coherent neutral base.
         const pairAvg = outer
@@ -2155,6 +2234,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
           + Math.max(-6, Math.min(6, coreWraps.reduce((sum, w) => sum + w.genderPts, 0))) * 2.2
           + Math.max(-10, Math.min(10, coreWraps.reduce((sum, w) => sum + w.tpoPts, 0)
             + (tpo === 'date' && accentColorSet.size === 1 ? 3 : 0))) * 2.2;
+        adjusted += coreWraps.reduce((sum, w) => sum + w.rainPts, 0) * 1.2;
         if (top.colorIdx === bottom.colorIdx && top.item.tone !== 'neutral') adjusted -= 4;
         if (outer && outer.colorIdx === top.colorIdx && top.item.tone !== 'neutral') adjusted -= 4;
         if (band.outer === 'optional' && outer) adjusted += 3; // mild days: mix in light outers
@@ -2219,6 +2299,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
     let score = pairAvg * 6 + ageItemPoints(cand, profile.ageGroup) * 1.5
       + genderItemPoints(cand, profile.gender) * 2
       + tpoItemPoints(cand, tpo) * 3
+      + rainItemPoints(cand, weather) * 1.5
       - (coreItems.some((i) => i.colorName === cand.colorName) ? 2 : 0)
       - (usedMap.get(cand.id) || 0) * 5
       - Math.min(itemUse[cand.id] || 0, 3) * 2;
@@ -2310,6 +2391,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
         score += ageItemPoints(cand, profile.ageGroup);
         score += genderItemPoints(cand, profile.gender);
         score += tpoItemPoints(cand, tpo);
+        score += rainItemPoints(cand, weather) * 1.5;
         score -= (usedBelt.get(cand.id) || 0) * 3;
         score -= Math.min(itemUse[cand.id] || 0, 3);
         if (!best || score > best.score) best = { item: cand, score };
