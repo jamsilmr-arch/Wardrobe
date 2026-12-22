@@ -264,6 +264,7 @@ button.outfit-item.excludable .name { display: block; }
 .swatches { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
 .swatch { min-width: 0; text-align: center; font-size: 11px; line-height: 1.35; color: var(--muted); word-break: keep-all; }
 .swatch div { width: 100%; aspect-ratio: 1; border-radius: 10px; border: 1px solid var(--border); margin-bottom: 4px; box-sizing: border-box; }
+.palette-adjust-note { margin: 2px 0 8px; font-size: 12px; }
 
 /* bottom nav + modal (modal above nav) */
 .bottom-nav {

@@ -215,18 +215,23 @@ export function recommendedColorOf(item) {
   return best ? best.c : null;
 }
 
-/** Does the item color belong to the selected personal-color palette? */
-export function paletteColorOf(item, typeKey) {
-  const type = PERSONAL_TYPES[typeKey] || PERSONAL_TYPES['deep-dark-common'];
+/** Does the item color belong to the selected personal-color palette?
+ * With a brightness setting the comparison palette is the same adjusted
+ * palette shown in the UI, and the name shortcut is dropped so a vivid
+ * item cannot claim a white-tinted palette color by name alone. */
+export function paletteColorOf(item, typeKey, brightness = null) {
+  const palette = adjustedPalette(typeKey, brightness);
   if (!item) return null;
-  const name = String(item.colorName || '').replace(/\s+/g, '');
-  for (const c of type.palette) {
-    if (name && name.includes(c.label.replace(/\s+/g, ''))) return c;
+  if (normalizeBrightness(brightness) === 'default') {
+    const name = String(item.colorName || '').replace(/\s+/g, '');
+    for (const c of palette) {
+      if (name && name.includes(c.label.replace(/\s+/g, ''))) return c;
+    }
   }
   const lab = hexToLab(item.hex);
   if (!lab) return null;
   let best = null;
-  for (const c of type.palette) {
+  for (const c of palette) {
     const d = deltaE(lab, hexToLab(c.hex));
     if (d <= 18 && (!best || d < best.d)) best = { c, d };
   }
@@ -1042,10 +1047,62 @@ export function brightnessLabel(brightness) {
   return BRIGHTNESS_OPTIONS.find((b) => b.key === normalizeBrightness(brightness)).label;
 }
 
+/** Palette display/scoring shift per brightness setting (HSL).
+ * 밝게 adds white (lightness +0.15, saturation x0.85); 차분하게 deepens
+ * (lightness -0.12). The UI swatches and the LAB palette matching both
+ * use this exact transform so what is shown is what is scored. */
+export const BRIGHTNESS_PALETTE_SHIFT = {
+  bright: { lightness: 0.15, saturationScale: 0.85 },
+  default: { lightness: 0, saturationScale: 1 },
+  calm: { lightness: -0.12, saturationScale: 1 },
+};
+
+function hslToHex({ h, s, l }) {
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  let rgb;
+  if (h < 60) rgb = [c, x, 0];
+  else if (h < 120) rgb = [x, c, 0];
+  else if (h < 180) rgb = [0, c, x];
+  else if (h < 240) rgb = [0, x, c];
+  else if (h < 300) rgb = [x, 0, c];
+  else rgb = [c, 0, x];
+  return rgbToHex({ r: (rgb[0] + m) * 255, g: (rgb[1] + m) * 255, b: (rgb[2] + m) * 255 });
+}
+
+/** One hex shifted by the brightness setting; 'default' returns it as-is. */
+export function adjustHexForBrightness(hex, brightness) {
+  const key = normalizeBrightness(brightness);
+  if (key === 'default') return hex;
+  const hsl = hexToHsl(hex);
+  if (!hsl) return hex;
+  const shift = BRIGHTNESS_PALETTE_SHIFT[key];
+  return hslToHex({
+    h: hsl.h,
+    s: Math.max(0, Math.min(1, hsl.s * shift.saturationScale)),
+    l: Math.max(0.04, Math.min(0.96, hsl.l + shift.lightness)),
+  });
+}
+
+/** The type palette as displayed/scored under a brightness setting.
+ * Labels are kept; each entry also carries the unshifted baseHex. */
+export function adjustedPalette(typeKey, brightness = null) {
+  const type = PERSONAL_TYPES[typeKey] || PERSONAL_TYPES['deep-dark-common'];
+  const key = normalizeBrightness(brightness);
+  return type.palette.map((c) => ({
+    label: c.label,
+    hex: adjustHexForBrightness(c.hex, key),
+    baseHex: c.hex,
+  }));
+}
+
 /**
- * Brightness points for one item, from the item color's own lightness —
- * not a palette-hex shift (item colors are a fixed pool, so moving the
- * palette would still match the same items). Face-near pieces weigh most.
+ * Brightness points for one item, from the item color's own lightness.
+ * This complements the adjusted-palette LAB matching: the palette shift
+ * decides which point colors count as palette colors, these points rank
+ * the whole combination's lightness (bases included). Face-near pieces
+ * weigh most.
  * 밝게: light tints + light neutrals up, vivid primaries + black base down.
  * 차분하게: deep/calm colors up, pale pastels + bright neutrals down.
  */
@@ -1066,7 +1123,10 @@ export function brightnessItemPoints(item, brightness) {
       ? (0.5 - hsl.l) * 6 + (hsl.s < 0.45 ? 0.5 : 0) - (hsl.l > 0.7 ? 1 : 0)
       : (0.45 - hsl.l) * 3;
   }
-  return pts * slotWeight;
+  // Scaled down now that the adjusted palette also re-ranks point colors;
+  // at full strength the two together collapsed the top page onto one
+  // point color (봄 브라이트+밝게 -> 코랄 12/12).
+  return pts * slotWeight * 0.75;
 }
 
 /**
@@ -1084,12 +1144,12 @@ export function brightnessPointEligible(item, brightness) {
   return key === 'bright' ? hsl.l >= 0.65 : hsl.l <= 0.32;
 }
 
-/** Total brightness adjustment for a combination, capped at ±6. */
+/** Total brightness adjustment for a combination, capped at ±4. */
 export function brightnessAdjustment(items, brightness) {
   const key = normalizeBrightness(brightness);
   if (key === 'default') return { points: 0, reasons: [] };
   const raw = items.reduce((sum, i) => sum + brightnessItemPoints(i, key), 0);
-  const points = Math.round(Math.max(-6, Math.min(6, raw)));
+  const points = Math.round(Math.max(-4, Math.min(4, raw)));
   const reasons = points
     ? [`밝기 보정(${brightnessLabel(key)}) ${points > 0 ? '+' : ''}${points}`] : [];
   return { points, reasons };
@@ -1363,8 +1423,12 @@ export function personalScoreFor(items, typeKey, brightness = null) {
   const face = items.filter((i) => ['아우터', '상의', '목도리'].includes(i.category));
   const accents = items.filter((i) => isAccentItem(i));
   const accentColors = new Set(accents.map((i) => i.colorName));
-  const facePaletteAccent = face.some((i) => isAccentItem(i) && paletteColorOf(i, typeKey));
-  const anyPaletteAccent = accents.some((i) => paletteColorOf(i, typeKey))
+  const facePaletteAccent = face.some((i) => isAccentItem(i) && paletteColorOf(i, typeKey, brightness));
+  // Partial credit: an unshifted-palette accent still counts for less
+  // than an adjusted-palette one, so the shift re-ranks point colors
+  // instead of collapsing the top page onto a single color.
+  const anyPaletteAccent = accents.some((i) => paletteColorOf(i, typeKey, brightness)
+      || paletteColorOf(i, typeKey, 'default'))
     || face.some((i) => brightnessPointEligible(i, brightness));
   const toneAdj = Math.max(-3, Math.min(3,
     face.filter((i) => !isAccentItem(i)).reduce((sum, i) => sum + baseToneAdj(i.colorName, typeKey), 0)));
@@ -1382,8 +1446,10 @@ export function scoreOutfit(items, weather, profile = {}, now = Date.now()) {
   const typeKey = PERSONAL_TYPES[profile.typeKey] ? profile.typeKey : 'deep-dark-common';
   const personal = personalScoreFor(items, typeKey, profile.brightness);
   const point = items.find((i) => isAccentItem(i));
-  if (point && paletteColorOf(point, typeKey)) {
-    reasons.push(`${PERSONAL_TYPES[typeKey].label} 팔레트 포인트: ${point.colorName}`);
+  if (point && paletteColorOf(point, typeKey, profile.brightness)) {
+    const adj = normalizeBrightness(profile.brightness) !== 'default'
+      ? ` (${brightnessLabel(profile.brightness)} 보정)` : '';
+    reasons.push(`${PERSONAL_TYPES[typeKey].label}${adj} 팔레트 포인트: ${point.colorName}`);
   }
 
   // Weather /30: warmth sum vs target + outer type fit + rain
@@ -1987,18 +2053,22 @@ export function colorAllowedFor(subCategory, colorName) {
 const colorAllowed = colorAllowedFor;
 
 // Virtual palette match is stricter than the generic LAB<=18 rule so that
-// near-neutral colors do not all count as palette colors.
-function virtualPaletteMatch(item, typeKey) {
-  const cacheKey = `${typeKey}|${item.colorName}|${item.hex}`;
+// near-neutral colors do not all count as palette colors. The palette is
+// the brightness-adjusted one, matching the displayed swatches.
+function virtualPaletteMatch(item, typeKey, brightness = null) {
+  const key = normalizeBrightness(brightness);
+  const cacheKey = `${typeKey}|${key}|${item.colorName}|${item.hex}`;
   if (paletteMatchCache.has(cacheKey)) return paletteMatchCache.get(cacheKey);
-  const type = PERSONAL_TYPES[typeKey] || PERSONAL_TYPES['deep-dark-common'];
-  let result = type.palette.some((c) => c.label === item.colorName);
+  const palette = adjustedPalette(typeKey, key);
+  // Name shortcut only without a shift (see paletteColorOf).
+  let result = key === 'default' && palette.some((c) => c.label === item.colorName);
   if (!result) {
-    if (!paletteLabCache.has(typeKey)) {
-      paletteLabCache.set(typeKey, type.palette.map((c) => hexToLab(c.hex)));
+    const labKey = `${typeKey}|${key}`;
+    if (!paletteLabCache.has(labKey)) {
+      paletteLabCache.set(labKey, palette.map((c) => hexToLab(c.hex)));
     }
     const lab = hexToLab(item.hex);
-    result = paletteLabCache.get(typeKey).some((palLab) => deltaE(lab, palLab) <= 12);
+    result = paletteLabCache.get(labKey).some((palLab) => deltaE(lab, palLab) <= 12);
   }
   paletteMatchCache.set(cacheKey, result);
   return result;
@@ -2063,8 +2133,14 @@ export function virtualCandidates(weather, profile = {}, exclusions = null) {
   const t = weather.feelsLike ?? weather.temp;
   const band = tempBand(t);
   const typeKey = PERSONAL_TYPES[profile.typeKey] ? profile.typeKey : 'deep-dark-common';
+  // Candidate generation stays broad: adjusted-palette matches plus the
+  // unshifted palette accents, so a strong shift cannot starve the pool
+  // down to a single point color (봄 브라이트+밝게 -> 코랄 only). Scoring
+  // (personal score, attach, wrap) uses the adjusted palette only, so the
+  // shifted colors still win the ranking.
   const paletteNames = VIRTUAL_COLORS
-    .filter((c) => virtualPaletteMatch({ colorName: c.name, hex: c.hex }, typeKey))
+    .filter((c) => virtualPaletteMatch({ colorName: c.name, hex: c.hex }, typeKey, profile.brightness)
+      || virtualPaletteMatch({ colorName: c.name, hex: c.hex }, typeKey, 'default'))
     .map((c) => c.name);
   const union = (...lists) => [...new Set(lists.flat())];
   // Base+point pools: neutrals everywhere; palette accent colors only where
@@ -2197,7 +2273,8 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
     item,
     idx: virtualIndexCache.get(item.id),
     colorIdx: COLOR_INDEX.get(item.colorName),
-    palette: virtualPaletteMatch(item, typeKey) ? 1 : 0,
+    palette: virtualPaletteMatch(item, typeKey, profile.brightness) ? 1 : 0,
+    basePalette: virtualPaletteMatch(item, typeKey, 'default') ? 1 : 0,
     use: Math.min(itemUse[item.id] || 0, 3),
     formalityScore: item.formality_score ?? 3,
     season: item.season_weight || 'All',
@@ -2267,7 +2344,8 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
         const accentColorSet = new Set(accentWraps.map((w) => w.item.colorName));
         const facePaletteAccent = [outer, top].some((w) => w && w.accent && w.palette);
         const faceBrightnessAccent = [outer, top].some((w) => w
-          && brightnessPointEligible(w.item, profile.brightness));
+          && (brightnessPointEligible(w.item, profile.brightness)
+            || (w.accent && w.basePalette)));
         const toneAdj = Math.max(-3, Math.min(3,
           [outer, top].filter((w) => w && !w.accent).reduce((sum, w) => sum + w.toneAdj, 0)));
         const personal = Math.max(0, Math.min(20, 9
@@ -2321,7 +2399,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
           - coreWraps.reduce((sum, w) => sum + Math.min(subUse[w.item.subCategory] || 0, 6), 0) * 1.2
           + Math.max(-10, Math.min(10, coreWraps.reduce((sum, w) => sum + w.agePts, 0))) * 1.8
           + Math.max(-6, Math.min(6, coreWraps.reduce((sum, w) => sum + w.genderPts, 0))) * 2.2
-          + Math.max(-6, Math.min(6, coreWraps.reduce((sum, w) => sum + w.brightPts, 0))) * 2.2
+          + Math.max(-4, Math.min(4, coreWraps.reduce((sum, w) => sum + w.brightPts, 0))) * 2.2
           + Math.max(-10, Math.min(10, coreWraps.reduce((sum, w) => sum + w.tpoPts, 0)
             + (tpo === 'date' && accentColorSet.size === 1 ? 3 : 0))) * 2.2;
         adjusted += coreWraps.reduce((sum, w) => sum + w.rainPts, 0) * 1.2;
@@ -2397,10 +2475,11 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
     if (candAccent && coreAccentColors.size && !coreAccentColors.has(cand.colorName)) score -= 18;
     else if (candAccent && coreAccentColors.has(cand.colorName)) score -= 8;
     else if (candAccent && !coreAccentColors.size) {
-      score += virtualPaletteMatch(cand, typeKey) ? 6 : 1;
+      score += virtualPaletteMatch(cand, typeKey, profile.brightness) ? 6
+        : virtualPaletteMatch(cand, typeKey, 'default') ? 3 : 1;
       score -= Math.min(pointUse.slots?.[slot] || 0, 4) * 2;
       score -= (pagePointSlots.get(slot) || 0) * 6;
-    } else if (!candAccent && virtualPaletteMatch(cand, typeKey)) score += 1;
+    } else if (!candAccent && virtualPaletteMatch(cand, typeKey, profile.brightness)) score += 1;
     return score;
   };
   const outfits = picked.map((c) => {

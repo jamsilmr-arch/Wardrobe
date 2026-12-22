@@ -3,9 +3,9 @@ import {
   classifyPersonalColor, rgbToHex, silhouetteSvg, garmentPhotoSvg,
   normalizeGender, genderLabel, recommendPerfume, PERFUME_TPO, normalizeExclusions, normalizeWishlist,
   PERSONAL_QUIZ, inferPersonalType, normalizeAgeGroup, ageGroupLabel,
-  normalizeBrightness, brightnessLabel,
+  normalizeBrightness, brightnessLabel, adjustedPalette,
   normalizeOutfitTpo, outfitTpoLabel,
-} from './engine.js?v=22';
+} from './engine.js?v=23';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=3';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
@@ -64,6 +64,20 @@ function toast(msg) {
 }
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+/* Palette swatches always show the brightness-adjusted palette — the same
+ * colors the personal-color scoring compares against. Labels stay the
+ * type's original color names; a note marks the adjustment. */
+function paletteSwatchesHtml(typeKey) {
+  const palette = adjustedPalette(typeKey, profile.brightness);
+  return `<div class="swatches">${palette.map((c) =>
+    `<div class="swatch"><div style="background:${c.hex}"></div>${esc(c.label)}</div>`).join('')}</div>`;
+}
+function brightnessPaletteNote() {
+  if (profile.brightness === 'default') return '';
+  return profile.brightness === 'bright'
+    ? '<p class="muted palette-adjust-note">밝게 보정 적용 중 — 팔레트 색상에 흰끼를 더해 표시하고, 추천 점수도 이 색상 기준으로 계산합니다.</p>'
+    : '<p class="muted palette-adjust-note">차분하게 보정 적용 중 — 팔레트 색상을 깊게 표시하고, 추천 점수도 이 색상 기준으로 계산합니다.</p>';
 }
 function visualHtml(item) {
   const visual = garmentPhotoSvg(item, item.hex, GARMENT_PHOTOS[profile.gender])
@@ -711,27 +725,26 @@ $('face-canvas').addEventListener('click', (e) => {
   renderSampleStatus();
 });
 
+let lastPhotoResult = null;
 $('sample-reset').addEventListener('click', () => {
   faceSamples = {};
+  lastPhotoResult = null;
   $('face-markers').innerHTML = '';
   $('analysis-result').innerHTML = '';
   renderSampleStatus();
 });
 
-$('analyze-btn').addEventListener('click', () => {
-  const result = classifyPersonalColor(faceSamples);
-  if (!result) { toast('볼과 머리카락 지점이 필요합니다'); return; }
+function renderPhotoResult(result) {
   const m = result.metrics;
-  const palette = PERSONAL_TYPES[result.typeKey].palette;
+  const palette = adjustedPalette(result.typeKey, profile.brightness);
   $('analysis-result').innerHTML = `
     <div class="result-box">
       <strong>추정 타입: ${esc(result.label)}</strong> (신뢰도 약 ${result.confidence}%)<br>
       차선 후보: ${esc(result.altLabel)}<br>
       언더톤 ${m.undertone} · 명도 ${m.depth} · 피부-머리카락 대비 ${m.contrast}<br>
       <span class="muted">피부 LAB(${m.skinLab.L}, ${m.skinLab.a}, ${m.skinLab.b}) · 머리카락 LAB(${m.hairLab.L}, ${m.hairLab.a}, ${m.hairLab.b})</span>
-      <div class="swatches">
-        ${palette.map((c) => `<div class="swatch"><div style="background:${c.hex}"></div>${c.label}</div>`).join('')}
-      </div>
+      ${paletteSwatchesHtml(result.typeKey)}
+      ${brightnessPaletteNote()}
       추천 팔레트: ${palette.map((c) => c.label).join(' · ')}<br>
       <span class="warn">한계: 조명·화이트밸런스·필터·메이크업·사진 압축에 따라 달라지는 추정입니다. 확정 진단이 아니며, 결과가 어색하면 아래에서 수동 선택하세요. 사진은 저장되지 않았습니다.</span>
       <div class="btn-row">
@@ -745,6 +758,12 @@ $('analyze-btn').addEventListener('click', () => {
     renderHome();
     toast(`${result.label} 적용됨`);
   });
+}
+$('analyze-btn').addEventListener('click', () => {
+  const result = classifyPersonalColor(faceSamples);
+  if (!result) { toast('볼과 머리카락 지점이 필요합니다'); return; }
+  lastPhotoResult = result;
+  renderPhotoResult(result);
 });
 
 
@@ -786,15 +805,13 @@ function renderQuizResult() {
   const box = $('quiz-box');
   const result = inferPersonalType(quizAnswers);
   if (!result) { toast('모든 문항에 답해주세요'); quizIndex = 0; renderQuiz(); return; }
-  const palette = PERSONAL_TYPES[result.typeKey].palette;
   box.innerHTML = `
     <div class="result-box">
       <strong>추정 타입: ${esc(result.label)}</strong> (신뢰도 약 ${result.confidence}%)<br>
       축 점수: ${esc(result.axisLabels.temp)} · ${esc(result.axisLabels.light)} · ${esc(result.axisLabels.chroma)}<br>
       후보: ${result.candidates.map((c) => `${esc(c.label)} ${c.confidence}%`).join(' · ')}
-      <div class="swatches">
-        ${palette.map((c) => `<div class="swatch"><div style="background:${c.hex}"></div>${c.label}</div>`).join('')}
-      </div>
+      ${paletteSwatchesHtml(result.typeKey)}
+      ${brightnessPaletteNote()}
       <span class="warn">한계: 선호 색 선택 기반 추정이라 실제 진단과 다를 수 있습니다. 결과가 어색하면 아래에서 수동 선택하거나 사진 분석을 써보세요.</span>
       <div class="btn-row">
         <button class="btn primary" id="quiz-apply" type="button">이 타입으로 적용</button>
@@ -846,6 +863,9 @@ function setBrightness(brightness) {
   profile = { ...profile, brightness: normalizeBrightness(brightness) };
   saveJson('wardrobe-profile', profile);
   renderAll();
+  // Already-shown quiz/photo result palettes follow the new setting too.
+  if (lastPhotoResult) renderPhotoResult(lastPhotoResult);
+  if (!$('quiz-box').hidden && quizIndex >= PERSONAL_QUIZ.length) renderQuizResult();
   toast(profile.brightness === 'default'
     ? '밝기 보정 해제 — 타입 기준 추천'
     : `밝기 보정(${brightnessLabel(profile.brightness)})으로 추천`);
@@ -884,8 +904,7 @@ function renderProfile() {
       <strong>${isSet ? current.label : '타입 미선택'}</strong>
       <span class="muted">${profile.gender === 'female' ? '여성복' : '남성복'} · ${ageGroupLabel(profile.ageGroup)}${profile.brightness !== 'default' ? ` · 밝기 ${brightnessLabel(profile.brightness)}` : ''}</span>
     </div>
-    ${isSet ? `<div class="swatches">${current.palette.map((c) =>
-      `<div class="swatch"><div style="background:${c.hex}"></div>${c.label}</div>`).join('')}</div>`
+    ${isSet ? `${paletteSwatchesHtml(profile.typeKey)}${brightnessPaletteNote()}`
       : '<p class="muted">아래 테스트·사진 분석으로 타입을 찾거나 직접 선택하세요.</p>'}`;
   const groups = [...new Set(Object.values(PERSONAL_TYPES).map((t) => t.group))];
   $('type-options').innerHTML = groups.map((g) => `
@@ -897,10 +916,10 @@ function renderProfile() {
         .join('')}</div>
     </div>`).join('');
   $('type-palette').innerHTML = `
-    <strong>${current.label}</strong> — ${current.description}
-    <div class="swatches">${current.palette.map((c) =>
-      `<div class="swatch"><div style="background:${c.hex}"></div>${c.label}</div>`).join('')}</div>
-    <span class="muted">선택한 타입의 팔레트 색상이 포인트 색상 선택과 퍼스널 컬러 점수(20점)에 반영됩니다.</span>`;
+    <strong>${current.label}</strong>${profile.brightness !== 'default' ? ` · ${brightnessLabel(profile.brightness)} 보정` : ''} — ${current.description}
+    ${paletteSwatchesHtml(isSet ? profile.typeKey : 'deep-dark-common')}
+    ${brightnessPaletteNote()}
+    <span class="muted">선택한 타입의 팔레트 색상${profile.brightness !== 'default' ? '에 밝기 보정을 적용한 색상' : ''}이 포인트 색상 선택과 퍼스널 컬러 점수(20점)에 반영됩니다.</span>`;
   $('type-options').querySelectorAll('.chip-btn').forEach((b) => b.addEventListener('click', () => {
     profile = { ...profile, typeKey: b.dataset.type };
     saveJson('wardrobe-profile', profile);

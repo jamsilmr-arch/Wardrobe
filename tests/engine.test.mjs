@@ -1234,11 +1234,11 @@ test('밝기 보정: 기본은 무반영, 밝게/차분하게 방향과 캡', ()
   assert.ok(brightnessPointEligible(coral, 'bright'));
   assert.ok(!brightnessPointEligible(orange, 'bright'));
   assert.ok(brightnessPointEligible(burgundy, 'calm'));
-  // 총합 캡 ±6 + 이유 문구
+  // 총합 캡 ±4 + 이유 문구 (보정 팔레트와 이중 적용 방지)
   const many = Array.from({ length: 8 }, () => cream);
   const adj = brightnessAdjustment(many, 'bright');
-  assert.equal(adj.points, 6);
-  assert.match(adj.reasons[0], /밝기 보정\(밝게\) \+6/);
+  assert.equal(adj.points, 4);
+  assert.match(adj.reasons[0], /밝기 보정\(밝게\) \+4/);
   assert.deepEqual(brightnessAdjustment(many, 'default'), { points: 0, reasons: [] });
 });
 
@@ -1270,4 +1270,68 @@ test('밝기 보정 추천: 봄 브라이트 밝게>기본>차분하게 포인�
     { limit: 12 }).outfits;
   assert.ok(pointAvgL(autumn('bright')) > pointAvgL(autumn('default')));
   assert.ok(pointAvgL(autumn('calm')) < pointAvgL(autumn('default')));
+});
+
+import {
+  adjustedPalette, adjustHexForBrightness, BRIGHTNESS_PALETTE_SHIFT,
+  personalScoreFor,
+} from '../engine.js';
+
+test('밝기 보정 팔레트: 스와치 색상이 밝게/차분하게 변환되고 기본은 원본 유지', () => {
+  const base = PERSONAL_TYPES['spring-bright'].palette;
+  const bright = adjustedPalette('spring-bright', 'bright');
+  const calm = adjustedPalette('spring-bright', 'calm');
+  const def = adjustedPalette('spring-bright', 'default');
+  assert.deepEqual(def.map((c) => c.hex), base.map((c) => c.hex));
+  assert.deepEqual(bright.map((c) => c.label), base.map((c) => c.label));
+  assert.deepEqual(bright.map((c) => c.baseHex), base.map((c) => c.hex));
+  for (let i = 0; i < base.length; i += 1) {
+    const b = hexToHsl(base[i].hex), br = hexToHsl(bright[i].hex), ca = hexToHsl(calm[i].hex);
+    assert.ok(Math.abs(br.l - Math.min(0.96, b.l + BRIGHTNESS_PALETTE_SHIFT.bright.lightness)) < 0.01,
+      `${base[i].label} bright lightness`);
+    assert.ok(br.s < b.s, `${base[i].label} bright saturation down (흰끼)`);
+    assert.ok(Math.abs(ca.l - Math.max(0.04, b.l + BRIGHTNESS_PALETTE_SHIFT.calm.lightness)) < 0.01,
+      `${base[i].label} calm lightness`);
+  }
+  assert.equal(adjustHexForBrightness('#ff5349', 'default'), '#ff5349');
+  assert.equal(adjustHexForBrightness('#ff5349', 'bogus'), '#ff5349');
+  // 봄 브라이트 코랄 레드는 밝게에서 흰끼 코랄로, 차분하게에서 딥 레드로
+  assert.ok(hexToHsl(bright[0].hex).l > 0.75);
+  assert.ok(hexToHsl(calm[0].hex).l < 0.55);
+});
+
+test('밝기 보정 팔레트 로직 일치: LAB 매칭이 보정 팔레트 기준', () => {
+  const coral = { category: '상의', subCategory: '라운드넥 니트', colorName: '코랄', hex: '#f08080' };
+  const orange = { category: '상의', subCategory: '라운드넥 니트', colorName: '오렌지', hex: '#e67e22' };
+  const green = { category: '상의', subCategory: '라운드넥 니트', colorName: '그린', hex: '#27ae60' };
+  // 기본: 오렌지/그린은 팔레트 색상, 코랄은 아님
+  assert.ok(paletteColorOf(orange, 'spring-bright', 'default'));
+  assert.ok(paletteColorOf(green, 'spring-bright', 'default'));
+  // 밝게: 흰끼 코랄이 보정 팔레트에 들어오고 쨍한 오렌지는 이름만으로 통과 못 함
+  assert.ok(paletteColorOf(coral, 'spring-bright', 'bright'));
+  assert.equal(paletteColorOf(orange, 'spring-bright', 'bright'), null);
+  // 차분하게: 오렌지는 깊어진 팔레트와 가까워 다시 매칭
+  assert.ok(paletteColorOf(orange, 'spring-bright', 'calm'));
+  // 퍼스널 점수도 같은 기준: 밝게에서는 코랄 포인트가 오렌지보다 높다
+  const mk = (i) => [i, { category: '하의', subCategory: '와이드 슬랙스', colorName: '블랙', hex: '#111111' }];
+  assert.ok(personalScoreFor(mk(coral), 'spring-bright', 'bright')
+    > personalScoreFor(mk(orange), 'spring-bright', 'bright'));
+  assert.ok(personalScoreFor(mk(orange), 'spring-bright', 'default')
+    >= personalScoreFor(mk(coral), 'spring-bright', 'default'));
+});
+
+test('밝기 보정 이중 적용 방지: 봄 브라이트 밝게 포인트 명도 유지 + 색상 다양성', () => {
+  const weather = { temp: 12, feelsLike: 11, precipProb: 10, humidity: 50 };
+  const run = (brightness) => recommendVirtualOutfits(weather,
+    { typeKey: 'spring-bright', gender: 'female', ageGroup: '30s', tpo: 'daily', brightness },
+    { limit: 12 }).outfits;
+  const bright = run('bright');
+  const accents = bright.flatMap((o) => o.items.filter((i) => isAccentItem(i)));
+  const avgL = accents.reduce((s, i) => s + hexToHsl(i.hex).l, 0) / accents.length;
+  // 보정 팔레트 반영 전 밝게 포인트 평균 명도 0.671 수준 유지
+  assert.ok(avgL >= 0.62, `bright point lightness ${avgL}`);
+  // 한 가지 포인트 색상으로 몰리지 않는다
+  const colors = new Set(accents.map((i) => i.colorName));
+  assert.ok(colors.size >= 2, `point colors ${[...colors]}`);
+  assert.ok(accents.some((i) => i.colorName === '코랄'));
 });
