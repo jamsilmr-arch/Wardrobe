@@ -906,6 +906,46 @@ export function silhouetteSvg(itemOrSub, hex) {
 export function normalizeGender(gender) {
   return gender === 'female' ? 'female' : 'male';
 }
+export function genderLabel(gender) {
+  return normalizeGender(gender) === 'female' ? '여성복' : '남성복';
+}
+
+// Soft gender weighting per sub-category. Gender used to change only the
+// representative photo, so male/female recommendations were identical;
+// these points make the look itself follow the selected line. Nothing is
+// hard-excluded and the total is capped, so it stays a nudge.
+const GENDER_SUB_POINTS = {
+  female: {
+    '가디건': 1.2, '플레어 데님': 2, '로퍼': 1.5, '첼시부츠': 1.5,
+    '브이넥 니트': 1.5, '와이드 슬랙스': 1, '라운드넥 니트': 1,
+    '트렌치코트': 1, '오버코트': 1, '발마칸코트': 0.5, '캔버스 스니커즈': 0.5,
+    '워크자켓': -2, '항공점퍼': -1.5, '워커부츠': -1, '헨리넥': -1,
+    '더비슈즈': -0.5, '피케/니트 폴로': -0.5,
+  },
+  male: {
+    '워크자켓': 2, '항공점퍼': 1.5, '더비슈즈': 1.5, '워커부츠': 1.5,
+    '헨리넥': 1.5, '피케/니트 폴로': 1, '블루종': 1, '해링턴 자켓': 1,
+    '스트레이트 데님': 0.5, '가죽자켓': 0.5,
+    '플레어 데님': -2, '브이넥 니트': -0.5,
+  },
+};
+
+/** Gender points for one item. */
+export function genderItemPoints(item, gender) {
+  if (!item) return 0;
+  const sub = normalizeItemCategory(item).subCategory;
+  return GENDER_SUB_POINTS[normalizeGender(gender)][sub] || 0;
+}
+
+/** Total gender adjustment for a combination, capped at ±6. */
+export function genderAdjustment(items, gender) {
+  const key = normalizeGender(gender);
+  const raw = items.reduce((sum, i) => sum + genderItemPoints(i, key), 0);
+  const points = Math.round(Math.max(-6, Math.min(6, raw)));
+  const reasons = points
+    ? [`${genderLabel(key)} 룩 가중치 ${points > 0 ? '+' : ''}${points}`] : [];
+  return { points, reasons };
+}
 
 /** Age groups for look weighting. null = not selected (전체). */
 export const AGE_GROUPS = [
@@ -982,7 +1022,7 @@ export function ageAdjustment(items, ageGroup) {
   const key = normalizeAgeGroup(ageGroup);
   if (!key) return { points: 0, reasons: [] };
   const raw = items.reduce((sum, i) => sum + ageItemPoints(i, key), 0);
-  const points = Math.round(Math.max(-8, Math.min(8, raw)));
+  const points = Math.round(Math.max(-10, Math.min(10, raw)));
   const reasons = points
     ? [`${ageGroupLabel(key)} 룩 가중치 ${points > 0 ? '+' : ''}${points}`] : [];
   return { points, reasons };
@@ -1298,6 +1338,7 @@ export function scoreShoe(shoe, outfitItems, weather, profile = {}, now = Date.n
   const anchorLevel = FORMALITY_LEVEL[anchor?.formality] ?? 1;
   score += 4 - Math.abs((SHOE_FORMALITY[sub] ?? 1) - anchorLevel) * 2;
   score += ageItemPoints(shoe, profile.ageGroup) * 1.5;
+  score += genderItemPoints(shoe, profile.gender) * 2;
   score += tpoItemPoints(shoe, profile.tpo) * 2.5;
   if (!shoe.lastWornAt) score += 2;
   else {
@@ -1531,7 +1572,7 @@ function sameToneFamily(a, b) {
  * points, so e.g. a single coat (5) with leather sneakers (2) stays
  * recommendable. Returns { points, reasons, details }.
  */
-export function outfitRuleAdjustment(items, weather = null, ageGroup = null, tpo = null) {
+export function outfitRuleAdjustment(items, weather = null, ageGroup = null, tpo = null, gender = null) {
   const reasons = [];
   const details = {};
   let points = 0;
@@ -1608,6 +1649,12 @@ export function outfitRuleAdjustment(items, weather = null, ageGroup = null, tpo
   details.agePoints = age.points;
   points += age.points;
   reasons.push(...age.reasons);
+  if (gender) {
+    const gen = genderAdjustment(items, gender);
+    details.genderPoints = gen.points;
+    points += gen.points;
+    reasons.push(...gen.reasons);
+  }
   const purpose = tpoAdjustment(items, tpo);
   details.tpoPoints = purpose.points;
   points += purpose.points;
@@ -1992,6 +2039,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
     check: item.pattern_type === 'Check' ? 1 : 0,
     accent: isAccentItem(item) ? 1 : 0,
     agePts: ageItemPoints(item, profile.ageGroup),
+    genderPts: genderItemPoints(item, profile.gender),
     tpoPts: tpoItemPoints(item, tpo),
     toneAdj: baseToneAdj(item.colorName, typeKey),
     fitPts: (item.untuck ? 4 : 0)
@@ -2103,7 +2151,8 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
           - (pointColor ? Math.min(pointUse.colors?.[pointColor] || 0, 3) * 1.2 : 0)
           // Sub-category diversity across pages (no 발마칸/폴로 monopoly).
           - coreWraps.reduce((sum, w) => sum + Math.min(subUse[w.item.subCategory] || 0, 6), 0) * 1.2
-          + Math.max(-8, Math.min(8, coreWraps.reduce((sum, w) => sum + w.agePts, 0))) * 1.6
+          + Math.max(-10, Math.min(10, coreWraps.reduce((sum, w) => sum + w.agePts, 0))) * 1.8
+          + Math.max(-6, Math.min(6, coreWraps.reduce((sum, w) => sum + w.genderPts, 0))) * 2.2
           + Math.max(-10, Math.min(10, coreWraps.reduce((sum, w) => sum + w.tpoPts, 0)
             + (tpo === 'date' && accentColorSet.size === 1 ? 3 : 0))) * 2.2;
         if (top.colorIdx === bottom.colorIdx && top.item.tone !== 'neutral') adjusted -= 4;
@@ -2168,6 +2217,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
     const candAccent = isAccentItem(cand);
     const pairAvg = coreItems.reduce((sum, i) => sum + pairHarmony(cand, i), 0) / coreItems.length;
     let score = pairAvg * 6 + ageItemPoints(cand, profile.ageGroup) * 1.5
+      + genderItemPoints(cand, profile.gender) * 2
       + tpoItemPoints(cand, tpo) * 3
       - (coreItems.some((i) => i.colorName === cand.colorName) ? 2 : 0)
       - (usedMap.get(cand.id) || 0) * 5
@@ -2258,6 +2308,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
           else if (existing.has(cand.colorName)) score -= 4;
         }
         score += ageItemPoints(cand, profile.ageGroup);
+        score += genderItemPoints(cand, profile.gender);
         score += tpoItemPoints(cand, tpo);
         score -= (usedBelt.get(cand.id) || 0) * 3;
         score -= Math.min(itemUse[cand.id] || 0, 3);
@@ -2270,7 +2321,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
         reasons.push(`벨트: ${belt.name} (신발 톤 연동)`);
       }
     }
-    const rules = outfitRuleAdjustment(items, weather, profile.ageGroup, tpo);
+    const rules = outfitRuleAdjustment(items, weather, profile.ageGroup, tpo, profile.gender);
     reasons.push(...rules.reasons);
     const breakdown = { ...scored.breakdown, harmony, personal, rules: rules.points };
     const total = Math.max(0, Math.min(100,

@@ -982,8 +982,8 @@ test('나이대 가중치: 젊을수록 캐주얼, 높을수록 클래식 (하�
   assert.ok(ageItemPoints(vivid, '20s') > ageItemPoints(vivid, '50plus'));
   // 총합 캡
   const many = Array(10).fill(hoodie);
-  assert.ok(ageAdjustment(many, 'teens').points <= 8);
-  assert.ok(ageAdjustment(many, '50plus').points >= -8);
+  assert.ok(ageAdjustment(many, 'teens').points <= 10);
+  assert.ok(ageAdjustment(many, '50plus').points >= -10);
   assert.equal(ageAdjustment(many, null).points, 0);
   // 룰 조정에도 반영되고 이유가 남는다
   const rules = outfitRuleAdjustment([coat, derby], null, '40s');
@@ -1074,4 +1074,50 @@ test('코디 목적 추천: 같은 조건에서 일상/출근/데이트/운동 1
   assert.ok(work.outfits[0].reasons.some((r) => r.includes('출근 룩 가중치')));
   const date = recommendVirtualTpo(weather, { ...profile, tpo: 'date' });
   assert.ok(date.outfits[0].reasons.some((r) => r.includes('데이트 룩 가중치')));
+});
+
+
+import { genderLabel, genderItemPoints, genderAdjustment, recommendVirtualOutfits as recommendVirtualGender } from '../engine.js';
+
+test('성별 가중치: 여성복/남성복 소분류 선호 (하드 제외 없음)', () => {
+  const cardigan = { subCategory: '가디건', category: '상의', colorName: '그레이', hex: '#7d7d7d' };
+  const flare = { subCategory: '플레어 데님', category: '하의', colorName: '데님', hex: '#2e4a6b' };
+  const work = { subCategory: '워크자켓', category: '아우터', colorName: '카키', hex: '#5a5b3a' };
+  assert.equal(genderLabel('female'), '여성복');
+  assert.equal(genderLabel('male'), '남성복');
+  assert.ok(genderItemPoints(cardigan, 'female') > genderItemPoints(cardigan, 'male'));
+  assert.ok(genderItemPoints(flare, 'female') > 0);
+  assert.ok(genderItemPoints(flare, 'male') < 0);
+  assert.ok(genderItemPoints(work, 'male') > 0);
+  assert.ok(genderItemPoints(work, 'female') < 0);
+  const many = Array(10).fill(cardigan);
+  assert.ok(genderAdjustment(many, 'female').points <= 6);
+  assert.ok(genderAdjustment(many, 'female').reasons.some((r) => r.includes('여성복 룩 가중치')));
+});
+
+test('여성복+나이대 추천: 성별·나이대 극단에서 상위 조합이 달라진다', () => {
+  const weather = { temp: 2, feelsLike: 0, precipProb: 10, humidity: 40 };
+  const top12 = (profile) => {
+    let state = null; const out = [];
+    for (let page = 0; page < 4; page++) {
+      const r = recommendVirtualGender(weather, profile, { state });
+      state = r.state; out.push(...r.outfits);
+    }
+    return out;
+  };
+  const female30 = top12({ typeKey: 'autumn-deep', gender: 'female', ageGroup: '30s' });
+  const male30 = top12({ typeKey: 'autumn-deep', gender: 'male', ageGroup: '30s' });
+  const femaleTeen = top12({ typeKey: 'autumn-deep', gender: 'female', ageGroup: 'teens' });
+  const femaleSenior = top12({ typeKey: 'autumn-deep', gender: 'female', ageGroup: '50plus' });
+  const overlap = (a, b) => {
+    const keys = new Set(a.map((o) => o.key));
+    return b.filter((o) => keys.has(o.key)).length;
+  };
+  // 성별만 바꿔도 상위 12개가 대부분 달라져야 한다 (이전에는 12/12 동일).
+  assert.ok(overlap(female30, male30) <= 4, `성별 겹침 ${overlap(female30, male30)}/12`);
+  assert.notEqual(female30[0].key, male30[0].key);
+  // 여성복에서도 나이대 극단은 확실히 갈린다.
+  assert.equal(overlap(femaleTeen, femaleSenior), 0);
+  const femaleSubs = female30.flatMap((o) => o.items.map((i) => i.subCategory));
+  assert.ok(!femaleSubs.includes('워크자켓'), femaleSubs.join(','));
 });

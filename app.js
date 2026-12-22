@@ -1,10 +1,10 @@
 import {
   PERSONAL_TYPES, recommendVirtualOutfits, serializeOutfit, deserializeSavedOutfit,
   classifyPersonalColor, rgbToHex, silhouetteSvg, garmentPhotoSvg,
-  normalizeGender, recommendPerfume, PERFUME_TPO, normalizeExclusions, normalizeWishlist,
+  normalizeGender, genderLabel, recommendPerfume, PERFUME_TPO, normalizeExclusions, normalizeWishlist,
   PERSONAL_QUIZ, inferPersonalType, normalizeAgeGroup, ageGroupLabel,
   normalizeOutfitTpo, outfitTpoLabel,
-} from './engine.js?v=19';
+} from './engine.js?v=20';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=3';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
@@ -792,7 +792,7 @@ function setGender(gender) {
   profile = { ...profile, gender: normalizeGender(gender) };
   saveJson('wardrobe-profile', profile);
   renderAll();
-  toast(profile.gender === 'female' ? '여성복 사진으로 변경' : '남성복 사진으로 변경');
+  toast(`${genderLabel(profile.gender)} 룩으로 추천`);
 }
 document.querySelectorAll('.gender-btn').forEach((b) => {
   b.addEventListener('click', () => setGender(b.dataset.gender));
@@ -823,9 +823,11 @@ function renderProfile() {
   const isSet = Boolean(PERSONAL_TYPES[profile.typeKey]) && profile.typeKey !== 'deep-dark-common';
   const current = isSet ? PERSONAL_TYPES[profile.typeKey] : PERSONAL_TYPES['deep-dark-common'];
   const chip = $('profile-chip');
-  chip.textContent = isSet ? current.label : '퍼스널컬러 선택';
+  chip.textContent = [genderLabel(profile.gender),
+    profile.ageGroup ? ageGroupLabel(profile.ageGroup) : null,
+    isSet ? current.label : '퍼스널컬러 선택'].filter(Boolean).join(' · ');
   chip.classList.toggle('unset', !isSet);
-  chip.setAttribute('aria-label', isSet ? `퍼스널 컬러 ${current.label}, 눌러서 변경` : '퍼스널컬러 선택하기');
+  chip.setAttribute('aria-label', `현재 프로필 ${chip.textContent}, 눌러서 변경`);
   $('profile-summary').innerHTML = `
     <div class="profile-summary-head">
       <strong>${isSet ? current.label : '타입 미선택'}</strong>
