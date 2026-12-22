@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon.svg">
-<link rel="stylesheet" href="styles.css?v=34">
+<link rel="stylesheet" href="styles.css?v=35">
 </head>
 <body>
 <main id="main">
@@ -95,6 +95,14 @@
         </div>
       </div>
       <p class="muted">나이대에 맞는 룩(캐주얼·클래식 등)에 가중치를 줍니다. 선택 안 함이면 전체 기준으로 추천합니다.</p>
+      <div class="profile-row"><span>밝기 보정</span>
+        <div class="brightness-toggle" role="group" aria-label="밝기 보정">
+          <button class="chip-btn brightness-btn" data-brightness="bright" type="button">밝게</button>
+          <button class="chip-btn brightness-btn" data-brightness="default" type="button">기본</button>
+          <button class="chip-btn brightness-btn" data-brightness="calm" type="button">차분하게</button>
+        </div>
+      </div>
+      <p class="muted">타입 경계에 걸칠 때 미세 조정합니다. 흰끼 들어간 색이 잘 받으면 <strong>밝게</strong>, 깊고 차분한 색이 잘 받으면 <strong>차분하게</strong>를 고르세요.</p>
     </div>
 
     <h2 class="section-title">내 타입 찾기</h2>
@@ -164,6 +172,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=34"></script>
+<script type="module" src="app.js?v=35"></script>
 </body>
 </html>

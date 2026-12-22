@@ -1028,6 +1028,73 @@ export function ageAdjustment(items, ageGroup) {
   return { points, reasons };
 }
 
+/** Brightness fine-tuning for type-boundary cases (e.g. diagnosed
+ * 봄 브라이트 but white-tinted colors suit better). 'default' = no shift. */
+export const BRIGHTNESS_OPTIONS = [
+  { key: 'bright', label: '밝게' },
+  { key: 'default', label: '기본' },
+  { key: 'calm', label: '차분하게' },
+];
+export function normalizeBrightness(brightness) {
+  return brightness === 'bright' || brightness === 'calm' ? brightness : 'default';
+}
+export function brightnessLabel(brightness) {
+  return BRIGHTNESS_OPTIONS.find((b) => b.key === normalizeBrightness(brightness)).label;
+}
+
+/**
+ * Brightness points for one item, from the item color's own lightness —
+ * not a palette-hex shift (item colors are a fixed pool, so moving the
+ * palette would still match the same items). Face-near pieces weigh most.
+ * 밝게: light tints + light neutrals up, vivid primaries + black base down.
+ * 차분하게: deep/calm colors up, pale pastels + bright neutrals down.
+ */
+export function brightnessItemPoints(item, brightness) {
+  const key = normalizeBrightness(brightness);
+  if (key === 'default' || !item) return 0;
+  const hsl = hexToHsl(item.hex);
+  if (!hsl) return 0;
+  const slotWeight = ['아우터', '상의', '목도리'].includes(item.category) ? 1
+    : item.category === '하의' ? 0.6 : 0.4;
+  let pts;
+  if (key === 'bright') {
+    pts = isAccentItem(item)
+      ? (hsl.l - 0.45) * 8 - (isHighChroma(item.hex) ? 1.5 : 0)
+      : (hsl.l - 0.5) * 3.5;
+  } else {
+    pts = isAccentItem(item)
+      ? (0.5 - hsl.l) * 6 + (hsl.s < 0.45 ? 0.5 : 0) - (hsl.l > 0.7 ? 1 : 0)
+      : (0.45 - hsl.l) * 3;
+  }
+  return pts * slotWeight;
+}
+
+/**
+ * Point color the brightness setting specifically welcomes even when it is
+ * outside the type palette: white-tinted accents for 밝게, deep accents
+ * for 차분하게. Used to widen the candidate pool and grant partial
+ * personal-color credit, so e.g. 봄 브라이트 + 밝게 can actually surface
+ * 코랄/하늘색 points instead of only the palette's vivid colors.
+ */
+export function brightnessPointEligible(item, brightness) {
+  const key = normalizeBrightness(brightness);
+  if (key === 'default' || !item || !isAccentItem(item)) return false;
+  const hsl = hexToHsl(item.hex);
+  if (!hsl) return false;
+  return key === 'bright' ? hsl.l >= 0.65 : hsl.l <= 0.32;
+}
+
+/** Total brightness adjustment for a combination, capped at ±6. */
+export function brightnessAdjustment(items, brightness) {
+  const key = normalizeBrightness(brightness);
+  if (key === 'default') return { points: 0, reasons: [] };
+  const raw = items.reduce((sum, i) => sum + brightnessItemPoints(i, key), 0);
+  const points = Math.round(Math.max(-6, Math.min(6, raw)));
+  const reasons = points
+    ? [`밝기 보정(${brightnessLabel(key)}) ${points > 0 ? '+' : ''}${points}`] : [];
+  return { points, reasons };
+}
+
 /** Outfit purpose (TPO) choices. Keys match PERFUME_TPO so the perfume
  * purpose can follow the outfit purpose (운동 -> 운동 후, 데이트 -> 데이트·공연). */
 export const OUTFIT_TPO = [
@@ -1292,12 +1359,13 @@ function recencyScore(items, now) {
  * colors only subtract. Face-near base tone (warm/cool) nudges the rest,
  * so the score varies instead of saturating at the cap.
  */
-export function personalScoreFor(items, typeKey) {
+export function personalScoreFor(items, typeKey, brightness = null) {
   const face = items.filter((i) => ['아우터', '상의', '목도리'].includes(i.category));
   const accents = items.filter((i) => isAccentItem(i));
   const accentColors = new Set(accents.map((i) => i.colorName));
   const facePaletteAccent = face.some((i) => isAccentItem(i) && paletteColorOf(i, typeKey));
-  const anyPaletteAccent = accents.some((i) => paletteColorOf(i, typeKey));
+  const anyPaletteAccent = accents.some((i) => paletteColorOf(i, typeKey))
+    || face.some((i) => brightnessPointEligible(i, brightness));
   const toneAdj = Math.max(-3, Math.min(3,
     face.filter((i) => !isAccentItem(i)).reduce((sum, i) => sum + baseToneAdj(i.colorName, typeKey), 0)));
   const pointBonus = facePaletteAccent ? 8 : anyPaletteAccent ? 6 : accentColors.size ? 2 : 3;
@@ -1312,7 +1380,7 @@ export function scoreOutfit(items, weather, profile = {}, now = Date.now()) {
   // Personal color /20: the point color (and face-near base tone) carries
   // the palette; filling every slot with palette colors earns nothing extra.
   const typeKey = PERSONAL_TYPES[profile.typeKey] ? profile.typeKey : 'deep-dark-common';
-  const personal = personalScoreFor(items, typeKey);
+  const personal = personalScoreFor(items, typeKey, profile.brightness);
   const point = items.find((i) => isAccentItem(i));
   if (point && paletteColorOf(point, typeKey)) {
     reasons.push(`${PERSONAL_TYPES[typeKey].label} 팔레트 포인트: ${point.colorName}`);
@@ -1410,6 +1478,7 @@ export function scoreShoe(shoe, outfitItems, weather, profile = {}, now = Date.n
   score += ageItemPoints(shoe, profile.ageGroup) * 1.5;
   score += genderItemPoints(shoe, profile.gender) * 2;
   score += tpoItemPoints(shoe, profile.tpo) * 2.5;
+  score += brightnessItemPoints(shoe, profile.brightness) * 1.5;
   if (!shoe.lastWornAt) score += 2;
   else {
     const days = (now - new Date(shoe.lastWornAt).getTime()) / 86400000;
@@ -1642,7 +1711,7 @@ function sameToneFamily(a, b) {
  * points, so e.g. a single coat (5) with leather sneakers (2) stays
  * recommendable. Returns { points, reasons, details }.
  */
-export function outfitRuleAdjustment(items, weather = null, ageGroup = null, tpo = null, gender = null) {
+export function outfitRuleAdjustment(items, weather = null, ageGroup = null, tpo = null, gender = null, brightness = null) {
   const reasons = [];
   const details = {};
   let points = 0;
@@ -1729,6 +1798,10 @@ export function outfitRuleAdjustment(items, weather = null, ageGroup = null, tpo
   details.tpoPoints = purpose.points;
   points += purpose.points;
   reasons.push(...purpose.reasons);
+  const bright = brightnessAdjustment(items, brightness);
+  details.brightnessPoints = bright.points;
+  points += bright.points;
+  reasons.push(...bright.reasons);
   // Rain for shoe/belt only: core pieces already counted in weather score.
   const rainExtras = items.filter((i) => ['신발', '액세서리'].includes(i.category));
   const rain = rainAdjustment(rainExtras, weather, { strongReason: false });
@@ -1998,7 +2071,20 @@ export function virtualCandidates(weather, profile = {}, exclusions = null) {
   // a point can live (outer/top/mid/scarf). Bottoms/shoes/belts are base.
   const basePool = BASE_COLOR_NAMES.filter((n) => !DENIM_COLOR_SET.has(n) || n === '에크루');
   const paletteAccents = paletteNames.filter((n) => ACCENT_COLOR_SET.has(n));
-  const accentPool = paletteAccents.length ? paletteAccents : ['버건디'];
+  // Brightness setting widens the point pool: white-tinted accents for
+  // 밝게, deep accents for 차분하게, even outside the type palette.
+  const typeGroup = PERSONAL_TYPES[typeKey].group;
+  const wantTone = typeGroup.startsWith('봄') || typeGroup.startsWith('가을')
+    || typeKey === 'warm-neutral' ? 'warm'
+    : typeGroup.startsWith('여름') || typeGroup.startsWith('겨울')
+      || typeKey === 'cool-neutral' ? 'cool' : null;
+  const brightnessAccents = VIRTUAL_COLORS
+    .filter((c) => (!wantTone || c.tone === wantTone)
+      && brightnessPointEligible(
+        { category: '상의', colorName: c.name, hex: c.hex }, profile.brightness))
+    .map((c) => c.name);
+  const accentPool = union(paletteAccents, brightnessAccents).length
+    ? union(paletteAccents, brightnessAccents) : ['버건디'];
   const colorPools = {
     '아우터': union(basePool, accentPool).filter((n) => n !== '화이트'),
     '상의': union(basePool, accentPool),
@@ -2120,6 +2206,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
     accent: isAccentItem(item) ? 1 : 0,
     agePts: ageItemPoints(item, profile.ageGroup),
     genderPts: genderItemPoints(item, profile.gender),
+    brightPts: brightnessItemPoints(item, profile.brightness),
     tpoPts: tpoItemPoints(item, tpo),
     rainPts: rainItemPoints(item, weather),
     toneAdj: baseToneAdj(item.colorName, typeKey),
@@ -2179,10 +2266,12 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
         const accentWraps = coreWraps.filter((w) => w.accent);
         const accentColorSet = new Set(accentWraps.map((w) => w.item.colorName));
         const facePaletteAccent = [outer, top].some((w) => w && w.accent && w.palette);
+        const faceBrightnessAccent = [outer, top].some((w) => w
+          && brightnessPointEligible(w.item, profile.brightness));
         const toneAdj = Math.max(-3, Math.min(3,
           [outer, top].filter((w) => w && !w.accent).reduce((sum, w) => sum + w.toneAdj, 0)));
         const personal = Math.max(0, Math.min(20, 9
-          + (facePaletteAccent ? 8 : accentColorSet.size ? 2 : 3)
+          + (facePaletteAccent ? 8 : faceBrightnessAccent ? 6 : accentColorSet.size ? 2 : 3)
           + toneAdj - Math.max(0, accentColorSet.size - 1) * 4));
         const warmthSum = (outer?.item.warmth || 0) + top.item.warmth + bottom.item.warmth
           + (scarfAttach ? 2 : 0);
@@ -2232,6 +2321,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
           - coreWraps.reduce((sum, w) => sum + Math.min(subUse[w.item.subCategory] || 0, 6), 0) * 1.2
           + Math.max(-10, Math.min(10, coreWraps.reduce((sum, w) => sum + w.agePts, 0))) * 1.8
           + Math.max(-6, Math.min(6, coreWraps.reduce((sum, w) => sum + w.genderPts, 0))) * 2.2
+          + Math.max(-6, Math.min(6, coreWraps.reduce((sum, w) => sum + w.brightPts, 0))) * 2.2
           + Math.max(-10, Math.min(10, coreWraps.reduce((sum, w) => sum + w.tpoPts, 0)
             + (tpo === 'date' && accentColorSet.size === 1 ? 3 : 0))) * 2.2;
         adjusted += coreWraps.reduce((sum, w) => sum + w.rainPts, 0) * 1.2;
@@ -2298,6 +2388,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
     const pairAvg = coreItems.reduce((sum, i) => sum + pairHarmony(cand, i), 0) / coreItems.length;
     let score = pairAvg * 6 + ageItemPoints(cand, profile.ageGroup) * 1.5
       + genderItemPoints(cand, profile.gender) * 2
+      + brightnessItemPoints(cand, profile.brightness) * 1.5
       + tpoItemPoints(cand, tpo) * 3
       + rainItemPoints(cand, weather) * 1.5
       - (coreItems.some((i) => i.colorName === cand.colorName) ? 2 : 0)
@@ -2340,7 +2431,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
     const scoredItems = [c.outer?.item, mid, c.top.item, c.bottom.item, scarf].filter(Boolean);
     const scored = scoreOutfit(scoredItems, weather, profile, now);
     const harmony = virtualHarmony(scoredItems);
-    const personal = personalScoreFor(scoredItems, typeKey);
+    const personal = personalScoreFor(scoredItems, typeKey, profile.brightness);
     // Base+point summary first; drop the generic palette-count reason.
     const accentItems = scoredItems.filter((i) => isAccentItem(i));
     const accentColors = [...new Set(accentItems.map((i) => i.colorName))];
@@ -2390,6 +2481,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
         }
         score += ageItemPoints(cand, profile.ageGroup);
         score += genderItemPoints(cand, profile.gender);
+        score += brightnessItemPoints(cand, profile.brightness);
         score += tpoItemPoints(cand, tpo);
         score += rainItemPoints(cand, weather) * 1.5;
         score -= (usedBelt.get(cand.id) || 0) * 3;
@@ -2403,7 +2495,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
         reasons.push(`벨트: ${belt.name} (신발 톤 연동)`);
       }
     }
-    const rules = outfitRuleAdjustment(items, weather, profile.ageGroup, tpo, profile.gender);
+    const rules = outfitRuleAdjustment(items, weather, profile.ageGroup, tpo, profile.gender, profile.brightness);
     reasons.push(...rules.reasons);
     const breakdown = { ...scored.breakdown, harmony, personal, rules: rules.points };
     const total = Math.max(0, Math.min(100,

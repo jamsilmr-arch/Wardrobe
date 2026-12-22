@@ -1137,6 +1137,7 @@ test('UI 배선: 정적 버튼/칩 전부에 클릭 리스너가 있다', () => 
     ['tpo-btn', /querySelectorAll\('\.tpo-btn'\)\.forEach\(\(b\) => b\.addEventListener\('click'/],
     ['gender-btn', /querySelectorAll\('\.gender-btn'\)/],
     ['age-btn', /querySelectorAll\('\.age-btn'\)/],
+    ['brightness-btn', /querySelectorAll\('\.brightness-btn'\)\.forEach\(\(b\) => b\.addEventListener\('click'/],
     ['quiz-start', /\$\('quiz-start'\)\.addEventListener\('click'/],
     ['face-file', /\$\('face-file'\)\.addEventListener\('change'/],
     ['analyze-btn', /\$\('analyze-btn'\)\.addEventListener\('click'/],
@@ -1194,4 +1195,69 @@ test('강수 90%: 비 약한 아이템이 상위 12개에서 사라지고 후보
   for (const weak of ['가죽자켓', '청자켓', '캔버스 스니커즈', '스웨이드벨트']) {
     assert.ok(!candSubs.includes(weak), `후보 풀 ${weak}`);
   }
+});
+
+import {
+  normalizeBrightness, brightnessItemPoints, brightnessAdjustment,
+  brightnessPointEligible, hexToHsl, isAccentItem,
+} from '../engine.js';
+
+test('밝기 보정: 기본은 무반영, 밝게/차분하게 방향과 캡', () => {
+  assert.equal(normalizeBrightness(undefined), 'default');
+  assert.equal(normalizeBrightness('bogus'), 'default');
+  const mk = (category, colorName, hex) => ({ category, subCategory: '라운드넥 니트', colorName, hex });
+  const coral = mk('상의', '코랄', '#f08080');
+  const orange = mk('상의', '오렌지', '#e67e22');
+  const burgundy = mk('상의', '버건디', '#6e1423');
+  const cream = mk('아우터', '크림', '#f3ead8');
+  const black = mk('아우터', '블랙', '#111111');
+  assert.equal(brightnessItemPoints(coral, 'default'), 0);
+  // 밝게: 흰끼 포인트·밝은 베이스 가점, 쨍한 원색·블랙 베이스 감점
+  assert.ok(brightnessItemPoints(coral, 'bright') > brightnessItemPoints(orange, 'bright'));
+  assert.ok(brightnessItemPoints(cream, 'bright') > 0);
+  assert.ok(brightnessItemPoints(black, 'bright') < 0);
+  // 차분하게: 반대 방향
+  assert.ok(brightnessItemPoints(burgundy, 'calm') > brightnessItemPoints(coral, 'calm'));
+  assert.ok(brightnessItemPoints(black, 'calm') > 0);
+  assert.ok(brightnessItemPoints(cream, 'calm') < 0);
+  // 후보 풀 확장 자격: 밝게=흰끼 포인트, 차분하게=딥 포인트
+  assert.ok(brightnessPointEligible(coral, 'bright'));
+  assert.ok(!brightnessPointEligible(orange, 'bright'));
+  assert.ok(brightnessPointEligible(burgundy, 'calm'));
+  // 총합 캡 ±6 + 이유 문구
+  const many = Array.from({ length: 8 }, () => cream);
+  const adj = brightnessAdjustment(many, 'bright');
+  assert.equal(adj.points, 6);
+  assert.match(adj.reasons[0], /밝기 보정\(밝게\) \+6/);
+  assert.deepEqual(brightnessAdjustment(many, 'default'), { points: 0, reasons: [] });
+});
+
+test('밝기 보정 추천: 봄 브라이트 밝게>기본>차분하게 포인트 명도, 겹침 없음', () => {
+  const weather = { temp: 12, feelsLike: 11, precipProb: 10, humidity: 50 };
+  const run = (brightness) => recommendVirtualOutfits(weather,
+    { typeKey: 'spring-bright', gender: 'female', ageGroup: '30s', tpo: 'daily', brightness },
+    { limit: 12 }).outfits;
+  const pointAvgL = (outfits) => {
+    const accents = outfits.flatMap((o) => o.items.filter((i) => isAccentItem(i)));
+    return accents.reduce((s, i) => s + hexToHsl(i.hex).l, 0) / accents.length;
+  };
+  const bright = run('bright'), base = run('default'), calm = run('calm');
+  assert.ok(pointAvgL(bright) > pointAvgL(base) + 0.1,
+    `bright ${pointAvgL(bright)} vs default ${pointAvgL(base)}`);
+  assert.ok(pointAvgL(calm) < pointAvgL(base) - 0.05,
+    `calm ${pointAvgL(calm)} vs default ${pointAvgL(base)}`);
+  const keys = (o) => new Set(o.map((x) => x.key));
+  const overlap = (a, b) => [...keys(a)].filter((k) => keys(b).has(k)).length;
+  assert.equal(overlap(bright, base), 0);
+  assert.equal(overlap(calm, base), 0);
+  // 밝게에서는 흰끼 포인트(코랄)가 실제로 등장하고 이유 문구가 붙는다
+  assert.ok(bright.some((o) => o.items.some((i) => i.colorName === '코랄')));
+  assert.ok(bright.filter((o) => o.reasons.some((r) => r.includes('밝기 보정(밝게)'))).length >= 10);
+  assert.ok(calm.filter((o) => o.reasons.some((r) => r.includes('밝기 보정(차분하게)'))).length >= 10);
+  // 가을 웜 딥에서도 같은 방향
+  const autumn = (brightness) => recommendVirtualOutfits(weather,
+    { typeKey: 'autumn-deep', gender: 'female', ageGroup: '30s', tpo: 'daily', brightness },
+    { limit: 12 }).outfits;
+  assert.ok(pointAvgL(autumn('bright')) > pointAvgL(autumn('default')));
+  assert.ok(pointAvgL(autumn('calm')) < pointAvgL(autumn('default')));
 });

@@ -444,6 +444,8 @@ button.outfit-item.excludable .name { display: block; }
 .profile-row-age { align-items: flex-start; }
 .age-toggle { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .age-toggle .age-btn { min-height: 40px; }
+.brightness-toggle { display: inline-flex; gap: 6px; }
+.brightness-toggle .brightness-btn { min-height: 40px; }
 .profile-summary-head {
   display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
 }

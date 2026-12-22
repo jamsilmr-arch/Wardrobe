@@ -3,8 +3,9 @@ import {
   classifyPersonalColor, rgbToHex, silhouetteSvg, garmentPhotoSvg,
   normalizeGender, genderLabel, recommendPerfume, PERFUME_TPO, normalizeExclusions, normalizeWishlist,
   PERSONAL_QUIZ, inferPersonalType, normalizeAgeGroup, ageGroupLabel,
+  normalizeBrightness, brightnessLabel,
   normalizeOutfitTpo, outfitTpoLabel,
-} from './engine.js?v=21';
+} from './engine.js?v=22';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=3';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
@@ -28,6 +29,7 @@ function normalizeProfile(p) {
     typeKey: (p && p.typeKey) || 'deep-dark-common',
     gender: normalizeGender(p && p.gender),
     ageGroup: normalizeAgeGroup(p && p.ageGroup),
+    brightness: normalizeBrightness(p && p.brightness),
   };
 }
 let profile = normalizeProfile(loadJson('wardrobe-profile', null));
@@ -188,7 +190,7 @@ const BREAKDOWN_LABELS = [
 // Refresh exclusion resets whenever weather or profile changes.
 function recommendationSignature() {
   return [weather.temp, weather.feelsLike, weather.precipProb, weather.humidity,
-    profile.typeKey, profile.gender, profile.ageGroup, outfitTpo,
+    profile.typeKey, profile.gender, profile.ageGroup, profile.brightness, outfitTpo,
     exclusions.subs.join(','), exclusions.items.join(',')].join('|');
 }
 
@@ -840,6 +842,16 @@ document.querySelectorAll('.age-btn').forEach((b) => {
   b.addEventListener('click', () => setAgeGroup(b.dataset.age));
 });
 
+function setBrightness(brightness) {
+  profile = { ...profile, brightness: normalizeBrightness(brightness) };
+  saveJson('wardrobe-profile', profile);
+  renderAll();
+  toast(profile.brightness === 'default'
+    ? '밝기 보정 해제 — 타입 기준 추천'
+    : `밝기 보정(${brightnessLabel(profile.brightness)})으로 추천`);
+}
+document.querySelectorAll('.brightness-btn').forEach((b) => b.addEventListener('click', () => setBrightness(b.dataset.brightness)));
+
 function renderProfile() {
   document.querySelectorAll('.gender-btn').forEach((b) => {
     const active = b.dataset.gender === profile.gender;
@@ -852,18 +864,25 @@ function renderProfile() {
     b.classList.toggle('active', active);
     b.setAttribute('aria-pressed', String(active));
   });
+  document.querySelectorAll('.brightness-btn').forEach((b) => {
+    const active = b.dataset.brightness === profile.brightness;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-pressed', String(active));
+  });
   const isSet = Boolean(PERSONAL_TYPES[profile.typeKey]) && profile.typeKey !== 'deep-dark-common';
   const current = isSet ? PERSONAL_TYPES[profile.typeKey] : PERSONAL_TYPES['deep-dark-common'];
   const chip = $('profile-chip');
   chip.textContent = [genderLabel(profile.gender),
     profile.ageGroup ? ageGroupLabel(profile.ageGroup) : null,
-    isSet ? current.label : '퍼스널컬러 선택'].filter(Boolean).join(' · ');
+    isSet ? current.label : '퍼스널컬러 선택',
+    profile.brightness !== 'default' ? brightnessLabel(profile.brightness) : null,
+  ].filter(Boolean).join(' · ');
   chip.classList.toggle('unset', !isSet);
   chip.setAttribute('aria-label', `현재 프로필 ${chip.textContent}, 눌러서 변경`);
   $('profile-summary').innerHTML = `
     <div class="profile-summary-head">
       <strong>${isSet ? current.label : '타입 미선택'}</strong>
-      <span class="muted">${profile.gender === 'female' ? '여성복' : '남성복'} · ${ageGroupLabel(profile.ageGroup)}</span>
+      <span class="muted">${profile.gender === 'female' ? '여성복' : '남성복'} · ${ageGroupLabel(profile.ageGroup)}${profile.brightness !== 'default' ? ` · 밝기 ${brightnessLabel(profile.brightness)}` : ''}</span>
     </div>
     ${isSet ? `<div class="swatches">${current.palette.map((c) =>
       `<div class="swatch"><div style="background:${c.hex}"></div>${c.label}</div>`).join('')}</div>`
