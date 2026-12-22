@@ -1152,6 +1152,16 @@ test('UI 배선: 정적 버튼/칩 전부에 클릭 리스너가 있다', () => 
   assert.match(app, /룩으로 추천/);
 });
 
+test('UI 레이아웃: 프로필 라벨 가로 고정 + 팔레트 스와치 5열 균등', () => {
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  // 나이대 등 라벨이 버튼 묶음에 눌려 세로로 줄바꿈되지 않는다
+  assert.match(css, /\.profile-row > span \{[^}]*flex: 0 0 auto;[^}]*white-space: nowrap;/);
+  assert.match(css, /\.age-toggle \{[^}]*flex: 1 1 auto;[^}]*min-width: 0;/);
+  // 스와치 간격은 색상 이름 길이와 무관하게 일정하다
+  assert.match(css, /\.swatches \{[^}]*display: grid;[^}]*grid-template-columns: repeat\(5, minmax\(0, 1fr\)\);[^}]*gap: 8px;/);
+  assert.match(css, /\.swatch div \{[^}]*width: 100%;[^}]*aspect-ratio: 1;/);
+});
+
 import { rainFactor, rainItemPoints } from '../engine.js';
 
 test('강수 단계: 40% 미만 무반영, 단계별 강도, 실제 강수는 최대', () => {

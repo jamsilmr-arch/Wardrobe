@@ -260,9 +260,10 @@ button.outfit-item.excludable .name { display: block; }
   background: var(--surface-2); border-left: 4px solid var(--burgundy-bright);
   line-height: 1.65; font-size: 14px;
 }
-.swatches { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
-.swatch { text-align: center; font-size: 11px; color: var(--muted); }
-.swatch div { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--border); margin-bottom: 4px; }
+/* 팔레트 5색: 이름 길이에 따라 열 너비가 달라지지 않게 5열 균등 grid */
+.swatches { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
+.swatch { min-width: 0; text-align: center; font-size: 11px; line-height: 1.35; color: var(--muted); word-break: keep-all; }
+.swatch div { width: 100%; aspect-ratio: 1; border-radius: 10px; border: 1px solid var(--border); margin-bottom: 4px; box-sizing: border-box; }
 
 /* bottom nav + modal (modal above nav) */
 .bottom-nav {
@@ -383,6 +384,7 @@ button.outfit-item.excludable .name { display: block; }
   display: flex; align-items: center; justify-content: space-between;
   gap: 12px; margin: 10px 0; font-size: 14px;
 }
+.gender-row > span { flex: 0 0 auto; white-space: nowrap; }
 .gender-toggle { display: inline-flex; gap: 6px; }
 .gender-toggle .gender-btn { min-width: 72px; min-height: 40px; }
 
@@ -441,10 +443,16 @@ button.outfit-item.excludable .name { display: block; }
   display: flex; align-items: center; justify-content: space-between;
   gap: 12px; margin: 14px 0 4px; font-size: 14px;
 }
+/* 라벨은 버튼 묶음에 눌려 한 글자씩 줄바꿈되지 않게 고정 */
+.profile-row > span { flex: 0 0 auto; white-space: nowrap; }
+.profile-row .chip-btn { white-space: nowrap; }
 .profile-row-age { align-items: flex-start; }
-.age-toggle { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.profile-row-age > span { padding-top: 10px; }
+.age-toggle { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .age-toggle .age-btn { min-height: 40px; }
-.brightness-toggle { display: inline-flex; gap: 6px; }
+.gender-toggle, .brightness-toggle {
+  display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; min-width: 0;
+}
 .brightness-toggle .brightness-btn { min-height: 40px; }
 .profile-summary-head {
   display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
