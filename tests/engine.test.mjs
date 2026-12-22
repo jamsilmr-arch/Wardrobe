@@ -1121,3 +1121,32 @@ test('여성복+나이대 추천: 성별·나이대 극단에서 상위 조합�
   const femaleSubs = female30.flatMap((o) => o.items.map((i) => i.subCategory));
   assert.ok(!femaleSubs.includes('워크자켓'), femaleSubs.join(','));
 });
+
+import { readFileSync } from 'node:fs';
+
+test('UI 배선: 정적 버튼/칩 전부에 클릭 리스너가 있다', () => {
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  // index.html의 정적 인터랙티브 요소 -> app.js 리스너 등록 패턴
+  const wiring = [
+    ['nav-btn', /querySelectorAll\('\.nav-btn'\)\.forEach\(\(b\) => b\.addEventListener\('click'/],
+    ['profile-chip', /\$\('profile-chip'\)\.addEventListener\('click'/],
+    ['w-refresh', /\$\('w-refresh'\)\.addEventListener\('click'/],
+    ['outfit-tpo-btn', /querySelectorAll\('\.outfit-tpo-btn'\)\.forEach\(\(b\) => b\.addEventListener\('click'/],
+    ['outfit-refresh', /\$\('outfit-refresh'\)\.addEventListener\('click'/],
+    ['tpo-btn', /querySelectorAll\('\.tpo-btn'\)\.forEach\(\(b\) => b\.addEventListener\('click'/],
+    ['gender-btn', /querySelectorAll\('\.gender-btn'\)/],
+    ['age-btn', /querySelectorAll\('\.age-btn'\)/],
+    ['quiz-start', /\$\('quiz-start'\)\.addEventListener\('click'/],
+    ['face-file', /\$\('face-file'\)\.addEventListener\('change'/],
+    ['analyze-btn', /\$\('analyze-btn'\)\.addEventListener\('click'/],
+    ['sample-reset', /\$\('sample-reset'\)\.addEventListener\('click'/],
+  ];
+  for (const [name, pattern] of wiring) {
+    assert.ok(html.includes(name), `index.html에 ${name} 없음`);
+    assert.match(app, pattern, `${name} 리스너 누락`);
+  }
+  // 목적 칩 클릭 시 향수 목적 연동 + 토스트 피드백
+  assert.match(app, /outfitTpo = next;\s+perfumeTpo = next;/);
+  assert.match(app, /룩으로 추천/);
+});

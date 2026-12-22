@@ -397,6 +397,31 @@ function renderRecommendations() {
   }
 }
 
+// Outfit purpose chips: change the purpose, sync the perfume purpose to
+// the same key (daily/work/date/workout), and re-recommend both.
+document.querySelectorAll('.outfit-tpo-btn').forEach((b) => b.addEventListener('click', () => {
+  const next = normalizeOutfitTpo(b.dataset.tpo);
+  if (next === outfitTpo) return;
+  outfitTpo = next;
+  perfumeTpo = next;
+  perfumeRotate = 0;
+  renderRecommendations();
+  renderPerfume();
+  toast(`${outfitTpoLabel(outfitTpo)} 룩으로 추천`);
+}));
+
+// Refresh: replace the carousel with the next page. outfitPageState keeps
+// the cumulative exclusion, so already-shown combinations stay out; the
+// perfume family rotates along with the new combinations.
+$('outfit-refresh').addEventListener('click', () => {
+  loadedOutfits = [];
+  outfitCarouselIndex = 0;
+  perfumeRotate += 1;
+  renderRecommendations();
+  renderPerfume();
+  toast('새 조합으로 추천');
+});
+
 function persistSavedOutfits() {
   saveJson(SAVED_KEY, savedOutfits.map((s) => serializeOutfit(
     { key: s.id, total: s.score, items: s.items }, s.savedAt || undefined,

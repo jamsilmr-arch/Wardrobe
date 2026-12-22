@@ -122,9 +122,13 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
 .outfit-actions .detail-toggle { flex: 0 0 auto; }
 .carousel-indicator {
   display: flex; align-items: center; justify-content: center; gap: 10px;
-  margin: 8px 0 2px;
+  margin: 8px 0 2px; min-height: 36px;
 }
-.carousel-count { font-size: 12px; color: var(--muted); }
+/* Fixed width so digit changes (9번째 -> 10번째) never shift the arrows. */
+.carousel-count {
+  font-size: 12px; color: var(--muted); flex: none;
+  width: 88px; text-align: center; font-variant-numeric: tabular-nums;
+}
 .outfit-card { border-left: 4px solid var(--burgundy); }
 .outfit-head { display: flex; justify-content: space-between; align-items: baseline; }
 .outfit-score { font-size: 22px; font-weight: 800; color: #e50914; }
