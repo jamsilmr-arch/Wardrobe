@@ -1,6 +1,6 @@
 {
   "background_color": "#000000",
-  "description": "내 톤에 딱 맞는 코디 시뮬레이터",
+  "description": "코디·헤어·뷰티, 내 톤에 딱 맞는 스타일링",
   "display": "standalone",
   "icons": [
     {
@@ -11,9 +11,9 @@
     }
   ],
   "lang": "ko",
-  "name": "JHP 팔레트",
+  "name": "JHP All In One Style",
   "scope": "./",
-  "short_name": "JHP 팔레트",
+  "short_name": "JHP All In One Style",
   "start_url": "./index.html",
   "theme_color": "#000000"
 }

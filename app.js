@@ -8,15 +8,19 @@ import {
   BODY_SURVEY, normalizeBodyAnswers, diagnoseBodyType,
   attributeRanking, metalPatternAdvice, worstColors,
   normalizeSecondTypeKey, attributeAxisAdvice,
-} from './engine.js?v=45';
+} from './engine.js?v=46';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=4';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
   TEXTURE_LABELS, FINISH_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
-} from './hair.js?v=45';
-import { HAIR_PHOTOS } from './hair-photos.js?v=45';
+} from './hair.js?v=46';
+import { HAIR_PHOTOS } from './hair-photos.js?v=46';
+import {
+  BEAUTY_CONCERNS, BEAUTY_SURVEY, normalizeBeautyProfile, beautyAnsweredCount,
+  recommendBeauty,
+} from './beauty.js?v=46';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -67,6 +71,8 @@ let wishlist = normalizeWishlist(loadJson(WISHLIST_KEY, []));
 const HAIR_PROFILE_KEY = 'jhp-hair-profile';
 let hairProfile = normalizeHairProfile(loadJson(HAIR_PROFILE_KEY, null));
 let selectedHairId = null;
+const BEAUTY_PROFILE_KEY = 'jhp-beauty-profile';
+let beautyProfile = normalizeBeautyProfile(loadJson(BEAUTY_PROFILE_KEY, null));
 
 /* ---------- ui helpers ---------- */
 let toastTimer;
@@ -1024,6 +1030,7 @@ function renderProfile() {
     renderHair();
   }));
   renderBodySurvey();
+  renderBeauty();
 }
 
 
@@ -1077,6 +1084,7 @@ function renderHair() {
     hairProfile = normalizeHairProfile({ ...hairProfile, [b.dataset.hairKey]: b.dataset.hairValue });
     saveJson(HAIR_PROFILE_KEY, hairProfile);
     renderHair();
+    renderBeauty();
   }));
 
   const answered = hairProfileAnsweredCount(hairProfile);
@@ -1130,6 +1138,79 @@ $('hair-salon-copy').addEventListener('click', async () => {
     toast('주문 문장을 복사했어요');
   }
 });
+
+
+/* ---------- 뷰티 탭 ---------- */
+const DOWNTIME_LABELS = ['당일 일상 가능', '며칠 다운타임', '일주일 안팎 다운타임'];
+function beautyCardHtml(entry, rank, kind) {
+  const it = entry.item;
+  const meta = kind === 'procedure'
+    ? `<span>${DOWNTIME_LABELS[it.downtime]}</span><span>유지 ${esc(it.cycle)}</span>`
+    : `<span>${esc(it.step)}</span><span>${esc(it.ingredient)}</span>`;
+  const title = kind === 'procedure' ? it.name : `${it.brand} ${it.name}`;
+  const effect = kind === 'procedure' ? it.effect : it.feature;
+  return `<div class="card beauty-card">
+    <div class="hair-card-head">
+      <span class="hair-card-name">${rank}. ${esc(title)}</span>
+      <span class="hair-score">${entry.score}<small>점</small></span>
+    </div>
+    <div class="beauty-meta">${meta}</div>
+    <p class="beauty-effect">${esc(effect)}</p>
+    ${kind === 'procedure' ? `<p class="muted">주의: ${esc(it.caution)}</p>` : ''}
+    ${entry.reasons.length ? `<ul class="hair-reasons">${entry.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
+    ${entry.warnings.length ? `<ul class="hair-warnings">${entry.warnings.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
+    ${(entry.notes || []).map((n) => `<p class="muted">${esc(n)}</p>`).join('')}
+  </div>`;
+}
+
+function renderBeauty() {
+  const typeSet = Boolean(PERSONAL_TYPES[profile.typeKey]) && profile.typeKey !== 'deep-dark-common';
+  $('beauty-profile-chip').textContent = [
+    profile.gender === 'female' ? '여성복' : '남성복',
+    profile.ageGroup ? ageGroupLabel(profile.ageGroup) : null,
+    typeSet ? PERSONAL_TYPES[profile.typeKey].label : '퍼스널컬러 미선택',
+  ].filter(Boolean).join(' · ');
+
+  const concernField = `<div class="hair-field">
+      <div class="hair-field-label">고민 (복수 선택)</div>
+      <div class="hair-options" role="group" aria-label="피부 고민">
+        ${BEAUTY_CONCERNS.map(([value, label]) => `<button class="chip-btn beauty-concern ${beautyProfile.concerns.includes(value) ? 'active' : ''}" data-concern="${value}" type="button" aria-pressed="${beautyProfile.concerns.includes(value)}">${esc(label)}</button>`).join('')}
+      </div>
+    </div>`;
+  $('beauty-survey').innerHTML = concernField + BEAUTY_SURVEY.map((field) => `
+    <div class="hair-field">
+      <div class="hair-field-label">${esc(field.label)}</div>
+      <div class="hair-options" role="group" aria-label="${esc(field.label)}">
+        ${field.options.map(([value, label]) => `<button class="chip-btn beauty-opt ${beautyProfile[field.key] === value ? 'active' : ''}" data-beauty-key="${field.key}" data-beauty-value="${value}" type="button" aria-pressed="${beautyProfile[field.key] === value}">${esc(label)}</button>`).join('')}
+      </div>
+    </div>`).join('');
+  $('beauty-survey').querySelectorAll('.beauty-concern').forEach((b) => b.addEventListener('click', () => {
+    const concerns = beautyProfile.concerns.includes(b.dataset.concern)
+      ? beautyProfile.concerns.filter((c) => c !== b.dataset.concern)
+      : [...beautyProfile.concerns, b.dataset.concern];
+    beautyProfile = normalizeBeautyProfile({ ...beautyProfile, concerns });
+    saveJson(BEAUTY_PROFILE_KEY, beautyProfile);
+    renderBeauty();
+  }));
+  $('beauty-survey').querySelectorAll('.beauty-opt').forEach((b) => b.addEventListener('click', () => {
+    beautyProfile = normalizeBeautyProfile({ ...beautyProfile, [b.dataset.beautyKey]: b.dataset.beautyValue });
+    saveJson(BEAUTY_PROFILE_KEY, beautyProfile);
+    renderBeauty();
+  }));
+
+  if (!beautyAnsweredCount(beautyProfile)) {
+    const empty = '<div class="card"><p class="muted">위에서 고민 하나만 골라도 추천이 나옵니다.</p></div>';
+    $('beauty-procedures').innerHTML = empty;
+    $('beauty-routine').innerHTML = empty;
+    $('beauty-products').innerHTML = empty;
+    return;
+  }
+  const { procedures, products, routine } = recommendBeauty(beautyProfile, profile, hairProfile);
+  $('beauty-procedures').innerHTML = procedures.map((e, i) => beautyCardHtml(e, i + 1, 'procedure')).join('')
+    + '<p class="muted">시술은 의료 행위입니다. 효과·부작용·적합 여부는 반드시 의료진 상담으로 확인하세요.</p>';
+  $('beauty-routine').innerHTML = routine.map((e, i) => beautyCardHtml(e, i + 1, 'product')).join('');
+  $('beauty-products').innerHTML = products.map((e, i) => beautyCardHtml(e, i + 1, 'product')).join('');
+}
 
 
 /* ---------- 헤어 사진 분석 (MediaPipe, 기기 내 처리) ---------- */
@@ -1297,6 +1378,7 @@ function renderAll() {
   renderProfile();
   renderHome();
   renderHair();
+  renderBeauty();
   renderSampleStatus();
 }
 

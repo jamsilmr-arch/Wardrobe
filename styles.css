@@ -271,7 +271,7 @@ button.outfit-item.excludable .name { display: block; }
   position: fixed; left: 50%; transform: translateX(-50%);
   bottom: 0; width: 100%; max-width: 560px; height: var(--nav-h);
   padding-bottom: env(safe-area-inset-bottom);
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
   background: rgba(10, 10, 10, 0.97);
   border-top: 1px solid var(--border);
   z-index: 50;
@@ -288,7 +288,7 @@ button.outfit-item.excludable .name { display: block; }
 .nav-icon .icon-dot { fill: currentColor; stroke: none; }
 .nav-btn.active .nav-icon .icon-fill { fill: currentColor; }
 .nav-btn.active .nav-icon .icon-dot { fill: #0a0a0a; }
-.nav-label { line-height: 1.15; }
+.nav-label { line-height: 1.15; font-size: 10px; letter-spacing: -0.5px; white-space: nowrap; }
 .nav-badge {
   display: inline-block; min-width: 18px; margin-left: 5px; padding: 1px 5px;
   border-radius: 999px; background: var(--burgundy); color: #fff;
@@ -502,3 +502,9 @@ button.outfit-item.excludable .name { display: block; }
 
 .hair-tips{margin:6px 0;padding-left:18px;color:var(--muted,#9a9a9a);font-size:13px;line-height:1.5}
 .hair-step-tip{margin:6px 0;font-size:13px}
+
+/* 뷰티 탭 */
+.beauty-card { text-align: left; }
+.beauty-meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.beauty-meta span { background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 3px 9px; font-size: 12px; color: var(--muted); }
+.beauty-effect { margin: 6px 0; line-height: 1.55; }
