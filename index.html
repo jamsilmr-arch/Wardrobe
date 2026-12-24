@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon.svg">
-<link rel="stylesheet" href="styles.css?v=42">
+<link rel="stylesheet" href="styles.css?v=43">
 </head>
 <body>
 <main id="main">
@@ -157,6 +157,25 @@
       <span id="hair-profile-chip" class="chip"></span>
     </div>
     <p class="muted">얼굴형과 이목구비를 고르면 어울리는 헤어스타일을 추천합니다. 모르는 항목은 '모르겠음/보통'으로 두면 됩니다. 성별·나이대·퍼스널 컬러는 기존 프로필을 그대로 씁니다.</p>
+    <h2 class="section-title">사진으로 분석 (선택)</h2>
+    <div class="card">
+      <p>얼굴 사진을 올리면 눈·코·입·눈썹·광대·턱선에 점을 찍어 비율을 재고, 아래 설문을 자동으로 채워줍니다. 점 위치가 어긋나면 <strong>점을 드래그해서 직접 고칠 수 있습니다.</strong></p>
+      <p class="muted"><strong>촬영 가이드:</strong> 이마와 헤어라인이 다 보이게 머리를 넘기고, 정면·수평으로, 안경·모자·마스크 없이, 밝은 곳에서 얼굴이 화면 대부분을 차지하게 찍어주세요. 이마가 가려지면 상안부 비율과 헤어라인 판정이 틀어집니다.</p>
+      <p class="muted">사진은 이 기기 브라우저 안에서만 분석하고 저장·전송하지 않습니다. 처음 한 번은 분석 모델(약 14MB)을 내려받습니다.</p>
+      <label class="btn ghost file-btn">얼굴 사진 선택
+        <input id="hair-photo-file" type="file" accept="image/*" hidden>
+      </label>
+      <div id="hair-photo-stage" class="hair-photo-stage" hidden>
+        <canvas id="hair-photo-canvas"></canvas>
+        <div id="hair-photo-points"></div>
+      </div>
+      <p id="hair-photo-status" class="muted" role="status"></p>
+      <div id="hair-photo-summary"></div>
+      <div class="btn-row" id="hair-photo-actions" hidden>
+        <button id="hair-photo-apply" class="btn primary" type="button">빈 항목만 설문에 적용</button>
+        <button id="hair-photo-apply-all" class="btn ghost" type="button">전부 덮어쓰기</button>
+      </div>
+    </div>
     <h2 class="section-title">얼굴 프로필</h2>
     <div class="card"><div id="hair-survey"></div></div>
     <h2 class="section-title">추천 Top 5</h2>
@@ -176,7 +195,7 @@
   </section>
   <footer class="app-footer">
     <img class="jhp-logo-img footer-logo" src="icons/icon.svg" alt="" aria-hidden="true">
-    <p class="app-version">v42</p>
+    <p class="app-version">v43</p>
   </footer>
 </main>
 
@@ -201,6 +220,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=42"></script>
+<script type="module" src="app.js?v=43"></script>
 </body>
 </html>

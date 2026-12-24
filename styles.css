@@ -484,3 +484,13 @@ button.outfit-item.excludable .name { display: block; }
 .hair-salon-text { font-size: 15px; line-height: 1.7; margin: 0; }
 .hair-dye-swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
 .hair-photo { display: block; width: 100%; height: auto; border-radius: 10px; margin-top: 10px; }
+.hair-photo-stage { position: relative; margin-top: 12px; border-radius: 12px; overflow: hidden; touch-action: none; }
+.hair-photo-stage canvas { display: block; width: 100%; height: auto; }
+.hair-photo-stage[hidden] { display: none; }
+#hair-photo-points { position: absolute; inset: 0; }
+.hair-point {
+  position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px;
+  border-radius: 50%; border: 2px solid #fff; background: rgba(229, 9, 20, 0.85);
+  cursor: grab; padding: 0; touch-action: none;
+}
+.hair-point:active { cursor: grabbing; background: #e50914; }

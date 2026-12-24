@@ -400,3 +400,96 @@ export function dyeRecommendation(typeKey) {
     avoid: [...entry.avoid],
   };
 }
+
+/* ---------- 얼굴 사진 랜드마크 분석 (순수 로직) ----------
+ * MediaPipe Face Mesh 468점 중 편집 가능한 핵심 점만 쓴다.
+ * points: { [id]: {x, y} } 정규화 좌표(0..1), aspect = 사진 가로/세로.
+ * 거리 계산은 x에 aspect를 곱해 실제 비율로 맞춘다.
+ * 임계값은 임의로 정한 휴리스틱이며 완료 보고에 공개한다. */
+export const FACE_KEY_POINTS = [
+  { id: 'foreheadTop', index: 10, label: '이마 위' },
+  { id: 'templeL', index: 54, label: '왼쪽 관자' },
+  { id: 'templeR', index: 284, label: '오른쪽 관자' },
+  { id: 'cheekL', index: 234, label: '왼쪽 광대' },
+  { id: 'cheekR', index: 454, label: '오른쪽 광대' },
+  { id: 'jawL', index: 172, label: '왼쪽 턱각' },
+  { id: 'jawR', index: 397, label: '오른쪽 턱각' },
+  { id: 'chin', index: 152, label: '턱끝' },
+  { id: 'browL', index: 105, label: '왼쪽 눈썹' },
+  { id: 'browR', index: 334, label: '오른쪽 눈썹' },
+  { id: 'eyeInnerL', index: 133, label: '왼쪽 눈 안쪽' },
+  { id: 'eyeOuterL', index: 33, label: '왼쪽 눈 바깥' },
+  { id: 'eyeInnerR', index: 362, label: '오른쪽 눈 안쪽' },
+  { id: 'eyeOuterR', index: 263, label: '오른쪽 눈 바깥' },
+  { id: 'noseTip', index: 1, label: '코끝' },
+  { id: 'noseBottom', index: 2, label: '코 아래' },
+  { id: 'noseWingL', index: 129, label: '왼쪽 콧방울' },
+  { id: 'noseWingR', index: 358, label: '오른쪽 콧방울' },
+  { id: 'lipTop', index: 0, label: '윗입술' },
+  { id: 'lipBottom', index: 17, label: '아랫입술' },
+  { id: 'mouthL', index: 61, label: '입 왼쪽' },
+  { id: 'mouthR', index: 291, label: '입 오른쪽' },
+];
+
+const pick3 = (v, low, high, labels) => (v < low ? labels[0] : v > high ? labels[2] : labels[1]);
+
+export function analyzeFacePoints(points, aspect = 1) {
+  const P = {};
+  for (const { id } of FACE_KEY_POINTS) {
+    const p = points && points[id];
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
+    P[id] = { x: p.x * aspect, y: p.y };
+  }
+  const dist = (a, b) => Math.hypot(P[a].x - P[b].x, P[a].y - P[b].y);
+  const faceH = dist('foreheadTop', 'chin');
+  const cheekW = dist('cheekL', 'cheekR');
+  if (!(faceH > 0) || !(cheekW > 0)) return null;
+  const foreheadW = dist('templeL', 'templeR');
+  const jawW = dist('jawL', 'jawR');
+  const browY = (P.browL.y + P.browR.y) / 2;
+  const upper = browY - P.foreheadTop.y;
+  const middle = P.noseBottom.y - browY;
+  const lower = P.chin.y - P.noseBottom.y;
+  const eyeW = (dist('eyeInnerL', 'eyeOuterL') + dist('eyeInnerR', 'eyeOuterR')) / 2;
+  const eyeGap = dist('eyeInnerL', 'eyeInnerR');
+  const noseW = dist('noseWingL', 'noseWingR');
+  const lipH = Math.abs(P.lipBottom.y - P.lipTop.y);
+  const tailRise = ((P.eyeInnerL.y - P.eyeOuterL.y) + (P.eyeInnerR.y - P.eyeOuterR.y)) / 2 / faceH;
+
+  const ratios = {
+    lengthWidth: faceH / cheekW,
+    foreheadCheek: foreheadW / cheekW,
+    jawCheek: jawW / cheekW,
+    upperRatio: upper / faceH,
+    middleRatio: middle / faceH,
+    lowerRatio: lower / faceH,
+    eyeWidthRatio: eyeW / cheekW,
+    eyeGapRatio: eyeGap / eyeW,
+    noseWidthRatio: noseW / cheekW,
+    lipRatio: lipH / faceH,
+    tailRise,
+  };
+
+  let faceShape;
+  if (ratios.lengthWidth >= 1.45) faceShape = 'long';
+  else if (ratios.jawCheek >= 0.88 && ratios.foreheadCheek >= 0.85 && ratios.lengthWidth < 1.3) faceShape = 'square';
+  else if (ratios.foreheadCheek >= 0.92 && ratios.jawCheek <= 0.72) faceShape = 'heart';
+  else if (ratios.lengthWidth <= 1.18) faceShape = 'round';
+  else if (ratios.foreheadCheek <= 0.82 && ratios.jawCheek <= 0.78) faceShape = 'diamond';
+  else faceShape = 'oval';
+
+  const suggestion = {
+    faceShape,
+    foreheadWidth: pick3(ratios.foreheadCheek, 0.8, 0.92, ['narrow', 'normal', 'wide']),
+    foreheadHeight: pick3(ratios.upperRatio, 0.24, 0.34, ['low', 'normal', 'high']),
+    cheekbones: pick3(1 - Math.max(ratios.foreheadCheek, ratios.jawCheek), 0.06, 0.16, ['flat', 'normal', 'prominent']),
+    jawline: pick3(ratios.jawCheek, 0.7, 0.86, ['soft', 'normal', 'angular']),
+    eyeSize: pick3(ratios.eyeWidthRatio, 0.16, 0.21, ['small', 'normal', 'large']),
+    eyeSpacing: pick3(ratios.eyeGapRatio, 0.85, 1.2, ['close', 'normal', 'wide']),
+    eyeTail: pick3(ratios.tailRise, -0.012, 0.012, ['down', 'straight', 'up']),
+    noseLength: pick3(ratios.middleRatio, 0.28, 0.38, ['short', 'normal', 'long']),
+    noseWidth: pick3(ratios.noseWidthRatio, 0.24, 0.32, ['narrow', 'normal', 'wide']),
+    lipThickness: pick3(ratios.lipRatio, 0.05, 0.09, ['thin', 'normal', 'thick']),
+  };
+  return { ratios, suggestion };
+}

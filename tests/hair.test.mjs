@@ -146,3 +146,48 @@ test('마네킹 이미지: 주요 24종 보유, 카탈로그 id와 일치', asyn
   assert.equal(ids.filter((id) => id.startsWith('m-')).length, 12);
   assert.equal(ids.filter((id) => id.startsWith('f-')).length, 12);
 });
+
+test('얼굴 사진 비율 분석: 얼굴형 판정과 설문 자동 입력값', async () => {
+  const { analyzeFacePoints, FACE_KEY_POINTS } = await import('../hair.js');
+  assert.ok(FACE_KEY_POINTS.length >= 20);
+  const base = () => ({
+    foreheadTop: { x: 0.5, y: 0.05 }, templeL: { x: 0.245, y: 0.18 }, templeR: { x: 0.755, y: 0.18 },
+    cheekL: { x: 0.2, y: 0.45 }, cheekR: { x: 0.8, y: 0.45 },
+    jawL: { x: 0.28, y: 0.72 }, jawR: { x: 0.72, y: 0.72 }, chin: { x: 0.5, y: 0.85 },
+    browL: { x: 0.38, y: 0.3 }, browR: { x: 0.62, y: 0.3 },
+    eyeInnerL: { x: 0.44, y: 0.35 }, eyeOuterL: { x: 0.32, y: 0.35 },
+    eyeInnerR: { x: 0.56, y: 0.35 }, eyeOuterR: { x: 0.68, y: 0.35 },
+    noseTip: { x: 0.5, y: 0.52 }, noseBottom: { x: 0.5, y: 0.55 },
+    noseWingL: { x: 0.42, y: 0.54 }, noseWingR: { x: 0.58, y: 0.54 },
+    lipTop: { x: 0.5, y: 0.66 }, lipBottom: { x: 0.5, y: 0.72 },
+    mouthL: { x: 0.4, y: 0.69 }, mouthR: { x: 0.6, y: 0.69 },
+  });
+  assert.equal(analyzeFacePoints(base()).suggestion.faceShape, 'oval');
+  const long = base(); long.chin = { x: 0.5, y: 0.98 }; long.foreheadTop = { x: 0.5, y: 0.02 };
+  assert.equal(analyzeFacePoints(long).suggestion.faceShape, 'long');
+  const round = base(); round.cheekL = { x: 0.15, y: 0.45 }; round.cheekR = { x: 0.85, y: 0.45 };
+  round.chin = { x: 0.5, y: 0.8 };
+  assert.equal(analyzeFacePoints(round).suggestion.faceShape, 'round');
+  const square = base(); square.jawL = { x: 0.23, y: 0.72 }; square.jawR = { x: 0.77, y: 0.72 };
+  square.templeL = { x: 0.24, y: 0.18 }; square.templeR = { x: 0.76, y: 0.18 };
+  square.chin = { x: 0.5, y: 0.8 };
+  assert.equal(analyzeFacePoints(square).suggestion.faceShape, 'square');
+  const heart = base(); heart.templeL = { x: 0.21, y: 0.18 }; heart.templeR = { x: 0.79, y: 0.18 };
+  heart.jawL = { x: 0.3, y: 0.72 }; heart.jawR = { x: 0.7, y: 0.72 };
+  assert.equal(analyzeFacePoints(heart).suggestion.faceShape, 'heart');
+  const diamond = base(); diamond.templeL = { x: 0.28, y: 0.18 }; diamond.templeR = { x: 0.72, y: 0.18 };
+  diamond.jawL = { x: 0.31, y: 0.72 }; diamond.jawR = { x: 0.69, y: 0.72 };
+  assert.equal(analyzeFacePoints(diamond).suggestion.faceShape, 'diamond');
+  // 점 드래그(턱끝 이동)가 판정을 바꾼다
+  const dragged = base(); dragged.chin = { x: 0.5, y: 0.98 };
+  assert.notEqual(analyzeFacePoints(dragged).suggestion.faceShape,
+    analyzeFacePoints(base()).suggestion.faceShape);
+  // 자동 입력 항목이 설문 키와 일치하고 유효한 값이다
+  const { suggestion } = analyzeFacePoints(base());
+  for (const [key, value] of Object.entries(suggestion)) {
+    const field = HAIR_SURVEY.find((f) => f.key === key);
+    assert.ok(field && field.options.some(([v]) => v === value), `${key}=${value}`);
+  }
+  assert.equal(analyzeFacePoints({}), null);
+  assert.equal(analyzeFacePoints(null), null);
+});

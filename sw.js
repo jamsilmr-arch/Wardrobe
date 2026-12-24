@@ -1,4 +1,4 @@
-const CACHE = 'wardrobe-v42';
+const CACHE = 'wardrobe-v43';
 const ASSETS = [
   './',
   './index.html',
@@ -16,16 +16,34 @@ self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
 
+const MEDIAPIPE_CACHE = 'mediapipe-v1'; // face analysis model/wasm, kept across app updates
+
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys
+        .filter((k) => k !== CACHE && k !== MEDIAPIPE_CACHE)
+        .map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
+  // MediaPipe CDN + face model: cache-first so the ~14MB first download
+  // only happens once. The photo itself is never sent anywhere.
+  if (url.hostname === 'cdn.jsdelivr.net' || url.hostname === 'storage.googleapis.com') {
+    e.respondWith(
+      caches.open(MEDIAPIPE_CACHE).then(async (cache) => {
+        const cached = await cache.match(e.request);
+        if (cached) return cached;
+        const res = await fetch(e.request);
+        if (res.ok) cache.put(e.request, res.clone());
+        return res;
+      }),
+    );
+    return;
+  }
   // Weather API: always network, never cache.
   if (url.origin !== self.location.origin) return;
   e.respondWith(
