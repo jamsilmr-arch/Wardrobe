@@ -460,3 +460,5 @@ button.outfit-item.excludable .name { display: block; }
 }
 .profile-summary-head strong { font-size: 18px; }
 .method-title { margin: 0 0 8px; font-size: 15px; color: #e50914; }
+
+.app-version { margin: 4px 0 0; font-size: 11px; color: #666; }

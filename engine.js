@@ -1545,6 +1545,8 @@ export function scoreShoe(shoe, outfitItems, weather, profile = {}, now = Date.n
   score += genderItemPoints(shoe, profile.gender) * 2;
   score += tpoItemPoints(shoe, profile.tpo) * 2.5;
   score += brightnessItemPoints(shoe, profile.brightness) * 1.5;
+  score += (colorStructureAdjustment([...outfitItems, shoe], profile.tpo).points
+    - colorStructureAdjustment(outfitItems, profile.tpo).points) * 0.8;
   if (!shoe.lastWornAt) score += 2;
   else {
     const days = (now - new Date(shoe.lastWornAt).getTime()) / 86400000;
@@ -1771,6 +1773,164 @@ function sameToneFamily(a, b) {
   return TONE_FAMILIES.some((f) => f.includes(a) && f.includes(b));
 }
 
+
+/* ---------- 블랙스완 색 구조 규칙 1~7 ----------
+ * 명도>채도>색상 우선순위를 코디 점수로 번역. 조화 30점의 색쌍 비중을
+ * 줄인 만큼 여기서 재배분하며, 총합은 -10~+5로 캡해 인플레이션을 막는다. */
+const SLOT_AREA = { '아우터': 1.0, '상의': 0.8, '하의': 0.8, '목도리': 0.2, '신발': 0.25, '액세서리': 0.1 };
+const hueDiff = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+const presenceFactor = (h) => (h >= 40 && h <= 90 ? 1.3 : h >= 250 && h <= 300 ? 0.8
+  : h >= 330 || h <= 15 ? 1.15 : 1);
+const tempOf = (e) => {
+  if (WARM_BASE.has(e.item.colorName)) return 'warm';
+  if (COOL_BASE.has(e.item.colorName)) return 'cool';
+  if (e.hsl.s < 0.15) return null;
+  if (e.hsl.h <= 70 || e.hsl.h >= 330) return 'warm';
+  if (e.hsl.h >= 160 && e.hsl.h <= 290) return 'cool';
+  return null;
+};
+
+/**
+ * Color-structure adjustment (rules 1-7). Returns { points, reasons, details }
+ * with per-rule points in details. Nothing is hard-excluded.
+ */
+export function colorStructureAdjustment(items, tpo = null) {
+  const entries = items.filter(Boolean).map((item) => ({
+    item, hsl: hexToHsl(item.hex) || { h: 0, s: 0, l: 0.5 },
+    area: SLOT_AREA[item.category] ?? 0.5, accent: isAccentItem(item),
+  }));
+  const details = {};
+  const parts = [];
+  const add = (key, label, pts) => {
+    details[key] = pts;
+    if (pts) parts.push(`${label} ${pts > 0 ? '+' : ''}${pts}`);
+    return pts;
+  };
+  let points = 0;
+  const byCat = (cat) => entries.find((e) => e.item.category === cat);
+  const outer = byCat('아우터'), top = byCat('상의'), bottom = byCat('하의');
+  const accents = entries.filter((e) => e.accent);
+  const point = accents.slice().sort((a, b) => b.area - a.area)[0] || null;
+  const bases = entries.filter((e) => e !== point);
+
+  // 1. 명도 구조: 상·하의 명도차가 적정 구간이면 분리, 너무 같으면 묻힘.
+  {
+    let pts = 0;
+    const pairs = [[outer, bottom], [top, bottom]].filter(([a, b]) => a && b);
+    if (pairs.length) {
+      const dl = pairs.reduce((sum, [a, b]) => sum + Math.abs(a.hsl.l - b.hsl.l), 0) / pairs.length;
+      details.lightnessGap = Math.round(dl * 1000) / 1000;
+      const [a, b] = pairs[pairs.length - 1];
+      const mono = hueDiff(a.hsl.h, b.hsl.h) <= 30 && a.hsl.s >= 0.15 && b.hsl.s >= 0.15;
+      const neutralPair = a.hsl.s < 0.18 && b.hsl.s < 0.18;
+      if (dl >= 0.15 && dl <= 0.45) pts = 3;
+      else if (dl > 0.45 && dl <= 0.7) pts = 1;
+      else if (dl > 0.7) pts = tpo === 'work' ? 0 : 1;
+      else if (dl >= 0.08) pts = 1;
+      else if (dl < 0.05 && mono) pts = 1; // 톤온톤 의도 조합
+      else if (dl < 0.05 && !neutralPair && Math.abs(a.hsl.s - b.hsl.s) < 0.2) pts = -4;
+      else if (dl < 0.08 && !neutralPair) pts = -1;
+    }
+    points += add('lightness', '명도 구조', pts);
+  }
+  // 2. 톤 통일: 파스텔 포인트와 비비드 포인트 혼합은 따로 논다.
+  {
+    const chroma = entries.filter((e) => e.hsl.s >= 0.18);
+    const pastel = chroma.some((e) => e.accent && e.hsl.l >= 0.68 && e.hsl.s <= 0.65);
+    const vivid = chroma.some((e) => e.hsl.s >= 0.65 && e.hsl.l <= 0.68);
+    const muted = chroma.some((e) => e.accent && e.hsl.s >= 0.18 && e.hsl.s < 0.45 && e.hsl.l < 0.68);
+    let pts = 0;
+    if (pastel && vivid) pts = -4;
+    else if (vivid && muted && accents.length >= 2) pts = -2;
+    else if (chroma.length >= 2) {
+      const ls = chroma.map((e) => e.hsl.l), ss = chroma.map((e) => e.hsl.s);
+      const spread = (Math.max(...ls) - Math.min(...ls)) + (Math.max(...ss) - Math.min(...ss));
+      if (spread <= 0.35) pts = 2;
+    }
+    points += add('toneUnity', '톤 통일', pts);
+  }
+  // 3. 보색/유사색 색상각: 포인트 vs 베이스 주색(유채 베이스 중 면적 최대).
+  {
+    let pts = 0, label = '색상각';
+    const baseMain = bases.filter((e) => e.hsl.s >= 0.15)
+      .sort((a, b) => b.area - a.area)[0] || null;
+    if (point && baseMain && point.hsl.s >= 0.15) {
+      const d = hueDiff(point.hsl.h, baseMain.hsl.h);
+      details.hueGap = Math.round(d);
+      if (d <= 40) { pts = 2; label = '유사색 바탕'; }
+      else if (d <= 70) pts = 1;
+      else if (d < 110) pts = -1;
+      else if (d < 150) { pts = 1; label = '분할보색'; }
+      else if (point.hsl.s >= 0.55 && baseMain.hsl.s >= 0.55) { pts = -5; label = '보색 과충돌'; }
+      else if (baseMain.hsl.s <= 0.45 && point.area <= 0.8) { pts = 3; label = '보색 방점'; }
+      else pts = 1;
+    }
+    points += add('hueRelation', label, pts);
+  }
+  // 4. 채도 위계: 포인트가 베이스보다 쨍할수록 돋보인다.
+  {
+    let pts = 0;
+    if (point && bases.length) {
+      const baseS = bases.reduce((sum, e) => sum + e.hsl.s * e.area, 0)
+        / bases.reduce((sum, e) => sum + e.area, 0);
+      const diff = point.hsl.s - baseS;
+      details.chromaGap = Math.round(diff * 1000) / 1000;
+      pts = diff >= 0.35 ? 3 : diff >= 0.2 ? 2 : diff >= 0.1 ? 1 : diff < 0 ? -2 : 0;
+    }
+    points += add('chromaHierarchy', '채도 위계', pts);
+  }
+  // 5. 한난 대비/스플릿 토닝: 밝은 쪽 따뜻 + 어두운 쪽 차가움.
+  {
+    let pts = 0, label = '한난 대비';
+    const temps = entries.map((e) => ({ e, t: tempOf(e) })).filter((x) => x.t);
+    const hasWarm = temps.some((x) => x.t === 'warm');
+    const hasCool = temps.some((x) => x.t === 'cool');
+    const lightest = entries.slice().sort((a, b) => b.hsl.l - a.hsl.l)[0];
+    const darkest = entries.slice().sort((a, b) => a.hsl.l - b.hsl.l)[0];
+    if (lightest && darkest && tempOf(lightest) === 'warm' && tempOf(darkest) === 'cool'
+      && lightest.hsl.l - darkest.hsl.l >= 0.3) { pts = 2; label = '스플릿 토닝'; }
+    else if (!hasWarm && hasCool && entries.some((e) => e.item.colorName === '화이트')) {
+      pts = -2; label = '차가운 색+순백';
+    } else if (hasWarm && hasCool) pts = 1;
+    points += add('warmCool', label, pts);
+  }
+  // 6. 면적 가중 포인트 강도: 노랑 아우터와 노랑 머플러는 다르다.
+  {
+    const strength = accents.reduce((sum, e) => sum + e.area * e.hsl.s * presenceFactor(e.hsl.h), 0);
+    details.pointStrength = Math.round(strength * 1000) / 1000;
+    const pts = strength > 0.85 ? -3 : strength > 0.7 ? -1
+      : strength >= 0.12 && strength <= 0.45 ? 1 : 0;
+    points += add('areaStrength', pts < 0 ? '포인트 면적 과잉' : '포인트 면적 적정', pts);
+  }
+  // 7. 다크 베이스 계조: 어두운 덩어리끼리 미세 명도차/언더톤으로 분리.
+  {
+    const darks = entries.filter((e) => e.hsl.l <= 0.22 && e.area >= 0.25);
+    let pts = 0;
+    if (darks.length >= 2) {
+      let separated = false, identical = true;
+      for (let i = 0; i < darks.length; i++) {
+        for (let j = i + 1; j < darks.length; j++) {
+          const dl = Math.abs(darks[i].hsl.l - darks[j].hsl.l);
+          if ((dl >= 0.03 && dl <= 0.14)
+            || (hueDiff(darks[i].hsl.h, darks[j].hsl.h) >= 25
+              && darks[i].hsl.s >= 0.15 && darks[j].hsl.s >= 0.15)) separated = true;
+          if (dl >= 0.03) identical = false;
+        }
+      }
+      pts = separated ? 2 : identical ? -2 : 0;
+    }
+    points += add('darkGradation', pts < 0 ? '다크 뭉개짐' : '다크 계조', pts);
+  }
+  const capped = Math.max(-10, Math.min(5, points));
+  details.rawPoints = points;
+  details.points = capped;
+  return {
+    points: capped,
+    reasons: parts.length ? [`색 구조: ${parts.join(' · ')}`] : [],
+    details,
+  };
+}
+
 /**
  * Soft-penalty / bonus adjustment for a finished combination.
  * Nothing is hard-excluded here: formality and season gaps only cost
@@ -1874,6 +2034,11 @@ export function outfitRuleAdjustment(items, weather = null, ageGroup = null, tpo
   details.rainPoints = rain.points;
   points += rain.points;
   reasons.push(...rain.reasons);
+  const structure = colorStructureAdjustment(items, tpo);
+  details.structurePoints = structure.points;
+  details.colorStructure = structure.details;
+  points += structure.points;
+  reasons.push(...structure.reasons);
   details.points = points;
   return { points, reasons, details };
 }
@@ -2239,7 +2404,7 @@ export function virtualHarmony(items) {
   const baseColors = new Set(items.filter((i) => !isAccentItem(i)).map((i) => i.colorName));
   const baseCoherence = baseColors.size <= 1 ? 5 : baseColors.size === 2 ? 6
     : baseColors.size === 3 ? 3 : 0;
-  return Math.max(0, Math.min(30, Math.round(4 + pairAvg * 10 + accentStruct + baseCoherence)));
+  return Math.max(0, Math.min(30, Math.round(4 + pairAvg * 5 + accentStruct + baseCoherence)));
 }
 
 /**
@@ -2331,6 +2496,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
   };
   let pool = [];
   let threshold = -Infinity;
+  const structureCache = new Map();
   for (const outer of outers) {
     for (const top of tops) {
       for (const bottom of bottoms) {
@@ -2369,7 +2535,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
         const baseCoherence = baseColorSet.size <= 1 ? 5 : baseColorSet.size === 2 ? 6
           : baseColorSet.size === 3 ? 3 : 0;
         const harmony = Math.max(0, Math.min(30,
-          Math.round(4 + pairAvg * 10 + accentStruct + baseCoherence)));
+          Math.round(4 + pairAvg * 5 + accentStruct + baseCoherence)));
         const fit = Math.min(10, 4 + top.fitPts + (bottom.item.fit === '투턱' || bottom.item.fit === '원턱' ? 1 : 0));
         const total = personal + weatherScore + harmony + fit + 5;
         const colorCode = colorCodeOf(outer?.colorIdx, top.colorIdx, bottom.colorIdx);
@@ -2403,6 +2569,15 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
           + Math.max(-10, Math.min(10, coreWraps.reduce((sum, w) => sum + w.tpoPts, 0)
             + (tpo === 'date' && accentColorSet.size === 1 ? 3 : 0))) * 2.2;
         adjusted += coreWraps.reduce((sum, w) => sum + w.rainPts, 0) * 1.2;
+        // Color structure (명도/톤/색상각/채도/한난/면적/다크계조) from pool stage.
+        const sKey = (((outer?.colorIdx ?? 31) * 32) + top.colorIdx) * 32 + bottom.colorIdx;
+        let structurePts = structureCache.get(sKey);
+        if (structurePts == null) {
+          structurePts = colorStructureAdjustment(
+            [outer?.item, top.item, bottom.item].filter(Boolean), tpo).points;
+          structureCache.set(sKey, structurePts);
+        }
+        adjusted += structurePts * 1.6;
         if (top.colorIdx === bottom.colorIdx && top.item.tone !== 'neutral') adjusted -= 4;
         if (outer && outer.colorIdx === top.colorIdx && top.item.tone !== 'neutral') adjusted -= 4;
         if (band.outer === 'optional' && outer) adjusted += 3; // mild days: mix in light outers
@@ -2472,6 +2647,8 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
       - (coreItems.some((i) => i.colorName === cand.colorName) ? 2 : 0)
       - (usedMap.get(cand.id) || 0) * 5
       - Math.min(itemUse[cand.id] || 0, 3) * 2;
+    score += (colorStructureAdjustment([...coreItems, cand], tpo).points
+      - colorStructureAdjustment(coreItems, tpo).points) * 0.8;
     if (candAccent && coreAccentColors.size && !coreAccentColors.has(cand.colorName)) score -= 18;
     else if (candAccent && coreAccentColors.has(cand.colorName)) score -= 8;
     else if (candAccent && !coreAccentColors.size) {
@@ -2563,6 +2740,9 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
         score += brightnessItemPoints(cand, profile.brightness);
         score += tpoItemPoints(cand, tpo);
         score += rainItemPoints(cand, weather) * 1.5;
+        const beltCore = [...scoredItems, shoePick?.item].filter(Boolean);
+        score += (colorStructureAdjustment([...beltCore, cand], tpo).points
+          - colorStructureAdjustment(beltCore, tpo).points) * 0.8;
         score -= (usedBelt.get(cand.id) || 0) * 3;
         score -= Math.min(itemUse[cand.id] || 0, 3);
         if (!best || score > best.score) best = { item: cand, score };

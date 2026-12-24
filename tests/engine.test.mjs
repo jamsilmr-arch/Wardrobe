@@ -1335,3 +1335,59 @@ test('밝기 보정 이중 적용 방지: 봄 브라이트 밝게 포인트 명�
   assert.ok(colors.size >= 2, `point colors ${[...colors]}`);
   assert.ok(accents.some((i) => i.colorName === '코랄'));
 });
+
+import { colorStructureAdjustment } from '../engine.js';
+
+test('색 구조 1~7: 명도/톤/색상각/채도/한난/면적/다크계조 방향', () => {
+  const mk = (category, colorName, hex) => ({ category, subCategory: '테스트', colorName, hex });
+  // 1 명도 구조: 적정 명도차 가점, 묻힘 감점
+  const separated = colorStructureAdjustment([mk('상의', '브라운', '#6b4a2f'), mk('하의', '블랙', '#111111')]);
+  const buried = colorStructureAdjustment([mk('상의', '브라운', '#8a6d4b'), mk('하의', '데님', '#4b6d8a')]);
+  assert.equal(separated.details.lightness, 3);
+  assert.ok(buried.details.lightness < 0, `buried ${buried.details.lightness}`);
+  // 2 톤 통일: 파스텔+비비드 혼합 감점
+  const toneMix = colorStructureAdjustment([
+    mk('상의', '라벤더', '#b8a9d9'), mk('목도리', '레드', '#d90429'), mk('하의', '블랙', '#111111')]);
+  assert.equal(toneMix.details.toneUnity, -4);
+  // 3 보색 방점: 네이비 베이스 + 오렌지 포인트(작은 슬롯)
+  const comp = colorStructureAdjustment([
+    mk('상의', '네이비', '#1d2a4a'), mk('하의', '네이비', '#1d2a4a'), mk('목도리', '오렌지', '#e67e22')]);
+  assert.ok(comp.details.hueRelation >= 1, `hue ${comp.details.hueRelation}`);
+  // 4 채도 위계: 포인트가 베이스보다 쨍하면 가점
+  const hier = colorStructureAdjustment([
+    mk('상의', '레드', '#d90429'), mk('하의', '블랙', '#111111')]);
+  assert.ok(hier.details.chromaHierarchy > 0);
+  // 5 스플릿 토닝: 밝은 따뜻 + 어두운 차가움
+  const split = colorStructureAdjustment([
+    mk('상의', '크림', '#f3ead8'), mk('하의', '네이비', '#1d2a4a')]);
+  assert.equal(split.details.warmCool, 2);
+  // 6 면적 과잉: 레드 아우터는 머플러보다 강하게 감점
+  const bigPoint = colorStructureAdjustment([
+    mk('아우터', '레드', '#d90429'), mk('상의', '블랙', '#111111'), mk('하의', '블랙', '#111111')]);
+  const smallPoint = colorStructureAdjustment([
+    mk('상의', '블랙', '#111111'), mk('하의', '블랙', '#111111'), mk('목도리', '레드', '#d90429')]);
+  assert.ok(bigPoint.details.areaStrength < smallPoint.details.areaStrength);
+  // 7 다크 계조: 블랙+네이비 분리 가점, 올블랙 뭉개짐 감점
+  const darkSep = colorStructureAdjustment([
+    mk('상의', '블랙', '#111111'), mk('하의', '네이비', '#1d2a4a')]);
+  const allBlack = colorStructureAdjustment([
+    mk('상의', '블랙', '#111111'), mk('하의', '블랙', '#111111')]);
+  assert.equal(darkSep.details.darkGradation, 2);
+  assert.equal(allBlack.details.darkGradation, -2);
+  // 캡: 총합 -10~+5
+  for (const r of [separated, toneMix, comp, hier, split, bigPoint, darkSep]) {
+    assert.ok(r.points >= -10 && r.points <= 5, `points ${r.points}`);
+  }
+});
+
+test('색 구조 추천: 포인트 1개 원칙 유지 + 이유 문구 표시', () => {
+  const { outfits } = recommendVirtualOutfits(
+    { temp: -2, feelsLike: -5, precipProb: 10, humidity: 40 },
+    { typeKey: 'autumn-deep', gender: 'male', ageGroup: '30s' }, { limit: 12 });
+  for (const o of outfits) {
+    const accents = new Set(o.items.filter((i) => isAccentItem(i)).map((i) => i.colorName));
+    assert.ok(accents.size <= 1, `accents ${[...accents]}`);
+    assert.ok(o.total <= 100);
+  }
+  assert.ok(outfits.some((o) => o.reasons.some((r) => r.startsWith('색 구조:'))));
+});
