@@ -5,7 +5,7 @@ import {
   scoreHairStyle, recommendHair, salonScript, referenceLinks, dyeRecommendation,
 } from '../hair.js';
 
-const FACES = ['oval', 'round', 'long', 'square', 'heart', 'diamond'];
+const FACES = ['oval', 'round', 'long', 'square', 'heart', 'diamond', 'peanut', 'hexagon', 'inverted'];
 
 test('헤어 카탈로그: 남녀 각 20종 이상, 메타데이터 완비', () => {
   for (const gender of ['male', 'female']) {
@@ -62,10 +62,32 @@ test('설문 모든 항목이 극단값에서 실제로 점수를 바꾼다', ()
     desiredLength: ['short', 'long'],
     vibe: ['neat', 'lively'],
     careLevel: ['low', 'high'],
+    longSubtype: ['upper', 'lower'],
+    asymmetry: ['symmetric', 'asymmetric'],
+    featureScale: ['large', 'small'],
+    faceFullness: ['slim', 'full'],
+    build: ['slim', 'broad'],
+    temple: ['normal', 'hollow'],
+    browStrength: ['weak', 'strong'],
+    browEyeGap: ['close', 'far'],
+    pigment: ['light', 'dark'],
   };
   // 설문에 있는 항목과 테스트 항목이 정확히 일치해야 한다 (연결 안 된 항목 방지)
   assert.deepEqual(Object.keys(extremes).sort(), HAIR_SURVEY.map((f) => f.key).sort());
   for (const [key, [a, b]] of Object.entries(extremes)) {
+    if (key === 'pigment') {
+      // 색소는 점수가 아니라 염색 추천 분기에 연결된다
+      assert.notDeepEqual(dyeRecommendation('spring-light', a).notes,
+        dyeRecommendation('spring-light', b).notes);
+      continue;
+    }
+    if (key === 'longSubtype') {
+      const changed = HAIR_STYLES.some((s) =>
+        scoreHairStyle(s, { faceShape: 'long', [key]: a }).score
+        !== scoreHairStyle(s, { faceShape: 'long', [key]: b }).score);
+      assert.ok(changed, 'longSubtype 항목이 점수에 연결되지 않음');
+      continue;
+    }
     const changed = HAIR_STYLES.some((s) =>
       scoreHairStyle(s, { [key]: a }).score !== scoreHairStyle(s, { [key]: b }).score);
     assert.ok(changed, `${key} 항목이 점수에 연결되지 않음`);
@@ -190,4 +212,59 @@ test('얼굴 사진 비율 분석: 얼굴형 판정과 설문 자동 입력값',
   }
   assert.equal(analyzeFacePoints({}), null);
   assert.equal(analyzeFacePoints(null), null);
+});
+
+test('영상 규칙: 다운펌 강도·비대칭·살집·눈썹 방향', () => {
+  const byId = (id) => HAIR_STYLES.find((s) => s.id === id);
+  // 1 다운펌: 둥근 가점, 땅콩 감점
+  assert.ok(scoreHairStyle(byId('m-dandy'), { faceShape: 'round' }).score
+    > scoreHairStyle(byId('m-dandy'), { faceShape: 'peanut' }).score);
+  // 3 비대칭: 5:5 가르마펌 감점, 6:4 애즈펌 가점
+  assert.ok(scoreHairStyle(byId('m-garema'), { asymmetry: 'asymmetric' }).score
+    < scoreHairStyle(byId('m-garema'), { asymmetry: 'symmetric' }).score);
+  assert.ok(scoreHairStyle(byId('m-ads'), { asymmetry: 'asymmetric' }).score
+    > scoreHairStyle(byId('m-ads'), {}).score);
+  // 5 살집: 베이비펌 감점
+  assert.ok(scoreHairStyle(byId('m-baby'), { faceFullness: 'full' }).score
+    < scoreHairStyle(byId('m-baby'), { faceFullness: 'slim' }).score);
+  // 11 눈썹 약하면 이마 노출 감점
+  assert.ok(scoreHairStyle(byId('m-pomade'), { browStrength: 'weak' }).score
+    < scoreHairStyle(byId('m-pomade'), { browStrength: 'strong' }).score);
+  // 15 안전빵 +2 이내, 메타데이터 완비
+  for (const s of HAIR_STYLES) {
+    assert.ok(['strand', 'wave'].includes(s.textureTag), s.id);
+    assert.ok(['matte', 'gloss'].includes(s.finish), s.id);
+    if (s.part !== 'none') assert.ok(s.partRatio, s.id);
+  }
+  assert.ok(byId('m-baby').stepTip.includes('거쳐보기'));
+});
+
+test('영상 규칙: 긴 얼굴 하위유형 처방이 갈린다', () => {
+  const upper = recommendHair({ faceShape: 'long', longSubtype: 'upper' }, { gender: 'male' });
+  const lower = recommendHair({ faceShape: 'long', longSubtype: 'lower' }, { gender: 'male' });
+  assert.notDeepEqual(upper.top.map((e) => e.style.id), lower.top.map((e) => e.style.id));
+  const pomade = HAIR_STYLES.find((s) => s.id === 'm-pomade');
+  assert.ok(scoreHairStyle(pomade, { faceShape: 'long', longSubtype: 'upper' }).score
+    < scoreHairStyle(pomade, { faceShape: 'long', longSubtype: 'lower' }).score);
+});
+
+test('염색 색소 분기·애쉬 반대·쿨톤 물빠짐', () => {
+  assert.ok(dyeRecommendation('autumn-deep').notes.some((n) => n.includes('애쉬 계열은 피하')));
+  assert.ok(dyeRecommendation('summer-light').notes.some((n) => n.includes('애쉬 계열이 잘 받는')));
+  assert.ok(dyeRecommendation('winter-true').notes.some((n) => n.includes('물빠짐')));
+  assert.ok(dyeRecommendation('spring-light', 'dark').notes.some((n) => n.includes('색소가 어두우면')));
+  assert.ok(!dyeRecommendation('spring-light', 'light').notes.some((n) => n.includes('색소가 어두우면')));
+});
+
+test('골격·질감 연결과 팁 카드', async () => {
+  const { stylingTips } = await import('../hair.js');
+  const wolf = HAIR_STYLES.find((s) => s.id === 'm-wolf');
+  assert.ok(scoreHairStyle(wolf, {}, { bodyType: 'natural' }).score
+    > scoreHairStyle(wolf, {}, { bodyType: 'wave' }).score);
+  const slick = HAIR_STYLES.find((s) => s.id === 'm-slickback');
+  assert.ok(scoreHairStyle(slick, {}, { typeKey: 'winter-true' }).score
+    > scoreHairStyle(slick, {}, { typeKey: 'summer-muted' }).score);
+  assert.ok(stylingTips(HAIR_STYLES.find((s) => s.id === 'm-dandy')).some((t) => t.includes('다운펌')));
+  const entry = recommendHair({ faceShape: 'oval' }, { gender: 'male' }).top[0];
+  assert.ok(entry.tips.length >= 1);
 });

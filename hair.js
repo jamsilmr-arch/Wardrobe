@@ -11,6 +11,9 @@
 //   nose length/width, lips, neck length: each rule -8..+8 (see scoreHairStyle)
 //   hair volume thin/thick: -5..+5, care level over allowance: -6 per step
 //   age group: soft adjustment -5..+4
+//   video rules 1-15 subtotal capped -14..+10 (down-perm strength, long-face
+//   subtype, asymmetry/part ratio, feature scale, fullness/build, new face
+//   shapes, brow, texture/finish, body-type weight, safe +2)
 // Every survey field feeds at least one rule; 'unknown'/'normal' answers
 // contribute 0 for that field.
 
@@ -18,7 +21,35 @@ export const HAIR_SURVEY = [
   { key: 'faceShape', label: '얼굴형', options: [
     ['oval', '계란형'], ['round', '둥근형'], ['long', '긴형'],
     ['square', '각진형'], ['heart', '하트형'], ['diamond', '다이아몬드형'],
+    ['peanut', '땅콩형(관자 꺼짐)'], ['hexagon', '육각형'], ['inverted', '역삼각형'],
     ['unknown', '모르겠음'],
+  ] },
+  { key: 'longSubtype', label: '긴 얼굴 하위유형 (긴형일 때)', options: [
+    ['upper', '상안부형(이마 김)'], ['lower', '중·하안부형'], ['unknown', '모르겠음'],
+  ] },
+  { key: 'asymmetry', label: '얼굴 비대칭', options: [
+    ['symmetric', '대칭에 가까움'], ['asymmetric', '비대칭이 눈에 띔'], ['unknown', '모르겠음'],
+  ] },
+  { key: 'featureScale', label: '이목구비 크기·여백', options: [
+    ['large', '크고 뚜렷함'], ['normal', '보통'], ['small', '작고 여백 많음'],
+  ] },
+  { key: 'faceFullness', label: '하관 살집', options: [
+    ['slim', '없는 편'], ['normal', '보통'], ['full', '있는 편'],
+  ] },
+  { key: 'build', label: '체형·목 두께', options: [
+    ['slim', '마른 편'], ['normal', '보통'], ['broad', '풍채 있고 목 굵음'],
+  ] },
+  { key: 'temple', label: '관자(옆 이마)', options: [
+    ['normal', '보통'], ['hollow', '꺼진 편'],
+  ] },
+  { key: 'browStrength', label: '눈썹 진하기', options: [
+    ['weak', '연한 편'], ['normal', '보통'], ['strong', '진한 편'],
+  ] },
+  { key: 'browEyeGap', label: '눈썹-눈 거리', options: [
+    ['close', '가까운 편'], ['normal', '보통'], ['far', '먼 편'],
+  ] },
+  { key: 'pigment', label: '신체 색소 밝기 (피부·눈동자·모발)', options: [
+    ['light', '밝은 편'], ['normal', '보통'], ['dark', '어두운 편'],
   ] },
   { key: 'foreheadWidth', label: '이마 넓이', options: [
     ['narrow', '좁은 편'], ['normal', '보통'], ['wide', '넓은 편'],
@@ -153,7 +184,43 @@ export const HAIR_STYLES = [
 export const FACE_SHAPE_LABELS = {
   oval: '계란형', round: '둥근형', long: '긴형',
   square: '각진형', heart: '하트형', diamond: '다이아몬드형',
+  peanut: '땅콩형', hexagon: '육각형', inverted: '역삼각형',
 };
+
+/* 영상 규칙 메타데이터 (카탈로그 확장 없이 기존 44종에 태그만 추가):
+ * partRatio 가르마 비율, textureTag 가닥/웨이브, finish 매트/글로시,
+ * stepTip 극단 스타일의 단계적 대안, safe 호감 안전빵.
+ * 새 얼굴형 적합도는 라벨이 아니라 골격 구성으로 매핑한다:
+ * 땅콩=다이아몬드+각진, 육각=각진+다이아몬드, 역삼각=하트+각진 평균. */
+const PART_RATIO = { 'm-ads': '6:4', 'm-garema': '5:5', 'm-volume': '6:4', 'm-gail': '7:3', 'm-comma': '7:3', 'm-pomade': '7:3' };
+const STEP_TIPS = {
+  'm-baby': '먼저 거쳐보기: 쉐도우펌으로 컬 강도를 확인한 뒤 베이비펌',
+  'm-hippie': '먼저 거쳐보기: 쉐도우펌·리프컷으로 길이를 늘린 뒤 히피펌',
+  'f-hippie': '먼저 거쳐보기: 그레이스펌으로 웨이브를 확인한 뒤 히피펌',
+  'f-jelly': '먼저 거쳐보기: 보니펌으로 컬을 확인한 뒤 젤리펌',
+  'm-slickback': '먼저 거쳐보기: 가일컷으로 넘기는 방향을 확인한 뒤 슬릭백',
+  'm-buzz': '먼저 거쳐보기: 크롭컷으로 두상 노출을 확인한 뒤 버즈컷',
+  'm-longhair': '먼저 거쳐보기: 리프컷으로 길이를 늘린 뒤 장발',
+  'm-mohican': '먼저 거쳐보기: 리젠트컷으로 윗볼륨을 확인한 뒤 모히칸',
+  'f-hime': '먼저 거쳐보기: 풀뱅 긴머리로 앞머리를 확인한 뒤 히메컷',
+  'f-pixie': '먼저 거쳐보기: 단발로 짧은 길이를 확인한 뒤 픽시컷',
+};
+const SAFE_IDS = new Set(['m-dandy', 'm-volume', 'f-midbob', 'f-ccurl']);
+for (const s of HAIR_STYLES) {
+  s.partRatio = PART_RATIO[s.id]
+    || (s.part === 'center' ? '5:5' : s.part === 'deep' ? '7:3' : s.part === 'side' ? '6:4' : null);
+  s.textureTag = (s.perm === 'required' && s.sideVolume >= 1) || ['m-hippie','f-hippie','f-jelly','m-baby'].includes(s.id)
+    ? 'wave' : 'strand';
+  s.finish = s.sharp || ['m-slickback','f-tassel','f-longstraight','f-rain'].includes(s.id) ? 'gloss' : 'matte';
+  s.stepTip = STEP_TIPS[s.id] || null;
+  s.safe = SAFE_IDS.has(s.id);
+  const f = s.faces;
+  f.peanut = Math.round((f.diamond + f.square) / 2);
+  f.hexagon = Math.round((f.square + f.diamond) / 2);
+  f.inverted = Math.round((f.heart + f.square) / 2);
+}
+export const TEXTURE_LABELS = { strand: '가닥 질감', wave: '웨이브 질감' };
+export const FINISH_LABELS = { matte: '매트', gloss: '글로시' };
 export const LENGTH_LABELS = { short: '짧은 길이', medium: '중간 길이', long: '긴 길이' };
 export const CARE_LABELS = { 1: '쉬움', 2: '보통', 3: '손질 필요' };
 
@@ -320,14 +387,121 @@ export function scoreHairStyle(style, profile, appProfile = {}) {
     if (style.bold) add(-5, '나이대에는 다소 과한 스타일');
   }
 
+  /* ---- 헤어 영상 규칙 1~15 (부분합 캡 -14~+10으로 인플레이션 방지) ---- */
+  const videoStart = parts.length;
+  const strongCurl = style.textureTag === 'wave';
+  const heavy = strongCurl || (style.length === 'long' && style.sideVolume >= 1);
+  // 1. 다운펌 얼굴형별 강도
+  if (style.downPerm) {
+    if (['round', 'square', 'heart'].includes(p.faceShape)) add(4, '다운펌이 옆 부피를 눌러 얼굴형이 정리됨');
+    else if (p.faceShape === 'long') add(-2, '긴 얼굴은 다운펌을 강하게 누르면 더 길어 보여 선택적으로');
+    else if (p.faceShape === 'peanut') add(-6, '땅콩형은 다운펌으로 관자가 더 꺼져 보임');
+  }
+  if (p.temple === 'hollow') {
+    if (style.downPerm) add(-6, '꺼진 관자는 다운펌으로 더 도드라짐');
+    if (style.layers || style.sideVolume >= 1) add(4, '옆머리 볼륨이 꺼진 관자를 채워줌');
+  }
+  // 충돌 처리: 각진 얼굴 감싸기(부드러운 분위기) vs 드러내기(시크)
+  if (p.faceShape === 'square' || p.jawline === 'angular') {
+    if (p.vibe === 'soft' && style.layers) add(3, '부드러운 분위기라 레이어로 각진 턱을 감싸는 쪽');
+    if (p.vibe === 'chic' && (style.sharp || foreheadExposed)) add(4, '시크한 분위기라 각진 턱을 드러내는 쪽이 커버');
+    if (p.vibe === 'chic' && style.layers && style.length === 'long') add(-2, '시크한 분위기에서는 감싸는 레이어가 답답할 수 있음');
+  }
+  // 둥근형 포마드 충돌: 윗볼륨+날카로운 라인은 중간 감점
+  if (p.faceShape === 'round' && style.topVolume === 2 && style.sharp) add(-3, '둥근 얼굴에 강한 윗볼륨은 호불호가 갈림');
+  // 2. 긴 얼굴 하위유형
+  if (p.faceShape === 'long' && p.longSubtype === 'upper') {
+    if (foreheadExposed) add(-6, '상안부형 긴 얼굴은 이마 노출이 길이를 강조');
+    if (fringeDown) add(style.id.includes('seethrough') || style.id === 'f-hush' ? 6 : 4, '시스루·앞머리가 긴 상안부를 끊어줌');
+  } else if (p.faceShape === 'long' && p.longSubtype === 'lower') {
+    if (style.fringe === 'full') add(-4, '중·하안부형은 앞머리를 완전히 덮으면 시선이 턱으로 쏠림');
+    if (style.layers || style.sideVolume >= 1) add(4, '옆 기장을 채우면 중·하안부형도 짧은 머리 가능');
+    if (style.fringe === 'side') add(3, '옆으로 흐르는 앞머리가 하안부 비율을 분산');
+  }
+  // 3+10. 비대칭 축 + 가르마 비율
+  if (p.asymmetry === 'asymmetric') {
+    if (style.part === 'center') {
+      if (style.gender === 'female' && p.faceShape === 'heart') add(2, '하트형 여성은 5:5 가르마로 광대를 감싸는 예외');
+      else add(-6, '비대칭 얼굴에 5:5 가르마는 비대칭을 강조');
+    }
+    if (style.part === 'side' || style.part === 'deep') add(4, `${style.partRatio} 가르마가 비대칭을 완화`);
+    if (strongCurl) add(3, '불규칙한 컬이 비대칭을 분산');
+  } else if (p.asymmetry === 'symmetric' && style.part === 'center') {
+    add(2, '대칭 얼굴이라 5:5 가르마가 안정적');
+  }
+  if ((style.partRatio === '6:4' || style.partRatio === '7:3')
+      && (p.asymmetry === 'asymmetric' || p.eyeSpacing === 'wide')) {
+    add(2, `${style.partRatio} 가르마 비율이 시선을 모아줌`);
+  }
+  // 4. 이목구비 크기·여백
+  if (p.featureScale === 'large') {
+    if (heavy || style.bold) add(4, '크고 뚜렷한 이목구비가 강한 컬·무게감을 받쳐줌');
+  } else if (p.featureScale === 'small') {
+    if (strongCurl) add(-5, '작은 이목구비에 과한 컬은 얼굴이 묻힘');
+    if (style.sharp || style.vibes.includes('neat')) add(4, '깔끔한 선이 여백 많은 얼굴을 정리');
+  }
+  // 5+7. 살집·체형 조건과 단계적 도전
+  if (p.faceFullness === 'full' && ['m-baby', 'm-hippie', 'f-hippie', 'f-jelly'].includes(style.id)) {
+    add(-6, '하관 살집이 있으면 잔컬 스타일이 부해 보일 수 있음');
+  }
+  if (p.build === 'broad') {
+    if (['m-wolf', 'f-wolf', 'f-shaggy'].includes(style.id)) add(-5, '풍채·짧은 목에는 울프·샤기 뒷기장이 답답함');
+    if (style.length === 'long' && style.sideVolume === 2) add(-4, '뒷머리가 넓은 스타일이 목 두께를 강조');
+  } else if (p.build === 'slim' && ['m-wolf', 'f-wolf'].includes(style.id)) {
+    add(2, '마른 체형은 울프컷의 레이어를 받쳐줌');
+  }
+  // 11. 눈썹 조건
+  if (p.browStrength === 'weak' && foreheadExposed) add(-4, '연한 눈썹은 이마 노출 시 인상이 약해 보임');
+  if (p.browStrength === 'strong' && foreheadExposed) add(3, '진한 눈썹이 이마 노출을 받쳐줌');
+  if (p.browEyeGap === 'close') {
+    if (style.topVolume === 2 || style.fringe === 'full') add(-4, '눈썹-눈이 가까우면 무거운 윗머리가 답답함');
+    if (fringeDown && style.topVolume <= 1) add(4, '가벼운 시스루 앞머리가 눈썹-눈 간격을 열어줌');
+  } else if (p.browEyeGap === 'far' && style.fringe === 'full') {
+    add(3, '눈썹-눈이 멀면 풀뱅이 여백을 채워줌');
+  }
+  // 12. 질감·마감과 퍼스널컬러 타입 연결
+  const typeKey = appProfile.typeKey || '';
+  if (typeKey.includes('muted')) {
+    if (style.finish === 'matte') add(3, '뮤트 타입은 매트한 질감이 잘 맞음');
+    else add(-2, '뮤트 타입에 글로시한 마감이 튈 수 있음');
+  } else if (typeKey.startsWith('winter')) {
+    if (style.finish === 'gloss') add(3, '겨울 타입은 글로시한 결감이 잘 맞음');
+  }
+  if (p.hairTexture === 'curly' && style.textureTag === 'strand' && style.perm === 'none') {
+    add(-3, '곱슬 모질에 가닥 질감은 유지가 어려움');
+  }
+  // 14. 골격 연결 (weights 우선, 없으면 type)
+  const bw = appProfile.bodyWeights
+    || (appProfile.bodyType ? { [appProfile.bodyType]: 1 } : null);
+  if (bw) {
+    const rough = style.layers || style.bold || style.sideVolume >= 1;
+    const light = style.care <= 2 && style.sideVolume <= 1 && style.vibes.includes('soft');
+    const neatSharp = style.sharp || style.vibes.includes('neat');
+    let bp = 0;
+    if (rough) bp += 3 * (bw.natural || 0);
+    if (light) bp += 3 * (bw.wave || 0);
+    if (heavy) bp -= 3 * (bw.wave || 0);
+    if (neatSharp) bp += 3 * (bw.straight || 0);
+    bp = Math.round(bp);
+    if (bp) add(bp, bp > 0 ? '골격 타입의 무게감과 잘 맞음' : '골격 타입에는 무게감이 과함');
+  }
+  // 15. 호감 안전빵 (근거 약함, +2 이내)
+  if (style.safe && (p.vibe === 'neat' || p.vibe === 'soft')) add(2, '호감 안전빵으로 꼽히는 무난한 스타일');
+  // 영상 규칙 부분합 캡
+  const videoParts = parts.splice(videoStart);
+  let videoSum = videoParts.reduce((s, x) => s + x.points, 0);
+  const capped = Math.max(-14, Math.min(10, videoSum));
+  if (capped !== videoSum) videoParts.push({ points: capped - videoSum, text: null });
+  parts.push(...videoParts);
+
   // 0.75 dampening keeps a full profile from saturating every top style at 100.
   const delta = parts.reduce((sum, x) => sum + x.points, 0);
   const score = Math.max(0, Math.min(100, Math.round(50 + delta * 0.75)));
-  const reasons = parts.filter((x) => x.points > 0)
+  const reasons = parts.filter((x) => x.points > 0 && x.text)
     .sort((a, b) => b.points - a.points).slice(0, 3).map((x) => x.text);
-  const warnings = parts.filter((x) => x.points < 0)
+  const warnings = parts.filter((x) => x.points < 0 && x.text)
     .sort((a, b) => a.points - b.points).slice(0, 3).map((x) => x.text);
-  return { style, score, reasons, warnings };
+  return { style, score, reasons, warnings, stepTip: style.stepTip, tips: stylingTips(style, p) };
 }
 
 export function recommendHair(profile, appProfile = {}) {
@@ -338,6 +512,27 @@ export function recommendHair(profile, appProfile = {}) {
   return { top: scored.slice(0, 5), avoid: scored.slice(-3).reverse(), all: scored };
 }
 
+/* 13. 스타일링 팁 (점수 아님, 실행법) */
+export function stylingTips(style, profile = {}) {
+  const p = normalizeHairProfile(profile);
+  const tips = [];
+  if (style.part === 'center' || style.part === 'side' || style.part === 'deep') {
+    tips.push(`가르마는 ${style.partRatio || '6:4'}로 타고, 젖은 상태에서 원하는 방향 반대로 말린 뒤 볼륨을 살려 고정하세요.`);
+  }
+  if (style.downPerm) {
+    tips.push('다운펌은 월 1회 주기가 적당하고, 셀프 다운펌은 피하세요. 구레나루는 광대 아래까지 길이를 남기면 얼굴이 좁아 보입니다.');
+  }
+  if (style.layers && style.sideVolume >= 1) {
+    tips.push('옆머리 흐름은 드라이로 뒤쪽으로 말리거나 고데기로 살짝 C컬을 주면 자연스럽습니다.');
+  }
+  if (style.perm === 'required') tips.push('펌은 컬이 풀리기 전에 재시술 주기를 지키고, 에센스로 질감을 살리세요.');
+  if (p.asymmetry === 'asymmetric' && style.part === 'center') {
+    tips.push('비대칭이 있다면 5:5보다 6:4로 옮겨 타는 쪽이 안전합니다.');
+  }
+  if (!tips.length) tips.push('제품은 소량을 손바닥에 펴서 끝부분부터 바르면 뭉치지 않습니다.');
+  return tips.slice(0, 3);
+}
+
 export function salonScript(style, profile) {
   const p = normalizeHairProfile(profile);
   const lines = [
@@ -346,6 +541,11 @@ export function salonScript(style, profile) {
     `${style.fringeText}, ${style.permText}.`,
   ];
   if (style.downPerm) lines.push('옆머리는 다운펌으로 눌러주세요.');
+  if (style.partRatio) lines.push(`가르마는 ${style.partRatio} 비율로 타주세요.`);
+  lines.push(style.textureTag === 'wave' ? '질감은 웨이브 결이 살아나게 해주세요.'
+    : '질감은 가닥이 살아나는 매트한 느낌으로 해주세요.');
+  if (p.temple === 'hollow') lines.push('관자가 꺼진 편이라 옆머리 볼륨으로 채워주세요.');
+  if (p.asymmetry === 'asymmetric') lines.push('얼굴 비대칭이 있어 가르마를 살짝 옮겨주세요.');
   if (p.hairline === 'strong' || p.hairline === 'slight') {
     lines.push('M자 헤어라인이 드러나지 않게 앞머리로 가려주세요.');
   }
@@ -392,13 +592,29 @@ const DYE = {
   'cool-neutral': { good: [['애쉬 브라운', '#7a6a5e'], ['쿨 브라운', '#6b5546'], ['그레이지', '#8e8478'], ['다크 애쉬', '#453830']], avoid: ['오렌지 브라운', '골든 블론드'] },
 };
 
-export function dyeRecommendation(typeKey) {
+/* 8. 염색 색소 분기: 타입보다 신체 색소(피부>눈동자>헤어)가 우선.
+ * 애쉬는 타입마다 반대(가을딥·겨울 금지, 봄라이트·여름 필수에 가까움),
+ * 쿨톤은 물빠짐으로 웜화되니 보색 샴푸/자연모 유지 선택지를 함께 준다. */
+const ASH_FORBIDDEN = ['autumn-deep', 'winter-bright', 'winter-true', 'winter-dark'];
+const ASH_FRIENDLY = ['spring-light', 'summer-light', 'summer-muted', 'summer-true'];
+const LIGHT_TYPES = ['spring-light', 'summer-light', 'autumn-light', 'winter-light'];
+export function dyeRecommendation(typeKey, pigment = null) {
   const entry = DYE[typeKey];
   if (!entry) return null;
-  return {
-    good: entry.good.map(([name, hex]) => ({ name, hex })),
-    avoid: [...entry.avoid],
-  };
+  const notes = [];
+  let good = entry.good.map(([name, hex]) => ({ name, hex }));
+  if (pigment === 'dark' && LIGHT_TYPES.includes(typeKey)) {
+    notes.push('밝은 타입이어도 신체 색소가 어두우면 염색 명도를 한 단계 낮추는 쪽이 자연스럽습니다.');
+    good = [...good].sort((a, b) => a.hex.localeCompare(b.hex));
+  } else if (pigment === 'light' && (typeKey.endsWith('deep') || typeKey === 'winter-dark')) {
+    notes.push('어두운 타입이어도 신체 색소가 밝으면 너무 어둡게 덮지 않는 쪽이 좋습니다.');
+  }
+  if (ASH_FORBIDDEN.includes(typeKey)) notes.push('애쉬 계열은 피하세요. 탁해 보이거나 얼굴이 죽을 수 있습니다.');
+  if (ASH_FRIENDLY.includes(typeKey)) notes.push('애쉬 계열이 잘 받는 타입이라 붉은기를 잡는 방향이 좋습니다.');
+  if (typeKey.startsWith('summer') || typeKey.startsWith('winter') || typeKey === 'cool-neutral') {
+    notes.push('쿨톤 염색은 물빠짐으로 웜하게 변하니 보색(보라) 샴푸를 쓰거나, 자연모를 유지하는 선택지도 좋습니다.');
+  }
+  return { good, avoid: [...entry.avoid], notes };
 }
 
 /* ---------- 얼굴 사진 랜드마크 분석 (순수 로직) ----------
@@ -455,6 +671,11 @@ export function analyzeFacePoints(points, aspect = 1) {
   const noseW = dist('noseWingL', 'noseWingR');
   const lipH = Math.abs(P.lipBottom.y - P.lipTop.y);
   const tailRise = ((P.eyeInnerL.y - P.eyeOuterL.y) + (P.eyeInnerR.y - P.eyeOuterR.y)) / 2 / faceH;
+  // 비대칭: 중심선(코끝 x) 기준 좌우 광대·눈 거리 차이
+  const cx = P.noseTip.x;
+  const asymCheek = Math.abs(Math.abs(P.cheekL.x - cx) - Math.abs(P.cheekR.x - cx)) / cheekW;
+  const asymEye = Math.abs(Math.abs(P.eyeOuterL.x - cx) - Math.abs(P.eyeOuterR.x - cx)) / cheekW;
+  const asymmetryRatio = Math.max(asymCheek, asymEye);
 
   const ratios = {
     lengthWidth: faceH / cheekW,
@@ -468,10 +689,13 @@ export function analyzeFacePoints(points, aspect = 1) {
     noseWidthRatio: noseW / cheekW,
     lipRatio: lipH / faceH,
     tailRise,
+    asymmetryRatio,
   };
 
   let faceShape;
-  if (ratios.lengthWidth >= 1.45) faceShape = 'long';
+  // 땅콩형: 관자 꺼짐(foreheadCheek 낮음) + 광대·턱 너비 비슷
+  if (ratios.foreheadCheek <= 0.8 && ratios.jawCheek >= 0.8 && ratios.lengthWidth < 1.45) faceShape = 'peanut';
+  else if (ratios.lengthWidth >= 1.45) faceShape = 'long';
   else if (ratios.jawCheek >= 0.88 && ratios.foreheadCheek >= 0.85 && ratios.lengthWidth < 1.3) faceShape = 'square';
   else if (ratios.foreheadCheek >= 0.92 && ratios.jawCheek <= 0.72) faceShape = 'heart';
   else if (ratios.lengthWidth <= 1.18) faceShape = 'round';
@@ -490,6 +714,11 @@ export function analyzeFacePoints(points, aspect = 1) {
     noseLength: pick3(ratios.middleRatio, 0.28, 0.38, ['short', 'normal', 'long']),
     noseWidth: pick3(ratios.noseWidthRatio, 0.24, 0.32, ['narrow', 'normal', 'wide']),
     lipThickness: pick3(ratios.lipRatio, 0.05, 0.09, ['thin', 'normal', 'thick']),
+    longSubtype: ratios.upperRatio >= 0.34 ? 'upper' : 'lower',
+    asymmetry: ratios.asymmetryRatio >= 0.035 ? 'asymmetric' : 'symmetric',
+    temple: ratios.foreheadCheek <= 0.8 ? 'hollow' : 'normal',
+    featureScale: pick3(ratios.eyeWidthRatio + ratios.noseWidthRatio + ratios.lipRatio,
+      0.42, 0.55, ['small', 'normal', 'large']),
   };
   return { ratios, suggestion };
 }

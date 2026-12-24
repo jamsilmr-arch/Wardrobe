@@ -499,3 +499,6 @@ button.outfit-item.excludable .name { display: block; }
 .monque-info { margin-top: 12px; }
 .monque-info p { margin: 6px 0; }
 .worst-swatches { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.hair-tips{margin:6px 0;padding-left:18px;color:var(--muted,#9a9a9a);font-size:13px;line-height:1.5}
+.hair-step-tip{margin:6px 0;font-size:13px}

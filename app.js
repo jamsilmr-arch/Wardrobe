@@ -7,14 +7,16 @@ import {
   normalizeOutfitTpo, outfitTpoLabel,
   BODY_SURVEY, normalizeBodyAnswers, diagnoseBodyType,
   attributeRanking, metalPatternAdvice, worstColors,
-} from './engine.js?v=44';
+  normalizeSecondTypeKey, attributeAxisAdvice,
+} from './engine.js?v=45';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=4';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
+  TEXTURE_LABELS, FINISH_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
-} from './hair.js?v=44';
-import { HAIR_PHOTOS } from './hair-photos.js?v=44';
+} from './hair.js?v=45';
+import { HAIR_PHOTOS } from './hair-photos.js?v=45';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -38,6 +40,7 @@ function normalizeProfile(p) {
     gender: normalizeGender(p && p.gender),
     ageGroup: normalizeAgeGroup(p && p.ageGroup),
     brightness: normalizeBrightness(p && p.brightness),
+    secondTypeKey: normalizeSecondTypeKey(p && p.secondTypeKey, (p && p.typeKey) || 'deep-dark-common'),
     bodyAnswers: normalizeBodyAnswers(p && p.bodyAnswers),
   };
 }
@@ -105,6 +108,7 @@ function monqueInfoHtml(typeKey) {
   return `
     <div class="monque-info">
       <p><strong>속성 순위</strong> ${ranking.map((a, i) => `${i + 1}. ${a.name}(${a.dir})`).join(' · ')}</p>
+    ${(() => { const ax = attributeAxisAdvice(typeKey, profile.secondTypeKey); return ax ? `<p class="muted">축 허용폭: ${esc(ax.strictAxis)} 축은 엄격하게, ${esc(ax.flexibleAxis)} 축은 유연하게 봐도 됩니다.${ax.secondTypeKey ? ` 2순위 ${esc(PERSONAL_TYPES[ax.secondTypeKey].label)}와 겹치는 축(${ax.sharedAxes.map(esc).join('·') || '없음'})은 걸치는 축으로 부분 인정됩니다.` : ''}</p>` : ''; })()}
       ${brightnessNote}
       ${advice ? `<p><strong>금속 컬러</strong> <span class="swatch-dot" style="background:${advice.metal.hex}"></span>${esc(advice.metal.name)} · ${esc(advice.metal.finish)}</p>
       <p><strong>패턴</strong> ${esc(advice.pattern.label)} — ${esc(advice.pattern.detail)}</p>` : ''}
@@ -997,8 +1001,23 @@ function renderProfile() {
     ${brightnessPaletteNote()}
     ${isSet ? monqueInfoHtml(profile.typeKey) : ''}
     <span class="muted">선택한 타입의 팔레트 색상${profile.brightness !== 'default' ? '에 밝기 보정을 적용한 색상' : ''}이 포인트 색상 선택과 퍼스널 컬러 점수(20점)에 반영됩니다.</span>`;
+  const secondBox = $('second-type-options');
+  if (secondBox) {
+    secondBox.innerHTML = `<div class="type-group-label">2순위 타입 (걸치는 타입, 선택)</div><div class="chips">`
+      + `<button class="chip-btn ${!profile.secondTypeKey ? 'active' : ''}" data-second="" type="button">없음</button>`
+      + Object.entries(PERSONAL_TYPES).filter(([k]) => k !== 'deep-dark-common' && k !== profile.typeKey)
+        .map(([key, t]) => `<button class="chip-btn ${key === profile.secondTypeKey ? 'active' : ''}" data-second="${key}" type="button">${t.label}</button>`).join('')
+      + '</div>';
+    secondBox.querySelectorAll('.chip-btn').forEach((b) => b.addEventListener('click', () => {
+      profile = { ...profile, secondTypeKey: normalizeSecondTypeKey(b.dataset.second || null, profile.typeKey) };
+      saveJson('wardrobe-profile', profile);
+      renderProfile(); renderHome(); renderHair();
+      toast(profile.secondTypeKey ? `2순위 ${PERSONAL_TYPES[profile.secondTypeKey].label} 부분 인정` : '2순위 타입 해제');
+    }));
+  }
   $('type-options').querySelectorAll('.chip-btn').forEach((b) => b.addEventListener('click', () => {
-    profile = { ...profile, typeKey: b.dataset.type };
+    profile = { ...profile, typeKey: b.dataset.type,
+      secondTypeKey: normalizeSecondTypeKey(profile.secondTypeKey, b.dataset.type) };
     saveJson('wardrobe-profile', profile);
     renderProfile();
     renderHome();
@@ -1023,7 +1042,12 @@ function hairStyleCardHtml(entry, rank, selected) {
       <span>${st.perm === 'required' ? '펌 필요' : st.perm === 'optional' ? '펌 선택' : '펌 없음'}</span>
       <span>관리 ${CARE_LABELS[st.care]}</span>
       <span>유지 주기 ${esc(st.cycle)}</span>
+      ${st.partRatio ? `<span>가르마 ${esc(st.partRatio)}</span>` : ''}
+      <span>${esc(TEXTURE_LABELS[st.textureTag])} · ${esc(FINISH_LABELS[st.finish])}</span>
+      ${st.safe ? '<span>안전빵</span>' : ''}
     </div>
+    ${entry.stepTip ? `<p class="muted hair-step-tip">${esc(entry.stepTip)}</p>` : ''}
+    ${entry.tips && entry.tips.length ? `<ul class="hair-tips">${entry.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
     ${entry.reasons.length ? `<ul class="hair-reasons">${entry.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
     ${entry.warnings.length ? `<ul class="hair-warnings">${entry.warnings.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
     <div class="hair-links">
@@ -1039,6 +1063,7 @@ function renderHair() {
     profile.gender === 'female' ? '여성 헤어' : '남성 헤어',
     profile.ageGroup ? ageGroupLabel(profile.ageGroup) : null,
     typeSet ? PERSONAL_TYPES[profile.typeKey].label : '퍼스널컬러 미선택',
+    (() => { const d = diagnoseBodyType(profile.bodyAnswers); return d ? `골격 ${d.label}` : null; })(),
   ].filter(Boolean).join(' · ');
 
   $('hair-survey').innerHTML = HAIR_SURVEY.map((field) => `
@@ -1061,7 +1086,9 @@ function renderHair() {
     $('hair-salon-text').textContent = '추천 스타일을 고르면 미용실에 그대로 보여줄 주문 문장이 만들어집니다.';
     $('hair-salon-copy').disabled = true;
   } else {
-    const { top, avoid } = recommendHair(hairProfile, profile);
+    const bodyDiag = diagnoseBodyType(profile.bodyAnswers);
+    const { top, avoid } = recommendHair(hairProfile,
+      { ...profile, bodyWeights: bodyDiag ? bodyDiag.weights : null, bodyType: bodyDiag ? bodyDiag.type : null });
     if (![...top, ...avoid].some((e) => e.style.id === selectedHairId)) selectedHairId = top[0].style.id;
     $('hair-results').innerHTML = top.map((e, i) => hairStyleCardHtml(e, i + 1, e.style.id === selectedHairId)).join('');
     $('hair-avoid').innerHTML = avoid.map((e, i) => hairStyleCardHtml(e, i + 1, e.style.id === selectedHairId)).join('');
@@ -1076,11 +1103,12 @@ function renderHair() {
     $('hair-salon-copy').disabled = false;
   }
 
-  const dye = typeSet ? dyeRecommendation(profile.typeKey) : null;
+  const dye = typeSet ? dyeRecommendation(profile.typeKey, hairProfile.pigment) : null;
   $('hair-dye').innerHTML = dye ? `
     <p><strong>${esc(PERSONAL_TYPES[profile.typeKey].label)}</strong> 기준 추천 헤어 컬러입니다.</p>
     <div class="hair-dye-swatches">${dye.good.map((c) => `<div class="swatch"><div style="background:${c.hex}"></div>${esc(c.name)}</div>`).join('')}</div>
-    <p class="muted">피하면 좋은 색: ${dye.avoid.map(esc).join(', ')}</p>`
+    <p class="muted">피하면 좋은 색: ${dye.avoid.map(esc).join(', ')}</p>
+    ${(dye.notes || []).map((n) => `<p class="muted">${esc(n)}</p>`).join('')}`
     : `<p class="muted">퍼스널 컬러 타입이 아직 선택되지 않아 염색 색상을 추천할 수 없습니다.</p>
        <div class="btn-row"><button id="hair-dye-goto" class="btn ghost" type="button">퍼스널 컬러 탭에서 타입 정하기</button></div>`;
   const goto = $('hair-dye-goto');

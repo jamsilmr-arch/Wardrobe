@@ -1475,7 +1475,30 @@ function recencyScore(items, now) {
  * colors only subtract. Face-near base tone (warm/cool) nudges the rest,
  * so the score varies instead of saturating at the cap.
  */
-export function personalScoreFor(items, typeKey, brightness = null) {
+export function normalizeSecondTypeKey(value, primaryKey = null) {
+  if (!value || value === primaryKey || value === 'deep-dark-common') return null;
+  return PERSONAL_TYPES[value] ? value : null;
+}
+/* 속성 축 허용폭: 순위가 낮은 축일수록 유연하게, 2순위 타입과 겹치는
+ * 축은 걸치는 축으로 본다. 소프트 타입은 표준 16타입 유지 결정에 따라
+ * 별도 타입으로 만들지 않고 2순위+축 허용폭으로 흡수한다. */
+export function attributeAxisAdvice(typeKey, secondTypeKey = null) {
+  const ranking = attributeRanking(typeKey);
+  if (!ranking) return null;
+  const second = normalizeSecondTypeKey(secondTypeKey, typeKey);
+  const secondRanking = second ? attributeRanking(second) : null;
+  return {
+    ranking,
+    flexibleAxis: ranking[ranking.length - 1].name,
+    strictAxis: ranking[0].name,
+    secondTypeKey: second,
+    sharedAxes: secondRanking
+      ? ranking.filter((a) => secondRanking.some((b) => b.name === a.name && b.dir === a.dir)).map((a) => a.name)
+      : [],
+  };
+}
+
+export function personalScoreFor(items, typeKey, brightness = null, secondTypeKey = null) {
   const face = items.filter((i) => ['아우터', '상의', '목도리'].includes(i.category));
   const accents = items.filter((i) => isAccentItem(i));
   const accentColors = new Set(accents.map((i) => i.colorName));
@@ -1488,7 +1511,11 @@ export function personalScoreFor(items, typeKey, brightness = null) {
     || face.some((i) => brightnessPointEligible(i, brightness));
   const toneAdj = Math.max(-3, Math.min(3,
     face.filter((i) => !isAccentItem(i)).reduce((sum, i) => sum + baseToneAdj(i.colorName, typeKey), 0)));
-  const pointBonus = facePaletteAccent ? 8 : anyPaletteAccent ? 6 : accentColors.size ? 2 : 3;
+  // 2순위 타입 팔레트 포인트는 부분 인정(+5), 1순위보다 낮게.
+  const second = normalizeSecondTypeKey(secondTypeKey, typeKey);
+  const secondAccent = second && face.some((i) => isAccentItem(i) && paletteColorOf(i, second, brightness));
+  const pointBonus = facePaletteAccent ? 8 : anyPaletteAccent ? 6 : secondAccent ? 5
+    : accentColors.size ? 2 : 3;
   const extraPenalty = Math.max(0, accentColors.size - 1) * 4;
   return Math.max(0, Math.min(20, 9 + pointBonus + toneAdj - extraPenalty));
 }
@@ -1500,12 +1527,15 @@ export function scoreOutfit(items, weather, profile = {}, now = Date.now()) {
   // Personal color /20: the point color (and face-near base tone) carries
   // the palette; filling every slot with palette colors earns nothing extra.
   const typeKey = PERSONAL_TYPES[profile.typeKey] ? profile.typeKey : 'deep-dark-common';
-  const personal = personalScoreFor(items, typeKey, profile.brightness);
+  const personal = personalScoreFor(items, typeKey, profile.brightness, profile.secondTypeKey);
   const point = items.find((i) => isAccentItem(i));
   if (point && paletteColorOf(point, typeKey, profile.brightness)) {
     const adj = normalizeBrightness(profile.brightness) !== 'default'
       ? ` (${brightnessLabel(profile.brightness)} 보정)` : '';
     reasons.push(`${PERSONAL_TYPES[typeKey].label}${adj} 팔레트 포인트: ${point.colorName}`);
+  } else if (point && normalizeSecondTypeKey(profile.secondTypeKey, typeKey)
+      && paletteColorOf(point, profile.secondTypeKey, profile.brightness)) {
+    reasons.push(`2순위 ${PERSONAL_TYPES[profile.secondTypeKey].label} 팔레트 포인트: ${point.colorName}`);
   }
 
   // Weather /30: warmth sum vs target + outer type fit + rain
@@ -2884,9 +2914,11 @@ export function virtualCandidates(weather, profile = {}, exclusions = null) {
   // down to a single point color (봄 브라이트+밝게 -> 코랄 only). Scoring
   // (personal score, attach, wrap) uses the adjusted palette only, so the
   // shifted colors still win the ranking.
+  const secondTypeKey = normalizeSecondTypeKey(profile.secondTypeKey, typeKey);
   const paletteNames = VIRTUAL_COLORS
     .filter((c) => virtualPaletteMatch({ colorName: c.name, hex: c.hex }, typeKey, profile.brightness)
-      || virtualPaletteMatch({ colorName: c.name, hex: c.hex }, typeKey, 'default'))
+      || virtualPaletteMatch({ colorName: c.name, hex: c.hex }, typeKey, 'default')
+      || (secondTypeKey && virtualPaletteMatch({ colorName: c.name, hex: c.hex }, secondTypeKey, 'default')))
     .map((c) => c.name);
   const union = (...lists) => [...new Set(lists.flat())];
   // Base+point pools: neutrals everywhere; palette accent colors only where

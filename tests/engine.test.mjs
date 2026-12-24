@@ -1609,3 +1609,21 @@ test('골격 추천 분기: 타입별 상위 조합이 갈린다', () => {
   const overlap = [...sSubs].filter((x) => nSubs.has(x)).length;
   assert.ok(overlap < Math.min(sSubs.size, nSubs.size), 'straight/natural 분기');
 });
+
+test('2순위 타입: 부분 인정과 축 허용폭', async () => {
+  const { personalScoreFor, normalizeSecondTypeKey, attributeAxisAdvice, recommendVirtualOutfits } =
+    await import('../engine.js');
+  assert.equal(normalizeSecondTypeKey('autumn-deep', 'autumn-deep'), null);
+  assert.equal(normalizeSecondTypeKey('없는타입', 'autumn-deep'), null);
+  assert.equal(normalizeSecondTypeKey('spring-bright', 'autumn-deep'), 'spring-bright');
+  const items = [
+    { category: '상의', subCategory: '라운드넥 니트', colorName: '코랄 레드', hex: '#ff5349', warmth: 2 },
+    { category: '하의', subCategory: '와이드 슬랙스', colorName: '블랙', hex: '#111111', warmth: 1 },
+  ];
+  const without = personalScoreFor(items, 'autumn-deep', 'default');
+  const withSecond = personalScoreFor(items, 'autumn-deep', 'default', 'spring-bright');
+  assert.ok(withSecond > without, `${withSecond} > ${without}`);
+  const ax = attributeAxisAdvice('autumn-deep', 'spring-bright');
+  assert.ok(ax.strictAxis && ax.flexibleAxis && ax.secondTypeKey === 'spring-bright');
+  assert.equal(attributeAxisAdvice('deep-dark-common'), null);
+});
