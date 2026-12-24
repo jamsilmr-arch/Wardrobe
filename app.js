@@ -5,12 +5,13 @@ import {
   PERSONAL_QUIZ, inferPersonalType, normalizeAgeGroup, ageGroupLabel,
   normalizeBrightness, brightnessLabel, adjustedPalette,
   normalizeOutfitTpo, outfitTpoLabel,
-} from './engine.js?v=41';
+} from './engine.js?v=42';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=4';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
-} from './hair.js?v=41';
+} from './hair.js?v=42';
+import { HAIR_PHOTOS } from './hair-photos.js?v=42';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -948,6 +949,7 @@ function hairStyleCardHtml(entry, rank, selected) {
       <span class="hair-card-name">${rank}. ${esc(st.name)}</span>
       <span class="hair-score">${entry.score}<small>점</small></span>
     </div>
+    ${HAIR_PHOTOS[st.id] ? `<img class="hair-photo" src="${HAIR_PHOTOS[st.id]}" alt="${esc(st.name)} 마네킹 정면·측면·뒷면" loading="lazy">` : ''}
     <div class="hair-meta">
       <span>${LENGTH_LABELS[st.length]}</span>
       <span>${st.perm === 'required' ? '펌 필요' : st.perm === 'optional' ? '펌 선택' : '펌 없음'}</span>
