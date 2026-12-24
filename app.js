@@ -5,8 +5,8 @@ import {
   PERSONAL_QUIZ, inferPersonalType, normalizeAgeGroup, ageGroupLabel,
   normalizeBrightness, brightnessLabel, adjustedPalette,
   normalizeOutfitTpo, outfitTpoLabel,
-} from './engine.js?v=39';
-import { GARMENT_PHOTOS } from './garment-photos.js?v=3';
+} from './engine.js?v=40';
+import { GARMENT_PHOTOS } from './garment-photos.js?v=4';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from

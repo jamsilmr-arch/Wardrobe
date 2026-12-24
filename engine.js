@@ -14,7 +14,7 @@ const pal = (...pairs) => pairs.map(([label, hex]) => ({ label, hex }));
  * 포인트는 착장에서 시선이 가는 유채색(버건디 포함)이다. */
 export const BASE_COLOR_NAMES = [
   '블랙', '화이트', '그레이', '네이비', '베이지', '크림', '오트밀',
-  '다크 브라운', '브라운', '카키', '에크루',
+  '다크 브라운', '브라운', '카키', '에크루', '차콜', '올리브',
   '데님', '빈티지 블루', '중청', '연청', '흑청',
 ];
 export const ACCENT_COLOR_NAMES = [
@@ -32,9 +32,9 @@ export function isAccentItem(item) {
   if (BASE_COLOR_SET.has(item.colorName)) return false;
   return isHighChroma(item.hex);
 }
-const WARM_BASE = new Set(['베이지', '크림', '오트밀', '브라운', '다크 브라운', '카키', '에크루']);
-const COOL_BASE = new Set(['네이비', '화이트', '그레이', '흑청', '데님', '빈티지 블루', '중청', '연청']);
-const DARK_BASE = new Set(['블랙', '네이비', '다크 브라운', '흑청', '데님']);
+const WARM_BASE = new Set(['베이지', '크림', '오트밀', '브라운', '다크 브라운', '카키', '에크루', '올리브']);
+const COOL_BASE = new Set(['네이비', '화이트', '그레이', '흑청', '데님', '빈티지 블루', '중청', '연청', '차콜']);
+const DARK_BASE = new Set(['블랙', '네이비', '다크 브라운', '흑청', '데님', '차콜']);
 /** How well a base color near the face fits the personal-color group: -1..1. */
 function baseToneAdj(colorName, typeKey) {
   const group = (PERSONAL_TYPES[typeKey] || PERSONAL_TYPES['deep-dark-common']).group;
@@ -247,15 +247,16 @@ export const TAXONOMY = {
     '점퍼': ['바람막이', '항공점퍼'],
   },
   '상의': {
-    '니트': ['터틀넥', '모크넥', '라운드넥 니트', '브이넥 니트', '가디건', '피케/니트 폴로'],
-    '셔츠': ['옥스포드셔츠', '데님셔츠', '체크셔츠', '반팔셔츠', '드레스/솔리드 셔츠', '플란넬 셔츠'],
+    '니트': ['터틀넥', '모크넥', '라운드넥 니트', '브이넥 니트', '가디건', '피케/니트 폴로', '베스트', '니트티'],
+    '셔츠': ['옥스포드셔츠', '데님셔츠', '체크셔츠', '반팔셔츠', '드레스/솔리드 셔츠', '플란넬 셔츠', '스트라이프 셔츠', '린넨셔츠'],
     '티셔츠': ['반팔티', '긴팔티', '헨리넥'],
     '스웨트': ['맨투맨', '후드티'],
   },
   '하의': {
     '슬랙스': ['와이드 슬랙스', '테이퍼드 슬랙스', '스트레이트 슬랙스'],
     '데님': ['스트레이트 데님', '와이드 데님', '슬림 데님', '플레어 데님'],
-    '치노': ['치노팬츠'],
+    '치노': ['치노팬츠', '퍼티그 팬츠'],
+    '코듀로이': ['코듀로이 팬츠'],
     '반바지': ['쇼츠'],
   },
   '목도리': {
@@ -263,11 +264,14 @@ export const TAXONOMY = {
   },
   '액세서리': {
     '벨트': ['가죽벨트', '스웨이드벨트'],
+    '가방': ['토트백'],
+    '양말': ['양말'],
   },
   '신발': {
     '구두': ['더비슈즈', '로퍼'],
     '스니커즈': ['레더 스니커즈', '러닝화', '캔버스 스니커즈'],
     '부츠': ['첼시부츠', '워커부츠'],
+    '샌들': ['샌들'],
   },
 };
 
@@ -310,6 +314,15 @@ const LEGACY_ALIASES = {
   '해링턴': ['아우터', '자켓', '해링턴 자켓'],
   '캔버스': ['신발', '스니커즈', '캔버스 스니커즈'],
   '벨트': ['액세서리', '벨트', '가죽벨트'],
+  '코듀로이': ['하의', '코듀로이', '코듀로이 팬츠'],
+  '퍼티그': ['하의', '치노', '퍼티그 팬츠'],
+  '베스트': ['상의', '니트', '베스트'],
+  '스트라이프': ['상의', '셔츠', '스트라이프 셔츠'],
+  '린넨': ['상의', '셔츠', '린넨셔츠'],
+  '니트티': ['상의', '니트', '니트티'],
+  '샌들': ['신발', '샌들', '샌들'],
+  '토트백': ['액세서리', '가방', '토트백'],
+  '양말': ['액세서리', '양말', '양말'],
 };
 
 function findInTaxonomy(name) {
@@ -382,11 +395,11 @@ export function shadeHex(hex, factor) {
 }
 
 function fabricOf(sub) {
-  if (/니트|터틀넥|모크넥|가디건|맨투맨|후드티|피케/.test(sub)) return 'knit';
+  if (/니트|터틀넥|모크넥|가디건|맨투맨|후드티|피케|베스트|양말/.test(sub)) return 'knit';
   if (/데님|청자켓/.test(sub)) return 'denim';
-  if (/가죽|더비|로퍼|첼시|워커|레더|벨트/.test(sub)) return 'leather';
+  if (/가죽|더비|로퍼|첼시|워커|레더|벨트|샌들|토트백/.test(sub)) return 'leather';
   if (/코트|블레이저|울 머플러/.test(sub)) return 'wool';
-  if (/체크|플란넬/.test(sub)) return 'check';
+  if (/체크|플란넬|스트라이프|코듀로이/.test(sub)) return 'check';
   if (/패딩|바람막이|항공점퍼|블루종/.test(sub)) return 'nylon';
   return 'cotton';
 }
@@ -715,7 +728,7 @@ function silhouetteInner(sub, p) {
       ${buttons(p, [100], [64, 76], 2.6, p.detail)}
       ${ribbedBand(p, 146, 12, 60, 140)}`;
     case '옥스포드셔츠': case '데님셔츠': case '체크셔츠': case '반팔셔츠':
-    case '드레스/솔리드 셔츠': case '플란넬 셔츠': {
+    case '드레스/솔리드 셔츠': case '플란넬 셔츠': case '스트라이프 셔츠': case '린넨셔츠': {
       const stitch = sub === '데님셔츠'
         ? `<path d="M89 56 C 88 92, 88 126, 89 162 M111 56 C 112 90, 112 122, 111 158" fill="none" stroke="${p.denimStitch}" stroke-width="1.8" stroke-dasharray="4 3"/>
            <ellipse cx="78" cy="112" rx="14" ry="26" fill="url(#${p.wash})"/><ellipse cx="123" cy="108" rx="13" ry="24" fill="url(#${p.wash})"/>`
@@ -730,9 +743,12 @@ function silhouetteInner(sub, p) {
       <path d="M65 80 L88 80 L88 96 L76.5 102 L65 96 Z" fill="none" stroke="${p.detail}" stroke-width="1.9"/>
       ${sub === '드레스/솔리드 셔츠' ? `<path d="M118 82 L136 82 L136 100 L118 100 Z" fill="none" stroke="${p.detail}" stroke-width="1.8"/>` : ''}
       ${sub === '플란넬 셔츠' ? `<path d="M64 84 L88 84 L88 104 L64 104 Z M112 84 L136 84 L136 104 L112 104 Z" fill="${p.dark}" opacity="0.35" stroke="${p.detail}" stroke-width="1.8"/>` : ''}
+      ${sub === '스트라이프 셔츠' ? [72, 86, 114, 128].map((x) =>
+        `<path d="M${x} 58 L${x - 2} 160" stroke="${p.detail}" stroke-width="3" opacity="0.55"/>`).join('') : ''}
+      ${sub === '린넨셔츠' ? `<path d="M66 96 Q100 108 134 94 M66 128 Q100 140 134 126" fill="none" stroke="${p.shadeSoft}" stroke-width="3"/>` : ''}
       ${sub === '반팔셔츠' ? '' : cuffBands(p, 146)}`;
     }
-    case '반팔티': case '긴팔티': case '헨리넥': return `
+    case '반팔티': case '긴팔티': case '헨리넥': case '니트티': return `
       ${groundShadow(174, 58)}
       ${topBody(p, { shortSleeve: sub !== '긴팔티', hemY: 158 })}
       ${sub === '헨리넥'
@@ -779,10 +795,13 @@ function silhouetteInner(sub, p) {
       <path d="M${100 - (wide ? 46 : slim ? 25 : 32)} 70 C ${100 - (wide ? 48 : slim ? 24 : 33)} 112, ${100 - (wide ? 48 : slim ? 22 : 33)} 150, ${100 - (wide ? 48 : slim ? 22 : 33)} 184 M${100 + (wide ? 46 : slim ? 25 : 32)} 66 C ${100 + (wide ? 48 : slim ? 24 : 33)} 108, ${100 + (wide ? 48 : slim ? 22 : 33)} 144, ${100 + (wide ? 48 : slim ? 22 : 33)} 178" fill="none" stroke="${p.denimStitch}" stroke-width="1.7" stroke-dasharray="4 3" opacity="0.8"/>
       ${buttons(p, [100], [38], 2.8, p.detail)}`;
     }
-    case '치노팬츠': return `
+    case '치노팬츠': case '퍼티그 팬츠': case '코듀로이 팬츠': return `
       ${groundShadow(194, 58)}
-      ${pantsBody(p, { legHalf: 24, taper: 4, pleats: 1 })}
+      ${pantsBody(p, { legHalf: sub === '치노팬츠' ? 24 : 30, taper: 4, pleats: 1 })}
       <path d="M63 52 L85 67 M137 50 L115 65" stroke="${p.detail}" stroke-width="2.4" stroke-linecap="round"/>
+      ${sub === '퍼티그 팬츠'
+        ? `<path d="M60 92 L86 92 L86 124 L60 124 Z M114 92 L140 92 L140 124 L114 124 Z" fill="${p.dark}" opacity="0.4" stroke="${p.detail}" stroke-width="1.8"/>`
+        : ''}
       ${buttons(p, [100], [38], 2.8, p.detail)}`;
     case '쇼츠': return `
       ${groundShadow(146, 58)}
@@ -814,7 +833,7 @@ function silhouetteInner(sub, p) {
       ${fringeL}${fringeR}`;
     }
     case '더비슈즈': case '로퍼': case '레더 스니커즈':
-    case '러닝화': case '첼시부츠': case '워커부츠': case '캔버스 스니커즈': {
+    case '러닝화': case '첼시부츠': case '워커부츠': case '캔버스 스니커즈': case '샌들': {
       // Side-profile shoe fallback (photo is the primary visual).
       const boot = sub.includes('부츠');
       const topY = boot ? 58 : 104;
@@ -842,6 +861,23 @@ function silhouetteInner(sub, p) {
       ${detail}${extra}${sole}
       <path d="M52 132 C 84 142, 128 152, 168 156" fill="none" stroke="${p.sheen}" stroke-width="3"/>`;
     }
+    case '베스트': return `
+      ${groundShadow(178, 52)}
+      <path d="M74 30 L92 30 Q100 62 108 30 L126 30 L136 52 L124 60 L128 162 L72 162 L76 60 L64 52 Z" fill="${fillGrad(p)}" stroke="${p.outline}" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M74 30 L92 30 Q100 62 108 30 L126 30 L136 52 L124 60 L128 162 L72 162 L76 60 L64 52 Z" fill="url(#${p.tex})"/>
+      ${centerLine(p, 66, 160)}${buttons(p, [100], [86, 106, 126, 146], 2.6, p.detail)}
+      ${ribbedBand(p, 150, 12, 72, 128)}`;
+    case '토트백': return `
+      ${groundShadow(186, 58)}
+      <path d="M78 78 C78 40 122 40 122 78" fill="none" stroke="${p.dark}" stroke-width="7"/>
+      <path d="M52 78 L148 78 L140 182 L60 182 Z" fill="${fillGrad(p)}" stroke="${p.outline}" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M52 78 L148 78 L140 182 L60 182 Z" fill="url(#${p.tex})"/>
+      <path d="M52 96 L148 96" stroke="${p.shade}" stroke-width="3"/>`;
+    case '양말': return `
+      ${groundShadow(188, 52)}
+      <path d="M72 34 L104 34 L104 118 Q104 138 124 150 Q142 162 134 178 Q126 190 104 186 L72 178 Z" fill="${fillGrad(p)}" stroke="${p.outline}" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M72 34 L104 34 L104 118 Q104 138 124 150 Q142 162 134 178 Q126 190 104 186 L72 178 Z" fill="url(#${p.tex})"/>
+      <path d="M72 48 L104 48 M72 60 L104 60" stroke="${p.shade}" stroke-width="3"/>`;
     case '가죽벨트': case '스웨이드벨트': return `
       ${groundShadow(168, 66)}
       <ellipse cx="104" cy="108" rx="62" ry="46" fill="none" stroke="${p.base}" stroke-width="17"/>
@@ -926,12 +962,16 @@ const GENDER_SUB_POINTS = {
     '트렌치코트': 1, '오버코트': 1, '발마칸코트': 0.5, '캔버스 스니커즈': 0.5,
     '워크자켓': -2, '항공점퍼': -1.5, '워커부츠': -1, '헨리넥': -1,
     '더비슈즈': -0.5, '피케/니트 폴로': -0.5,
+    '베스트': 1, '니트티': 1, '샌들': 1, '토트백': 1.5, '코듀로이 팬츠': 0.5,
+    '린넨셔츠': 0.5, '퍼티그 팬츠': -1.5,
   },
   male: {
     '워크자켓': 2, '항공점퍼': 1.5, '더비슈즈': 1.5, '워커부츠': 1.5,
     '헨리넥': 1.5, '피케/니트 폴로': 1, '블루종': 1, '해링턴 자켓': 1,
     '스트레이트 데님': 0.5, '가죽자켓': 0.5,
     '플레어 데님': -2, '브이넥 니트': -0.5,
+    '퍼티그 팬츠': 2, '코듀로이 팬츠': 1.5, '베스트': 1, '스트라이프 셔츠': 1,
+    '린넨셔츠': 1, '니트티': 0.5, '샌들': 0.5, '토트백': 0.5,
   },
 };
 
@@ -975,6 +1015,7 @@ const AGE_SUB_POINTS = {
     '쇼츠': 2.5, '반팔티': 2, '항공점퍼': 2, '바람막이': 2, '와이드 데님': 2,
     '블루종': 1.5, '레더 스니커즈': 1.5, '워크자켓': 1.5,
     '싱글코트': -2.5, '더블코트': -2.5, '오버코트': -2, '발마칸코트': -2,
+    '퍼티그 팬츠': 1.5, '샌들': 1, '베스트': -1, '코듀로이 팬츠': -0.5,
     '트렌치코트': -1.5, '더비슈즈': -3, '블레이저': -2, '로퍼': -1.5, '터틀넥': -1,
   },
   '20s': {
@@ -982,12 +1023,14 @@ const AGE_SUB_POINTS = {
     '청자켓': 1.5, '캔버스 스니커즈': 1.5, '가디건': 1.5, '후드티': 1,
     '맨투맨': 1, '레더 스니커즈': 1, '피케/니트 폴로': 1, '플레어 데님': 1,
     '더비슈즈': -1, '더블코트': -0.5,
+    '퍼티그 팬츠': 1.5, '코듀로이 팬츠': 1, '베스트': 1, '스트라이프 셔츠': 1, '토트백': 1,
   },
   '30s': {
     '발마칸코트': 2, '싱글코트': 1.5, '오버코트': 1.5, '트렌치코트': 1.5,
     '터틀넥': 2, '모크넥': 2, '라운드넥 니트': 1.5, '와이드 슬랙스': 1.5,
     '테이퍼드 슬랙스': 1.5, '로퍼': 2, '블레이저': 1.5, '첼시부츠': 1,
     '후드티': -2, '러닝화': -2, '쇼츠': -1, '항공점퍼': -1, '캔버스 스니커즈': -0.5,
+    '코듀로이 팬츠': 1.5, '베스트': 1.5, '니트티': 1.5, '린넨셔츠': 1, '토트백': 1, '샌들': 0.5,
   },
   '40s': {
     '싱글코트': 2.5, '더블코트': 2.5, '발마칸코트': 2, '오버코트': 2,
@@ -995,6 +1038,7 @@ const AGE_SUB_POINTS = {
     '더비슈즈': 2.5, '로퍼': 2.5, '첼시부츠': 1.5, '테이퍼드 슬랙스': 1.5,
     '후드티': -3, '러닝화': -3, '쇼츠': -3, '캔버스 스니커즈': -2,
     '맨투맨': -1, '항공점퍼': -2, '청자켓': -1, '반팔티': -1,
+    '베스트': 2, '니트티': 1.5, '코듀로이 팬츠': 1, '린넨셔츠': 1, '퍼티그 팬츠': -0.5, '샌들': -1,
   },
   '50plus': {
     '싱글코트': 2.5, '더블코트': 2, '발마칸코트': 2.5, '오버코트': 2,
@@ -1003,6 +1047,8 @@ const AGE_SUB_POINTS = {
     '테이퍼드 슬랙스': 1.5, '스트레이트 슬랙스': 1.5,
     '후드티': -3, '러닝화': -3, '쇼츠': -3, '캔버스 스니커즈': -3,
     '맨투맨': -1, '항공점퍼': -2, '청자켓': -2, '슬림 데님': -1, '반팔티': -1,
+    '베스트': 2.5, '니트티': 1.5, '린넨셔츠': 1, '코듀로이 팬츠': 0.5, '스트라이프 셔츠': 0.5,
+    '퍼티그 팬츠': -1, '샌들': -2,
   },
 };
 
@@ -1111,6 +1157,8 @@ export function brightnessItemPoints(item, brightness) {
   if (key === 'default' || !item) return 0;
   const hsl = hexToHsl(item.hex);
   if (!hsl) return 0;
+  // 가방·양말은 얼굴 밝기와 무관한 소품이라 제외.
+  if (['토트백', '양말'].includes(normalizeItemCategory(item).subCategory)) return 0;
   const slotWeight = ['아우터', '상의', '목도리'].includes(item.category) ? 1
     : item.category === '하의' ? 0.6 : 0.4;
   let pts;
@@ -1188,6 +1236,8 @@ const TPO_SUB_POINTS = {
     '항공점퍼': -2, '워크자켓': -1, '숏패딩': -1, '롱패딩': -1, '워커부츠': -2,
     '스트레이트 데님': -1, '와이드 데님': -1.5, '슬림 데님': -0.5, '플레어 데님': -2,
     '체크 머플러': -1.5,
+    '베스트': 1.5, '니트티': 1, '스트라이프 셔츠': 0.5, '린넨셔츠': -0.5,
+    '코듀로이 팬츠': -0.5, '퍼티그 팬츠': -2, '샌들': -4, '토트백': 1.5,
   },
   date: {
     '발마칸코트': 2.5, '싱글코트': 2.5, '더블코트': 2, '오버코트': 2.5, '트렌치코트': 2,
@@ -1199,6 +1249,8 @@ const TPO_SUB_POINTS = {
     '후드티': -4, '맨투맨': -2, '러닝화': -4, '쇼츠': -3, '캔버스 스니커즈': -1,
     '반팔티': -1, '항공점퍼': -1.5, '워크자켓': -1, '워커부츠': -1,
     '숏패딩': -1.5, '롱패딩': -2,
+    '베스트': 2, '니트티': 2, '린넨셔츠': 1.5, '스트라이프 셔츠': 1,
+    '코듀로이 팬츠': 0.5, '퍼티그 팬츠': -1, '샌들': -1, '토트백': 0.5,
   },
   workout: {
     '후드티': 3.5, '맨투맨': 3, '긴팔티': 2.5, '반팔티': 3, '헨리넥': 1.5,
@@ -1212,13 +1264,15 @@ const TPO_SUB_POINTS = {
     '플란넬 셔츠': -3, '데님셔츠': -3, '반팔셔츠': -2,
     '청자켓': -2.5, '가죽자켓': -3, '워크자켓': -1, '해링턴 자켓': -1.5,
     '첼시부츠': -4, '워커부츠': -3,
+    '샌들': -4, '베스트': -2, '니트티': -1, '스트라이프 셔츠': -3, '린넨셔츠': -2,
+    '코듀로이 팬츠': -3, '퍼티그 팬츠': -1, '토트백': -2, '양말': 1,
   },
 };
 // Hard-excluded for workout looks (명백한 부적합만).
 export const WORKOUT_EXCLUDED_SUBS = new Set([
   '트렌치코트', '발마칸코트', '싱글코트', '더블코트', '오버코트', '블레이저',
   '더비슈즈', '로퍼', '니트 머플러', '울 머플러', '체크 머플러',
-  '가죽벨트', '스웨이드벨트',
+  '가죽벨트', '스웨이드벨트', '베스트', '토트백', '샌들',
 ]);
 
 /** Purpose points for one item (sub-category + point-color treatment). */
@@ -1279,6 +1333,8 @@ const RAIN_SUB_POINTS = {
   '발마칸코트': -4, '싱글코트': -4, '더블코트': -4, '오버코트': -4,
   '블레이저': -3, '플란넬 셔츠': -3, '가죽벨트': -3,
   '레더 스니커즈': -2, '더비슈즈': -1,
+  '샌들': -10, '코듀로이 팬츠': -6, '린넨셔츠': -4, '토트백': -4,
+  '양말': -2, '퍼티그 팬츠': -2, '베스트': -2, '니트티': -2,
   '스트레이트 데님': -3, '와이드 데님': -3, '슬림 데님': -3, '플레어 데님': -3,
   // 비에 강한 소재: 방수/발수 계열 아우터와 부츠.
   '바람막이': 8, '트렌치코트': 7, '첼시부츠': 6, '워커부츠': 6,
@@ -1493,7 +1549,7 @@ export function scoreOutfit(items, weather, profile = {}, now = Date.now()) {
   return { total, breakdown, reasons, band, warmthSum };
 }
 
-const SHOE_FORMALITY = { '더비슈즈': 2, '로퍼': 2, '첼시부츠': 1, '레더 스니커즈': 1, '캔버스 스니커즈': 0, '워커부츠': 0, '러닝화': 0 };
+const SHOE_FORMALITY = { '더비슈즈': 2, '로퍼': 2, '첼시부츠': 1, '레더 스니커즈': 1, '캔버스 스니커즈': 0, '워커부츠': 0, '러닝화': 0, '샌들': 0 };
 const FORMALITY_LEVEL = { '캐주얼': 0, '스마트 캐주얼': 1, '포멀': 2 };
 
 /**
@@ -1535,7 +1591,7 @@ export function scoreShoe(shoe, outfitItems, weather, profile = {}, now = Date.n
   if (t <= 0 && sub.includes('부츠')) { score += 4; reasons.push('한파에 부츠'); }
   if (t >= 25) {
     if (sub.includes('부츠')) score -= 4;
-    if (sub === '로퍼' || sub === '레더 스니커즈' || sub === '캔버스 스니커즈') score += 3;
+    if (sub === '로퍼' || sub === '레더 스니커즈' || sub === '캔버스 스니커즈' || sub === '샌들') score += 3;
   }
   const anchor = outfitItems.find((i) => i.category === '아우터')
     || outfitItems.find((i) => i.category === '상의');
@@ -1547,6 +1603,8 @@ export function scoreShoe(shoe, outfitItems, weather, profile = {}, now = Date.n
   score += brightnessItemPoints(shoe, profile.brightness) * 1.5;
   score += (colorStructureAdjustment([...outfitItems, shoe], profile.tpo).points
     - colorStructureAdjustment(outfitItems, profile.tpo).points) * 0.8;
+  score += (oatduckAdjustment([...outfitItems, shoe], weather, profile).points
+    - oatduckAdjustment(outfitItems, weather, profile).points) * 0.8;
   if (!shoe.lastWornAt) score += 2;
   else {
     const days = (now - new Date(shoe.lastWornAt).getTime()) / 86400000;
@@ -1718,6 +1776,11 @@ const META_ROWS = {
   '레더 스니커즈': ['Inner_Base', 2, 'All', 'Solid'], '캔버스 스니커즈': ['Inner_Base', 1, 'SS', 'Solid'],
   '러닝화': ['Inner_Base', 1, 'All', 'Solid'], '첼시부츠': ['Inner_Base', 4, 'FW', 'Solid'],
   '워커부츠': ['Inner_Base', 2, 'FW', 'Solid'],
+  '베스트': ['Mid_Layer', 3, 'All', 'Solid'], '니트티': ['Inner_Base', 3, 'SS', 'Solid'],
+  '스트라이프 셔츠': ['Inner_Base', 3, 'All', 'Stripe'], '린넨셔츠': ['Inner_Base', 2, 'SS', 'Solid'],
+  '코듀로이 팬츠': ['Inner_Base', 2, 'FW', 'Solid'], '퍼티그 팬츠': ['Inner_Base', 2, 'All', 'Solid'],
+  '샌들': ['Inner_Base', 1, 'SS', 'Solid'], '토트백': ['Inner_Base', 3, 'All', 'Solid'],
+  '양말': ['Inner_Base', 2, 'All', 'Solid'],
 };
 export const SUB_METADATA = Object.fromEntries(Object.entries(META_ROWS)
   .map(([sub, [layer_role, formality_score, season_weight, pattern_type]]) =>
@@ -1931,13 +1994,261 @@ export function colorStructureAdjustment(items, tpo = null) {
   };
 }
 
+
+/* ---------- 옷덕의 시선 규칙 1~10 ----------
+ * 질감 포인트·검증 색쌍·순블랙 조건부·볼륨·'결'·신발-바지·양말·여름
+ * 완성도·색 계열 상한·뮤트 포인트. 블랙스완 색 구조와 별도 축이며
+ * 총합 -10~+4 캡과 조화 점수 재배분으로 인플레이션을 막는다. 채널 편향(스니커즈 전면
+ * 감점 등)은 넣지 않는다. */
+const TEXTURE_POINTS = {
+  '코듀로이 팬츠': 3, '체크셔츠': 3, '플란넬 셔츠': 3, '니트 머플러': 3, '베스트': 3,
+  '터틀넥': 2, '모크넥': 2, '라운드넥 니트': 2, '브이넥 니트': 2, '가디건': 2,
+  '피케/니트 폴로': 2, '니트티': 2, '청자켓': 2, '데님셔츠': 2, '워크자켓': 2,
+  '스트라이프 셔츠': 2, '린넨셔츠': 2, '퍼티그 팬츠': 2, '스웨이드벨트': 2,
+  '워커부츠': 2, '첼시부츠': 2, '울 머플러': 2, '체크 머플러': 2, '가죽자켓': 2,
+  '스트레이트 데님': 2, '와이드 데님': 2, '슬림 데님': 2, '플레어 데님': 2,
+  '샌들': 2, '토트백': 2,
+  '트렌치코트': 1, '발마칸코트': 1, '싱글코트': 1, '더블코트': 1, '오버코트': 1,
+  '블레이저': 1, '블루종': 1, '해링턴 자켓': 1, '항공점퍼': 1, '옥스포드셔츠': 1,
+  '헨리넥': 1, '맨투맨': 1, '후드티': 1, '치노팬츠': 1, '더비슈즈': 1, '로퍼': 1,
+  '레더 스니커즈': 1, '가죽벨트': 1, '양말': 1,
+  // 0: 반팔티/긴팔티/드레스셔츠/반팔셔츠/슬랙스/쇼츠/패딩/바람막이/캔버스/러닝화
+};
+export function textureOf(itemOrSub) {
+  const sub = typeof itemOrSub === 'string' ? itemOrSub
+    : normalizeItemCategory(itemOrSub || {}).subCategory;
+  return TEXTURE_POINTS[sub] || 0;
+}
+const MOOD_OF = {
+  '워크자켓': '빈티지', '청자켓': '빈티지', '데님셔츠': '빈티지', '체크셔츠': '빈티지',
+  '플란넬 셔츠': '빈티지', '퍼티그 팬츠': '빈티지', '코듀로이 팬츠': '빈티지',
+  '스트레이트 데님': '빈티지', '와이드 데님': '빈티지', '슬림 데님': '빈티지',
+  '플레어 데님': '빈티지', '워커부츠': '빈티지', '캔버스 스니커즈': '빈티지',
+  '항공점퍼': '빈티지', '헨리넥': '빈티지', '스트라이프 셔츠': '빈티지',
+  '린넨셔츠': '빈티지', '베스트': '빈티지', '샌들': '빈티지', '토트백': '빈티지',
+  '스웨이드벨트': '빈티지', '해링턴 자켓': '빈티지',
+  '트렌치코트': '클래식', '발마칸코트': '클래식', '싱글코트': '클래식',
+  '더블코트': '클래식', '오버코트': '클래식', '블레이저': '클래식',
+  '터틀넥': '클래식', '모크넥': '클래식', '라운드넥 니트': '클래식',
+  '브이넥 니트': '클래식', '가디건': '클래식', '피케/니트 폴로': '클래식',
+  '니트티': '클래식', '옥스포드셔츠': '클래식', '드레스/솔리드 셔츠': '클래식',
+  '와이드 슬랙스': '클래식', '테이퍼드 슬랙스': '클래식', '스트레이트 슬랙스': '클래식',
+  '치노팬츠': '클래식', '더비슈즈': '클래식', '로퍼': '클래식', '첼시부츠': '클래식',
+  '니트 머플러': '클래식', '울 머플러': '클래식', '체크 머플러': '클래식',
+  '가죽벨트': '클래식',
+  '숏패딩': '모던', '롱패딩': '모던', '바람막이': '모던', '블루종': '모던',
+  '가죽자켓': '모던', '반팔티': '모던', '긴팔티': '모던', '맨투맨': '모던',
+  '후드티': '모던', '쇼츠': '모던', '레더 스니커즈': '모던', '러닝화': '모던',
+  '반팔셔츠': '모던',
+};
+export function moodOf(itemOrSub) {
+  const sub = typeof itemOrSub === 'string' ? itemOrSub
+    : normalizeItemCategory(itemOrSub || {}).subCategory;
+  return MOOD_OF[sub] || null;
+}
+const VERIFIED_PAIRS = [
+  ['네이비', '올리브'], ['네이비', '브라운'], ['올리브', '에크루'],
+  ['올리브', '크림'], ['차콜', '크림'], ['카키', '네이비'], ['에크루', '브라운'],
+];
+const BLUE_BROWN = [['연청', '브라운'], ['빈티지 블루', '브라운'], ['중청', '브라운'], ['데님', '브라운']];
+const COLOR_FAMILY = {
+  '네이비': '블루', '데님': '블루', '빈티지 블루': '블루', '중청': '블루',
+  '연청': '블루', '흑청': '블루', '로열블루': '블루', '하늘색': '블루',
+  '브라운': '브라운', '다크 브라운': '브라운', '카키': '올리브', '올리브': '올리브',
+  '그린': '그린', '버건디': '레드', '레드': '레드', '코랄': '레드',
+  '로즈핑크': '핑크', '오렌지': '오렌지', '테라코타': '오렌지',
+  '머스타드': '옐로', '라벤더': '퍼플',
+  // 무채/뉴트럴(블랙·화이트·그레이·차콜·크림·에크루·오트밀·베이지)은 계열 수에서 제외
+};
+
+/**
+ * 옷덕 규칙 1~10 조정. items는 코어 트리오만으로도, 완성 조합으로도
+ * 호출 가능(없는 슬롯 규칙은 건너뜀). weather/profile은 조건부 규칙용.
+ */
+export function oatduckAdjustment(items, weather = null, profile = {}) {
+  const list = items.filter(Boolean);
+  const t = weather ? (weather.feelsLike ?? weather.temp) : null;
+  const details = {};
+  const parts = [];
+  const add = (key, label, pts) => {
+    details[key] = pts;
+    if (pts) parts.push(`${label} ${pts > 0 ? '+' : ''}${pts}`);
+    return pts;
+  };
+  let points = 0;
+  const subOf = (i) => normalizeItemCategory(i).subCategory;
+  const core = list.filter((i) => ['아우터', '상의', '하의', '목도리'].includes(i.category));
+  const outer = list.find((i) => i.category === '아우터');
+  const tops = list.filter((i) => i.category === '상의');
+  const top = tops[tops.length - 1] || null;
+  const bottom = list.find((i) => i.category === '하의');
+  const shoe = list.find((i) => i.category === '신발');
+  const sock = list.find((i) => subOf(i) === '양말');
+  const accents = list.filter((i) => isAccentItem(i));
+  const accentColors = new Set(accents.map((i) => i.colorName));
+
+  // 1. 질감 포인트 축: 질감 있는 한 벌이 룩을 완성, 전부 매끈하면 밋밋.
+  {
+    const textured = core.filter((i) => textureOf(i) >= 2);
+    details.textureCount = textured.length;
+    let pts = textured.length === 1 ? 3 : textured.length >= 2 ? 2 : -3;
+    // 색 포인트와 별개 질감 포인트가 겹치면 과함 (포인트 자체가 질감이면 효율적).
+    if (accentColors.size && textured.some((i) => !isAccentItem(i)) && textured.length >= 2) pts -= 2;
+    // 여름엔 질감 상·하의 동시 칙칙 (린넨 상의 예외).
+    if (t != null && t >= 25 && top && bottom
+      && textureOf(top) >= 2 && textureOf(bottom) >= 2
+      && subOf(top) !== '린넨셔츠') pts -= 3;
+    points += add('texture', pts < 0 ? '질감 부족' : '질감 포인트', pts);
+  }
+  // 2. 검증된 색쌍 화이트리스트.
+  {
+    const names = new Set(core.map((i) => i.colorName));
+    let pts = 0;
+    for (const [a, b] of VERIFIED_PAIRS) if (names.has(a) && names.has(b)) pts += 2;
+    for (const [a, b] of BLUE_BROWN) {
+      if (names.has(a) && names.has(b)) { pts += t != null && t >= 15 ? 3 : 2; break; }
+    }
+    points += add('verifiedPair', '검증 색쌍', Math.min(pts, 4));
+  }
+  // 3. 순블랙 조건부 감점 + 에크루/차콜 대체 가점.
+  {
+    let pts = 0;
+    const blackCore = core.filter((i) => i.colorName === '블랙');
+    if (bottom && bottom.colorName === '블랙' && subOf(bottom).includes('슬랙스')
+      && blackCore.length === 1) pts -= 2; // 검정 슬랙스 단독은 따로 논다
+    if (t != null && t >= 15) {
+      const smoothBlack = core.filter((i) => i.colorName === '블랙' && textureOf(i) < 2
+        && ['상의', '하의'].includes(i.category));
+      if (smoothBlack.length) pts -= 3; // 봄·여름 매끈한 순블랙 칙칙
+    }
+    pts = Math.max(pts, -4);
+    const alt = core.filter((i) => i.colorName === '에크루' || i.colorName === '차콜').length;
+    pts += Math.min(alt, 2);
+    points += add('blackAlt', pts < 0 ? '순블랙' : '에크루·차콜 베이스', pts);
+  }
+  // 4. 상하 볼륨 밸런스.
+  {
+    let pts = 0;
+    if (bottom) {
+      const bottomVol = ['와이드 슬랙스', '와이드 데님', '플레어 데님', '퍼티그 팬츠',
+        '코듀로이 팬츠', '치노팬츠'].includes(subOf(bottom)) ? 2
+        : subOf(bottom) === '슬림 데님' ? 0 : 1;
+      let topVol = 0;
+      if (outer) topVol += ['발마칸코트', '싱글코트', '더블코트', '오버코트', '롱패딩']
+        .includes(subOf(outer)) ? 2 : 1;
+      if (tops.length >= 2) topVol += 1; // 미드 레이어
+      if (top && ['후드티', '맨투맨'].includes(subOf(top))) topVol += 1;
+      details.topVolume = topVol; details.bottomVolume = bottomVol;
+      if (topVol >= 3 && bottomVol === 0) pts = -3;
+      else if (topVol >= 2 && bottomVol >= 2) pts = 2;
+      else if (outer && outer.length === '롱' && subOf(bottom) === '테이퍼드 슬랙스') pts = -1;
+    }
+    points += add('volume', pts < 0 ? '볼륨 언밸런스' : '볼륨 밸런스', pts);
+  }
+  // 5. '결' 무드 분산 (벨트·양말·머플러 같은 소품은 제외).
+  {
+    const moods = new Set(list
+      .filter((i) => !['가죽벨트', '스웨이드벨트', '양말'].includes(subOf(i))
+        && i.category !== '목도리')
+      .map((i) => moodOf(i)).filter(Boolean));
+    details.moodCount = moods.size;
+    points += add('mood', '결 분산', moods.size >= 3 ? -4 : 0);
+  }
+  // 6. 신발-바지 매트릭스.
+  {
+    let pts = 0;
+    if (shoe && bottom) {
+      const b = subOf(bottom), sh = subOf(shoe);
+      if (['와이드 데님', '퍼티그 팬츠', '코듀로이 팬츠'].includes(b)
+        && ['워커부츠', '첼시부츠', '더비슈즈'].includes(sh)) pts = 2;
+      else if (b === '치노팬츠' && ['로퍼', '더비슈즈'].includes(sh)) pts = 2;
+      else if (b === '쇼츠' && ['로퍼', '캔버스 스니커즈', '샌들'].includes(sh)) pts = 2;
+      else if (b === '슬림 데님' && sh === '워커부츠') pts = -2;
+      else if (b === '쇼츠' && ['워커부츠', '첼시부츠'].includes(sh)) pts = -2;
+    }
+    points += add('shoeBottom', pts < 0 ? '신발-바지 궁합' : '신발-바지 매칭', pts);
+  }
+  // 7. 양말: 아우터/상의 톤 매칭(일체감) 또는 포인트 에코, 새 포인트는 감점.
+  {
+    let pts = 0;
+    if (sock) {
+      const anchor = outer || top;
+      if (isAccentItem(sock)) {
+        pts = accents.some((i) => i !== sock && i.colorName === sock.colorName) ? 1 : -3;
+      } else if (anchor && sameToneFamily(anchor.colorName, sock.colorName)) pts = 1;
+      else if (shoe && sameToneFamily(shoe.colorName, sock.colorName)) pts = 1;
+    }
+    points += add('socks', pts < 0 ? '양말 포인트 중복' : '양말 매칭', pts);
+  }
+  // 8. 여름 완성도: 무지티 단독보다 카라/질감 상의.
+  {
+    let pts = 0;
+    if (t != null && t >= 25 && top && !outer) {
+      const sub = subOf(top);
+      if (sub === '반팔티') pts = -2;
+      else if (['피케/니트 폴로', '니트티', '린넨셔츠', '스트라이프 셔츠',
+        '체크셔츠', '반팔셔츠'].includes(sub)) pts = 2;
+    }
+    points += add('summer', pts < 0 ? '여름 무지티 단독' : '여름 완성도', pts);
+  }
+  // 9. 총 색상 계열 상한 (뉴트럴 제외 3계열 초과 감점).
+  {
+    const families = new Set(list
+      .filter((i) => subOf(i) !== '양말')
+      .map((i) => COLOR_FAMILY[i.colorName]).filter(Boolean));
+    details.colorFamilies = families.size;
+    points += add('colorFamilies', '색 계열 과다', families.size > 3 ? -3 : 0);
+  }
+  // 10. 뮤트 포인트 선호 (브라이트/라이트 타입은 퍼스널 팔레트 우선이라 제외).
+  {
+    let pts = 0;
+    if (accents.length) {
+      const label = PERSONAL_TYPES[profile.typeKey]?.label || '';
+      const vividType = label.includes('브라이트') || label.includes('라이트');
+      const muted = accents.some((point) => {
+        const hsl = hexToHsl(point.hex) || { s: 1, l: 0.5 };
+        return ['머스타드', '테라코타', '버건디'].includes(point.colorName)
+          || (hsl.s < 0.55 && hsl.l < 0.6);
+      });
+      if (muted && !vividType) pts = profile.typeKey ? 2 : 1;
+    }
+    points += add('mutePoint', '뮤트 포인트', pts);
+  }
+  const capped = Math.max(-10, Math.min(4, points));
+  details.rawPoints = points;
+  details.points = capped;
+  return {
+    points: capped,
+    reasons: parts.length ? [`옷덕 룰: ${parts.join(' · ')}`] : [],
+    details,
+  };
+}
+
+/** 롤업/양말 팁 문구 (점수 아님). */
+export function outfitTips(items) {
+  const tips = [];
+  const subOf = (i) => normalizeItemCategory(i).subCategory;
+  const bottom = items.find((i) => i.category === '하의');
+  const shoe = items.find((i) => i.category === '신발');
+  if (bottom && shoe) {
+    const b = subOf(bottom), sh = subOf(shoe);
+    if (['와이드 데님', '퍼티그 팬츠', '코듀로이 팬츠', '치노팬츠'].includes(b)
+      && ['로퍼', '더비슈즈', '워커부츠', '첼시부츠', '캔버스 스니커즈'].includes(sh)) {
+      tips.push('팁: 바지 롤업 1번으로 양말 노출');
+    } else if (b === '쇼츠' && ['로퍼', '샌들'].includes(sh)) {
+      tips.push('팁: 장목 양말로 하단부 완성');
+    }
+  }
+  return tips;
+}
+
 /**
  * Soft-penalty / bonus adjustment for a finished combination.
  * Nothing is hard-excluded here: formality and season gaps only cost
  * points, so e.g. a single coat (5) with leather sneakers (2) stays
  * recommendable. Returns { points, reasons, details }.
  */
-export function outfitRuleAdjustment(items, weather = null, ageGroup = null, tpo = null, gender = null, brightness = null) {
+export function outfitRuleAdjustment(items, weather = null, ageGroup = null, tpo = null, gender = null, brightness = null, opts = {}) {
   const reasons = [];
   const details = {};
   let points = 0;
@@ -1990,7 +2301,7 @@ export function outfitRuleAdjustment(items, weather = null, ageGroup = null, tpo
   const anchor = items.find((i) => i.category === '아우터')
     || items.find((i) => i.category === '상의');
   const shoe = items.find((i) => i.category === '신발');
-  const belt = items.find((i) => i.category === '액세서리');
+  const belt = items.find((i) => ['가죽벨트', '스웨이드벨트'].includes(normalizeItemCategory(i).subCategory));
   let sandwich = 0;
   if (anchor && shoe && sameToneFamily(anchor.colorName, shoe.colorName)) sandwich += 3;
   if (anchor && belt && sameToneFamily(anchor.colorName, belt.colorName)) sandwich += 2;
@@ -2039,6 +2350,11 @@ export function outfitRuleAdjustment(items, weather = null, ageGroup = null, tpo
   details.colorStructure = structure.details;
   points += structure.points;
   reasons.push(...structure.reasons);
+  const oatduck = oatduckAdjustment(items, weather, { tpo, typeKey: opts.typeKey });
+  details.oatduckPoints = oatduck.points;
+  details.oatduck = oatduck.details;
+  points += oatduck.points;
+  reasons.push(...oatduck.reasons);
   details.points = points;
   return { points, reasons, details };
 }
@@ -2067,7 +2383,8 @@ export const VIRTUAL_COLORS = [
   ['로열블루', '#1f3fbf', 'cool'], ['그린', '#27ae60', 'warm'],
   ['빈티지 블루', '#5b7fa6', 'neutral'], ['중청', '#4a6fa5', 'neutral'],
   ['연청', '#9db8d2', 'neutral'], ['흑청', '#23272e', 'neutral'],
-  ['에크루', '#e8e0d0', 'neutral'],
+  ['에크루', '#e8e0d0', 'neutral'], ['차콜', '#3a3a3a', 'neutral'],
+  ['올리브', '#6b6b3a', 'neutral'],
 ].map(([name, hex, tone]) => ({ name, hex, tone }));
 
 const NEUTRAL_COLOR_NAMES = VIRTUAL_COLORS.filter((c) => c.tone === 'neutral').map((c) => c.name);
@@ -2131,6 +2448,15 @@ const VIRTUAL_DEFAULTS = {
   '러닝화': [1, '레귤러', '레귤러', false, '캐주얼'],
   '첼시부츠': [2, '레귤러', '레귤러', false, '스마트 캐주얼'],
   '워커부츠': [2, '레귤러', '레귤러', false, '캐주얼'],
+  '베스트': [2, '레귤러', '레귤러', true, '스마트 캐주얼'],
+  '니트티': [1, '레귤러', '레귤러', true, '스마트 캐주얼'],
+  '스트라이프 셔츠': [2, '오버', '레귤러', true, '스마트 캐주얼'],
+  '린넨셔츠': [1, '레귤러', '레귤러', true, '캐주얼'],
+  '코듀로이 팬츠': [3, '원턱', '레귤러', false, '캐주얼'],
+  '퍼티그 팬츠': [2, '원턱', '레귤러', false, '캐주얼'],
+  '샌들': [0, '레귤러', '레귤러', false, '캐주얼'],
+  '토트백': [0, '레귤러', '레귤러', false, '스마트 캐주얼'],
+  '양말': [0, '레귤러', '레귤러', false, '캐주얼'],
 };
 
 const displayColorName = (name) => name.replace('다크 브라운', '다크브라운');
@@ -2173,7 +2499,7 @@ const paletteMatchCache = new Map();
 // sold/worn in. Bottoms, shoes and belts stay on the neutral base (denim
 // washes included); accent colors live on tops, scarves and a few outers
 // (burgundy coat/blouson as the occasional point outer).
-const COAT_COLORS = ['블랙', '다크 브라운', '브라운', '베이지', '크림', '오트밀', '그레이', '네이비', '카키', '버건디'];
+const COAT_COLORS = ['블랙', '다크 브라운', '브라운', '베이지', '크림', '오트밀', '그레이', '네이비', '카키', '버건디', '차콜'];
 const SUB_COLOR_SETS = {
   '트렌치코트': ['베이지', '카키', '네이비', '블랙', '브라운', '다크 브라운', '그레이', '크림', '오트밀'],
   '발마칸코트': COAT_COLORS, '싱글코트': COAT_COLORS,
@@ -2181,21 +2507,21 @@ const SUB_COLOR_SETS = {
   '숏패딩': ['블랙', '네이비', '그레이', '브라운', '다크 브라운', '베이지', '크림', '카키'],
   '롱패딩': ['블랙', '네이비', '그레이', '브라운', '다크 브라운', '베이지', '크림', '카키'],
   '블루종': ['블랙', '네이비', '브라운', '다크 브라운', '베이지', '카키', '그레이', '크림', '버건디'],
-  '워크자켓': ['카키', '베이지', '브라운', '다크 브라운', '블랙', '네이비', '그레이', '크림', '오트밀'],
+  '워크자켓': ['카키', '올리브', '베이지', '브라운', '다크 브라운', '블랙', '네이비', '그레이', '크림', '오트밀'],
   '해링턴 자켓': ['베이지', '네이비', '블랙', '카키', '브라운', '그레이', '크림'],
   '항공점퍼': ['카키', '블랙', '네이비', '브라운', '다크 브라운', '그레이'],
   '바람막이': ['블랙', '네이비', '그레이', '베이지', '카키', '화이트', '크림'],
-  '블레이저': ['네이비', '블랙', '그레이', '브라운', '다크 브라운', '베이지', '크림', '카키'],
+  '블레이저': ['네이비', '블랙', '그레이', '차콜', '브라운', '다크 브라운', '베이지', '크림', '카키'],
   '가죽자켓': ['블랙', '다크 브라운', '브라운'],
   '옥스포드셔츠': ['화이트', '하늘색', '베이지', '그레이', '네이비', '크림', '오트밀'],
   '드레스/솔리드 셔츠': ['화이트', '하늘색', '그레이', '네이비', '블랙', '크림'],
   '체크셔츠': ['베이지', '브라운', '카키', '네이비', '그레이', '크림', '화이트', '버건디', '머스타드', '그린'],
   '플란넬 셔츠': ['베이지', '브라운', '카키', '네이비', '그레이', '크림', '버건디', '머스타드', '그린'],
   '반팔셔츠': ['화이트', '베이지', '네이비', '블랙', '그레이', '크림', '하늘색', '카키', '오트밀'],
-  '와이드 슬랙스': ['블랙', '그레이', '네이비', '베이지', '브라운', '다크 브라운', '크림', '카키', '오트밀'],
-  '테이퍼드 슬랙스': ['블랙', '그레이', '네이비', '베이지', '브라운', '다크 브라운', '크림', '카키', '오트밀'],
-  '스트레이트 슬랙스': ['블랙', '그레이', '네이비', '베이지', '브라운', '다크 브라운', '크림', '카키', '오트밀'],
-  '치노팬츠': ['베이지', '카키', '네이비', '블랙', '브라운', '다크 브라운', '크림', '그레이', '오트밀', '화이트'],
+  '와이드 슬랙스': ['블랙', '그레이', '차콜', '네이비', '베이지', '브라운', '다크 브라운', '크림', '카키', '오트밀'],
+  '테이퍼드 슬랙스': ['블랙', '그레이', '차콜', '네이비', '베이지', '브라운', '다크 브라운', '크림', '카키', '오트밀'],
+  '스트레이트 슬랙스': ['블랙', '그레이', '차콜', '네이비', '베이지', '브라운', '다크 브라운', '크림', '카키', '오트밀'],
+  '치노팬츠': ['베이지', '카키', '올리브', '네이비', '블랙', '브라운', '다크 브라운', '크림', '그레이', '차콜', '오트밀', '화이트'],
   '쇼츠': ['베이지', '카키', '네이비', '블랙', '그레이', '브라운', '크림', '화이트', '오트밀'],
   '더비슈즈': ['블랙', '다크 브라운', '브라운', '버건디'],
   '로퍼': ['블랙', '다크 브라운', '브라운', '버건디'],
@@ -2206,6 +2532,14 @@ const SUB_COLOR_SETS = {
   '워커부츠': ['블랙', '브라운', '다크 브라운', '그레이'],
   '가죽벨트': ['블랙', '다크 브라운', '브라운', '버건디'],
   '스웨이드벨트': ['블랙', '다크 브라운', '브라운', '버건디', '베이지'],
+  '스트라이프 셔츠': ['화이트', '하늘색', '네이비', '베이지', '크림', '그레이', '블랙'],
+  '린넨셔츠': ['화이트', '크림', '에크루', '베이지', '하늘색', '카키', '네이비', '브라운', '오트밀'],
+  '코듀로이 팬츠': ['베이지', '브라운', '다크 브라운', '카키', '올리브', '네이비', '차콜', '크림', '블랙'],
+  '퍼티그 팬츠': ['카키', '올리브', '베이지', '네이비', '블랙', '브라운', '그레이', '에크루'],
+  '샌들': ['블랙', '브라운', '다크 브라운', '베이지', '카키'],
+  '토트백': ['블랙', '다크 브라운', '브라운', '베이지', '카키', '네이비', '크림', '버건디'],
+  // 양말: 연회색 금지 (옷덕 양말 지침) — 그레이 제외.
+  '양말': ['화이트', '크림', '네이비', '블랙', '브라운', '다크 브라운', '버건디', '카키', '올리브', '차콜'],
 };
 export function colorAllowedFor(subCategory, colorName) {
   const denimPiece = subCategory === '청자켓' || subCategory === '데님셔츠' || subCategory.endsWith('데님');
@@ -2242,10 +2576,10 @@ function virtualPaletteMatch(item, typeKey, brightness = null) {
 function topSubsFor(t) {
   if (t <= 0) return ['터틀넥', '모크넥', '라운드넥 니트', '브이넥 니트', '가디건', '맨투맨', '후드티'];
   if (t <= 8) return ['터틀넥', '모크넥', '라운드넥 니트', '브이넥 니트', '가디건', '맨투맨', '후드티', '긴팔티', '헨리넥'];
-  if (t <= 14) return ['터틀넥', '모크넥', '라운드넥 니트', '브이넥 니트', '가디건', '옥스포드셔츠', '데님셔츠', '체크셔츠', '드레스/솔리드 셔츠', '플란넬 셔츠', '긴팔티', '헨리넥', '맨투맨', '후드티'];
-  if (t <= 19) return ['라운드넥 니트', '브이넥 니트', '가디건', '피케/니트 폴로', '옥스포드셔츠', '데님셔츠', '체크셔츠', '드레스/솔리드 셔츠', '플란넬 셔츠', '반팔셔츠', '반팔티', '긴팔티', '헨리넥', '맨투맨', '후드티'];
-  if (t < 25) return ['반팔티', '반팔셔츠', '피케/니트 폴로', '헨리넥', '긴팔티', '옥스포드셔츠', '드레스/솔리드 셔츠'];
-  return ['반팔티', '반팔셔츠', '피케/니트 폴로'];
+  if (t <= 14) return ['터틀넥', '모크넥', '라운드넥 니트', '브이넥 니트', '가디건', '옥스포드셔츠', '데님셔츠', '체크셔츠', '드레스/솔리드 셔츠', '플란넬 셔츠', '스트라이프 셔츠', '긴팔티', '헨리넥', '맨투맨', '후드티'];
+  if (t <= 19) return ['라운드넥 니트', '브이넥 니트', '가디건', '피케/니트 폴로', '옥스포드셔츠', '데님셔츠', '체크셔츠', '드레스/솔리드 셔츠', '플란넬 셔츠', '스트라이프 셔츠', '린넨셔츠', '니트티', '반팔셔츠', '반팔티', '긴팔티', '헨리넥', '맨투맨', '후드티'];
+  if (t < 25) return ['반팔티', '반팔셔츠', '피케/니트 폴로', '니트티', '린넨셔츠', '스트라이프 셔츠', '헨리넥', '긴팔티', '옥스포드셔츠', '드레스/솔리드 셔츠'];
+  return ['반팔티', '반팔셔츠', '피케/니트 폴로', '니트티', '린넨셔츠', '스트라이프 셔츠'];
 }
 
 /**
@@ -2293,7 +2627,7 @@ export function virtualCandidates(weather, profile = {}, exclusions = null) {
   const exItems = new Set(ex.items);
   // 강수 80% 이상: 비에 가장 약한 소재는 후보 풀에서 사실상 제외.
   if (rainFactor(weather) >= 1.25) {
-    for (const sub of ['가죽자켓', '청자켓', '캔버스 스니커즈', '스웨이드벨트']) exSubs.add(sub);
+    for (const sub of ['가죽자켓', '청자켓', '캔버스 스니커즈', '스웨이드벨트', '샌들']) exSubs.add(sub);
   }
   const t = weather.feelsLike ?? weather.temp;
   const band = tempBand(t);
@@ -2333,21 +2667,29 @@ export function virtualCandidates(weather, profile = {}, exclusions = null) {
     '목도리': union(basePool, accentPool),
     '신발': SHOE_COLOR_NAMES,
     '액세서리': ['블랙', '다크 브라운', '브라운', '버건디', '베이지'],
+    '가방': ['블랙', '다크 브라운', '브라운', '베이지', '카키', '네이비', '크림', '버건디'],
+    '양말': ['화이트', '크림', '네이비', '블랙', '브라운', '다크 브라운', '버건디', '카키', '올리브', '차콜'],
     '미드': union(basePool, accentPool),
   };
   const subsBySlot = {
     '아우터': band.outerTypes,
     '상의': topSubsFor(t),
     '하의': t >= 20
-      ? ['와이드 슬랙스', '테이퍼드 슬랙스', '스트레이트 슬랙스', '스트레이트 데님', '와이드 데님', '슬림 데님', '플레어 데님', '치노팬츠', '쇼츠']
-      : ['와이드 슬랙스', '테이퍼드 슬랙스', '스트레이트 슬랙스', '스트레이트 데님', '와이드 데님', '슬림 데님', '플레어 데님', '치노팬츠'],
+      ? ['와이드 슬랙스', '테이퍼드 슬랙스', '스트레이트 슬랙스', '스트레이트 데님', '와이드 데님', '슬림 데님', '플레어 데님', '치노팬츠', '퍼티그 팬츠', '쇼츠']
+      : ['와이드 슬랙스', '테이퍼드 슬랙스', '스트레이트 슬랙스', '스트레이트 데님', '와이드 데님', '슬림 데님', '플레어 데님', '치노팬츠', '퍼티그 팬츠', '코듀로이 팬츠'],
     '목도리': t <= 8 ? ['니트 머플러', '울 머플러', '체크 머플러'] : [],
     '신발': t >= 28
-      ? ['더비슈즈', '로퍼', '레더 스니커즈', '캔버스 스니커즈', '러닝화']
-      : ['더비슈즈', '로퍼', '레더 스니커즈', '캔버스 스니커즈', '러닝화', '첼시부츠', '워커부츠'],
+      ? ['더비슈즈', '로퍼', '레더 스니커즈', '캔버스 스니커즈', '러닝화', '샌들']
+      : t >= 25
+        ? ['더비슈즈', '로퍼', '레더 스니커즈', '캔버스 스니커즈', '러닝화', '첼시부츠', '워커부츠', '샌들']
+        : ['더비슈즈', '로퍼', '레더 스니커즈', '캔버스 스니커즈', '러닝화', '첼시부츠', '워커부츠'],
     '액세서리': ['가죽벨트', '스웨이드벨트'],
-    // Mid layer under a heavy outer on cold days (3-layer combinations).
-    '미드': t <= 8 && tpo !== 'workout' ? ['가디건', '블레이저'] : [],
+    '가방': tpo === 'workout' ? [] : ['토트백'],
+    '양말': ['양말'],
+    // Mid layer under the outer: 가디건/블레이저/베스트 3층 레이어드.
+    '미드': tpo === 'workout' ? []
+      : t <= 8 ? ['가디건', '블레이저', '베스트']
+      : t <= 14 ? ['베스트', '가디건'] : [],
   };
   const byId = virtualById();
   const slots = {};
@@ -2404,7 +2746,7 @@ export function virtualHarmony(items) {
   const baseColors = new Set(items.filter((i) => !isAccentItem(i)).map((i) => i.colorName));
   const baseCoherence = baseColors.size <= 1 ? 5 : baseColors.size === 2 ? 6
     : baseColors.size === 3 ? 3 : 0;
-  return Math.max(0, Math.min(30, Math.round(4 + pairAvg * 5 + accentStruct + baseCoherence)));
+  return Math.max(0, Math.min(30, Math.round(1 + pairAvg * 5 + accentStruct + baseCoherence)));
 }
 
 /**
@@ -2452,6 +2794,12 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
     tpoPts: tpoItemPoints(item, tpo),
     rainPts: rainItemPoints(item, weather),
     toneAdj: baseToneAdj(item.colorName, typeKey),
+    tex: textureOf(item),
+    moodBit: moodOf(item) === '빈티지' ? 1 : moodOf(item) === '클래식' ? 2
+      : moodOf(item) === '모던' ? 4 : 0,
+    famBit: COLOR_FAMILY[item.colorName]
+      ? 1 << ['블루', '브라운', '올리브', '그린', '레드', '핑크', '오렌지', '옐로', '퍼플']
+        .indexOf(COLOR_FAMILY[item.colorName]) : 0,
     fitPts: (item.untuck ? 4 : 0)
       + (item.length === '크롭' || item.length === '레귤러' ? 1 : 0)
       + (item.fit === '투턱' || item.fit === '원턱' ? 1 : 0),
@@ -2497,6 +2845,87 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
   let pool = [];
   let threshold = -Infinity;
   const structureCache = new Map();
+  // Fast core-trio equivalent of oatduckAdjustment (pool loop runs ~1M
+  // combos; the object-allocating version is only for attach/final).
+  const tNow = weather.feelsLike ?? weather.temp;
+  const vividType = (PERSONAL_TYPES[typeKey]?.label || '').includes('브라이트')
+    || (PERSONAL_TYPES[typeKey]?.label || '').includes('라이트');
+  const pairMasks = VERIFIED_PAIRS.map(([a, b]) =>
+    (1 << COLOR_INDEX.get(a)) | (1 << COLOR_INDEX.get(b)));
+  const blueBrownMasks = BLUE_BROWN.map(([a, b]) =>
+    (1 << COLOR_INDEX.get(a)) | (1 << COLOR_INDEX.get(b)));
+  const fastOatduckCore = (outer, top, bottom) => {
+    const wraps = outer ? [outer, top, bottom] : [top, bottom];
+    let pts = 0;
+    // 1 texture
+    let texCount = 0, texNonAccent = false;
+    let colorMask = 0, moodMask = 0, famMask = 0;
+    let blackCore = 0, smoothBlack = false, alt = 0;
+    let accentCount = 0, mute = false;
+    for (const w of wraps) {
+      if (w.tex >= 2) { texCount += 1; if (!w.accent) texNonAccent = true; }
+      colorMask |= 1 << w.colorIdx;
+      moodMask |= w.moodBit;
+      famMask |= w.famBit;
+      if (w.item.colorName === '블랙') {
+        blackCore += 1;
+        if (w.tex < 2 && w.item.category !== '아우터') smoothBlack = true;
+      }
+      if (w.item.colorName === '에크루' || w.item.colorName === '차콜') alt += 1;
+      if (w.accent) {
+        accentCount += 1;
+        const hsl = hexToHsl(w.item.hex);
+        if (['머스타드', '테라코타', '버건디'].includes(w.item.colorName)
+          || (hsl && hsl.s < 0.55 && hsl.l < 0.6)) mute = true;
+      }
+    }
+    let texPts = texCount === 1 ? 3 : texCount >= 2 ? 2 : -3;
+    if (accentCount && texNonAccent && texCount >= 2) texPts -= 2;
+    if (tNow >= 25 && top.tex >= 2 && bottom.tex >= 2
+      && top.item.subCategory !== '린넨셔츠') texPts -= 3;
+    pts += texPts;
+    // 2 verified pairs
+    let pairPts = 0;
+    for (const m of pairMasks) if ((colorMask & m) === m) pairPts += 2;
+    for (const m of blueBrownMasks) {
+      if ((colorMask & m) === m) { pairPts += tNow >= 15 ? 3 : 2; break; }
+    }
+    pts += Math.min(pairPts, 4);
+    // 3 black / alt
+    let blackPts = 0;
+    if (bottom.item.colorName === '블랙'
+      && bottom.item.subCategory.includes('슬랙스') && blackCore === 1) blackPts -= 2;
+    if (tNow >= 15 && smoothBlack) blackPts -= 3;
+    pts += Math.max(blackPts, -4) + Math.min(alt, 2);
+    // 4 volume
+    const bottomVol = ['와이드 슬랙스', '와이드 데님', '플레어 데님', '퍼티그 팬츠',
+      '코듀로이 팬츠', '치노팬츠'].includes(bottom.item.subCategory) ? 2
+      : bottom.item.subCategory === '슬림 데님' ? 0 : 1;
+    let topVol = 0;
+    if (outer) topVol += ['발마칸코트', '싱글코트', '더블코트', '오버코트', '롱패딩']
+      .includes(outer.item.subCategory) ? 2 : 1;
+    if (['후드티', '맨투맨'].includes(top.item.subCategory)) topVol += 1;
+    if (topVol >= 3 && bottomVol === 0) pts -= 3;
+    else if (topVol >= 2 && bottomVol >= 2) pts += 2;
+    else if (outer && outer.item.length === '롱'
+      && bottom.item.subCategory === '테이퍼드 슬랙스') pts -= 1;
+    // 5 mood dispersion
+    const moodCount = (moodMask & 1 ? 1 : 0) + (moodMask & 2 ? 1 : 0) + (moodMask & 4 ? 1 : 0);
+    if (moodCount >= 3) pts -= 4;
+    // 8 summer
+    if (tNow >= 25 && !outer) {
+      if (top.item.subCategory === '반팔티') pts -= 2;
+      else if (['피케/니트 폴로', '니트티', '린넨셔츠', '스트라이프 셔츠',
+        '체크셔츠', '반팔셔츠'].includes(top.item.subCategory)) pts += 2;
+    }
+    // 9 color families
+    let famCount = 0;
+    for (let m = famMask; m; m >>= 1) famCount += m & 1;
+    if (famCount > 3) pts -= 3;
+    // 10 mute point
+    if (accentCount && mute && !vividType) pts += 2;
+    return Math.max(-10, Math.min(4, pts));
+  };
   for (const outer of outers) {
     for (const top of tops) {
       for (const bottom of bottoms) {
@@ -2535,7 +2964,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
         const baseCoherence = baseColorSet.size <= 1 ? 5 : baseColorSet.size === 2 ? 6
           : baseColorSet.size === 3 ? 3 : 0;
         const harmony = Math.max(0, Math.min(30,
-          Math.round(4 + pairAvg * 5 + accentStruct + baseCoherence)));
+          Math.round(1 + pairAvg * 5 + accentStruct + baseCoherence)));
         const fit = Math.min(10, 4 + top.fitPts + (bottom.item.fit === '투턱' || bottom.item.fit === '원턱' ? 1 : 0));
         const total = personal + weatherScore + harmony + fit + 5;
         const colorCode = colorCodeOf(outer?.colorIdx, top.colorIdx, bottom.colorIdx);
@@ -2578,6 +3007,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
           structureCache.set(sKey, structurePts);
         }
         adjusted += structurePts * 1.6;
+        adjusted += fastOatduckCore(outer, top, bottom) * 1.4;
         if (top.colorIdx === bottom.colorIdx && top.item.tone !== 'neutral') adjusted -= 4;
         if (outer && outer.colorIdx === top.colorIdx && top.item.tone !== 'neutral') adjusted -= 4;
         if (band.outer === 'optional' && outer) adjusted += 3; // mild days: mix in light outers
@@ -2629,6 +3059,11 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
   const usedScarf = new Map();
   const usedMid = new Map();
   const usedBelt = new Map();
+  const usedBag = new Map();
+  const usedSocks = new Map();
+  const usedMidSub = new Map();
+  const usedBagColor = new Map();
+  const usedSockColor = new Map();
   const usedShoe = new Map(
     Object.entries(itemUse).filter(([id]) => id.startsWith('v:') && slots['신발'].some((sh) => sh.id === id)),
   );
@@ -2641,7 +3076,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
     const pairAvg = coreItems.reduce((sum, i) => sum + pairHarmony(cand, i), 0) / coreItems.length;
     let score = pairAvg * 6 + ageItemPoints(cand, profile.ageGroup) * 1.5
       + genderItemPoints(cand, profile.gender) * 2
-      + brightnessItemPoints(cand, profile.brightness) * 1.5
+      + brightnessItemPoints(cand, profile.brightness) * 3
       + tpoItemPoints(cand, tpo) * 3
       + rainItemPoints(cand, weather) * 1.5
       - (coreItems.some((i) => i.colorName === cand.colorName) ? 2 : 0)
@@ -2649,6 +3084,8 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
       - Math.min(itemUse[cand.id] || 0, 3) * 2;
     score += (colorStructureAdjustment([...coreItems, cand], tpo).points
       - colorStructureAdjustment(coreItems, tpo).points) * 0.8;
+    score += (oatduckAdjustment([...coreItems, cand], weather, { tpo, typeKey }).points
+      - oatduckAdjustment(coreItems, weather, { tpo, typeKey }).points) * 0.8;
     if (candAccent && coreAccentColors.size && !coreAccentColors.has(cand.colorName)) score -= 18;
     else if (candAccent && coreAccentColors.has(cand.colorName)) score -= 8;
     else if (candAccent && !coreAccentColors.size) {
@@ -2667,11 +3104,15 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
       let best = null;
       for (const cand of slots['미드']) {
         if (cand.subCategory === c.top.item.subCategory) continue;
-        const score = attachScore(cand, core, '미드', usedMid);
+        const score = attachScore(cand, core, '미드', usedMid)
+          - (usedMidSub.get(cand.subCategory) || 0) * 7;
         if (!best || score > best.score) best = { item: cand, score };
       }
       mid = best?.item || null;
-      if (mid) usedMid.set(mid.id, (usedMid.get(mid.id) || 0) + 1);
+      if (mid) {
+        usedMid.set(mid.id, (usedMid.get(mid.id) || 0) + 1);
+        usedMidSub.set(mid.subCategory, (usedMidSub.get(mid.subCategory) || 0) + 1);
+      }
     }
     let scarf = null;
     if (scarfAttach) {
@@ -2743,6 +3184,8 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
         const beltCore = [...scoredItems, shoePick?.item].filter(Boolean);
         score += (colorStructureAdjustment([...beltCore, cand], tpo).points
           - colorStructureAdjustment(beltCore, tpo).points) * 0.8;
+        score += (oatduckAdjustment([...beltCore, cand], weather, { tpo, typeKey }).points
+          - oatduckAdjustment(beltCore, weather, { tpo, typeKey }).points) * 0.8;
         score -= (usedBelt.get(cand.id) || 0) * 3;
         score -= Math.min(itemUse[cand.id] || 0, 3);
         if (!best || score > best.score) best = { item: cand, score };
@@ -2754,7 +3197,47 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
         reasons.push(`벨트: ${belt.name} (신발 톤 연동)`);
       }
     }
-    const rules = outfitRuleAdjustment(items, weather, profile.ageGroup, tpo, profile.gender, profile.brightness);
+    // Tote bag (결 통일 소품) + socks (아우터 매칭/에코) attachment.
+    let bag = null;
+    if (slots['가방']?.length) {
+      let best = null;
+      for (const cand of slots['가방']) {
+        let score = attachScore(cand, items, '가방', usedBag)
+          - (usedBagColor.get(cand.colorName) || 0) * 6;
+        if (sameToneFamily(cand.colorName, (c.outer?.item || c.top.item).colorName)) score += 2;
+        if (shoePick && sameToneFamily(cand.colorName, shoePick.item.colorName)) score += 2;
+        if (!best || score > best.score) best = { item: cand, score };
+      }
+      bag = best?.item || null;
+      if (bag) {
+        usedBag.set(bag.id, (usedBag.get(bag.id) || 0) + 1);
+        usedBagColor.set(bag.colorName, (usedBagColor.get(bag.colorName) || 0) + 1);
+        items.push(bag);
+        reasons.push(`가방: ${bag.name}`);
+      }
+    }
+    let socks = null;
+    if (slots['양말']?.length) {
+      let best = null;
+      for (const cand of slots['양말']) {
+        let score = attachScore(cand, items, '양말', usedSocks)
+          - (usedSockColor.get(cand.colorName) || 0) * 6;
+        const anchor = c.outer?.item || c.top.item;
+        if (sameToneFamily(cand.colorName, anchor.colorName)) score += 4;
+        if (shoePick && cand.colorName === shoePick.item.colorName) score += 2;
+        if (shoeSub === '러닝화' && cand.colorName === '화이트') score += 4;
+        if (!best || score > best.score) best = { item: cand, score };
+      }
+      socks = best?.item || null;
+      if (socks) {
+        usedSocks.set(socks.id, (usedSocks.get(socks.id) || 0) + 1);
+        usedSockColor.set(socks.colorName, (usedSockColor.get(socks.colorName) || 0) + 1);
+        items.push(socks);
+        reasons.push(`양말: ${socks.name}`);
+      }
+    }
+    reasons.push(...outfitTips(items));
+    const rules = outfitRuleAdjustment(items, weather, profile.ageGroup, tpo, profile.gender, profile.brightness, { typeKey });
     reasons.push(...rules.reasons);
     const breakdown = { ...scored.breakdown, harmony, personal, rules: rules.points };
     const total = Math.max(0, Math.min(100,
@@ -2777,6 +3260,8 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
       warmthSum: scored.warmthSum,
       shoe: shoePick,
       belt,
+      bag,
+      socks,
       mid,
       pointColors: [...new Set(items.filter((i) => isAccentItem(i)).map((i) => i.colorName))],
       pointSlot: pointSlotFinal
@@ -2827,6 +3312,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
         bottom: slots['하의'].length, scarf: slots['목도리'].length,
         shoe: slots['신발'].length, belt: slots['액세서리']?.length || 0,
         mid: slots['미드']?.length || 0,
+        bag: slots['가방']?.length || 0, socks: slots['양말']?.length || 0,
       },
       totalCombos,
       elapsedMs: Math.round(performance.now() - started),

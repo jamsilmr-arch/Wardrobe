@@ -117,16 +117,19 @@ import {
   TAXONOMY, normalizeItemCategory, categoryPath, silhouetteSvg, shadeHex,
 } from '../engine.js';
 
-test('분류: 대분류 6개 (액세서리·신발 포함), 소분류 53종', () => {
+test('분류: 대분류 6개 (액세서리·신발 포함), 소분류 62종', () => {
   assert.deepEqual(Object.keys(TAXONOMY), ['아우터', '상의', '하의', '목도리', '액세서리', '신발']);
-  assert.equal(Object.values(TAXONOMY).flatMap((m) => Object.values(m)).flat().length, 53);
+  assert.equal(Object.values(TAXONOMY).flatMap((m) => Object.values(m)).flat().length, 62);
   assert.ok(TAXONOMY['아우터']['코트'].includes('트렌치코트'));
   assert.deepEqual(TAXONOMY['신발'], {
     '구두': ['더비슈즈', '로퍼'],
     '스니커즈': ['레더 스니커즈', '러닝화', '캔버스 스니커즈'],
     '부츠': ['첼시부츠', '워커부츠'],
+    '샌들': ['샌들'],
   });
-  assert.deepEqual(TAXONOMY['액세서리'], { '벨트': ['가죽벨트', '스웨이드벨트'] });
+  assert.deepEqual(TAXONOMY['액세서리'], {
+    '벨트': ['가죽벨트', '스웨이드벨트'], '가방': ['토트백'], '양말': ['양말'],
+  });
   for (const sub of ['피케/니트 폴로', '드레스/솔리드 셔츠', '플란넬 셔츠', '플레어 데님', '해링턴 자켓']) {
     assert.ok(Object.values(TAXONOMY).flatMap((m) => Object.values(m)).flat().includes(sub), sub);
   }
@@ -278,9 +281,9 @@ test('실루엣: 원단 질감 패턴과 문구 없음 (플랫레이 가이드)'
 import { garmentPhotoSvg, colorizeMatrix, normalizeGender } from '../engine.js';
 import { GARMENT_PHOTOS } from '../garment-photos.js';
 
-test('대표 사진: 남성/여성 모두 전 소분류 53종 보유, 서로 다른 사진', () => {
+test('대표 사진: 남성/여성 모두 전 소분류 62종 보유, 서로 다른 사진', () => {
   const subs = Object.values(TAXONOMY).flatMap((m) => Object.values(m)).flat();
-  assert.equal(subs.length, 53);
+  assert.equal(subs.length, 62);
   for (const gender of ['male', 'female']) {
     assert.deepEqual(Object.keys(GARMENT_PHOTOS[gender]).sort(), [...subs].sort(), gender);
     for (const sub of subs) {
@@ -584,10 +587,10 @@ import {
   serializeOutfit, deserializeSavedOutfit, VIRTUAL_COLORS,
 } from '../engine.js';
 
-test('가상 옷장: 소분류 53종 x 색상 전체가 가상 아이템으로 생성됨', () => {
+test('가상 옷장: 소분류 62종 x 색상 전체가 가상 아이템으로 생성됨', () => {
   const items = virtualItems();
-  assert.equal(items.length, 53 * VIRTUAL_COLORS.length);
-  assert.equal(new Set(items.map((i) => i.subCategory)).size, 53);
+  assert.equal(items.length, 62 * VIRTUAL_COLORS.length);
+  assert.equal(new Set(items.map((i) => i.subCategory)).size, 62);
   assert.ok(items.every((i) => i.virtual && i.status === '착용 가능'));
   const burgundyTurtle = items.find((i) => i.id === 'v:터틀넥:버건디');
   assert.equal(burgundyTurtle.name, '버건디 터틀넥');
@@ -785,7 +788,7 @@ const vItem = (subCategory, colorName, hex, category) => item({
   category, subCategory, subtype: subCategory, colorName, hex,
 });
 
-test('메타데이터: 53종 전부 layer/formality/season/pattern 매핑', () => {
+test('메타데이터: 62종 전부 layer/formality/season/pattern 매핑', () => {
   const subs = Object.values(TAXONOMY).flatMap((m) => Object.values(m)).flat();
   assert.deepEqual(Object.keys(SUB_METADATA).sort(), [...subs].sort());
   for (const sub of subs) {
@@ -900,7 +903,7 @@ test('가상 추천: 추운 날 3중 레이어드 (아우터+미드+이너)', ()
   const { outfits } = recommendVirtualOutfits({ temp: -5, feelsLike: -7, precipProb: 10 }, { typeKey: 'autumn-deep' });
   for (const o of outfits) {
     assert.ok(o.mid, `미드 레이어 없음: ${o.items.map((i) => i.name)}`);
-    assert.ok(['가디건', '블레이저'].includes(o.mid.subCategory));
+    assert.ok(['가디건', '블레이저', '베스트'].includes(o.mid.subCategory));
     assert.ok(o.reasons.some((r) => r.includes('레이어드')), o.reasons.join(','));
     const layers = o.items.filter((i) => ['아우터', '상의'].includes(i.category));
     assert.ok(layers.length >= 3);
@@ -1390,4 +1393,116 @@ test('색 구조 추천: 포인트 1개 원칙 유지 + 이유 문구 표시', (
     assert.ok(o.total <= 100);
   }
   assert.ok(outfits.some((o) => o.reasons.some((r) => r.startsWith('색 구조:'))));
+});
+
+import { oatduckAdjustment, textureOf, moodOf, outfitTips } from '../engine.js';
+
+test('옷덕 1~10: 질감/색쌍/순블랙/볼륨/결/신발-바지/양말/여름/계열/뮤트 방향', () => {
+  const mk = (category, subCategory, colorName, hex) => ({ category, subCategory, colorName, hex });
+  const mild = { temp: 12, feelsLike: 11 };
+  // 1 질감: 질감 1개 가점, 전부 매끈 감점
+  const textured = oatduckAdjustment([
+    mk('상의', '라운드넥 니트', '네이비', '#1d2a4a'),
+    mk('하의', '와이드 슬랙스', '그레이', '#7d7d7d')], mild, { typeKey: 'autumn-deep' });
+  const smooth = oatduckAdjustment([
+    mk('상의', '반팔티', '네이비', '#1d2a4a'),
+    mk('하의', '와이드 슬랙스', '그레이', '#7d7d7d')], mild, { typeKey: 'autumn-deep' });
+  assert.equal(textured.details.texture, 3);
+  assert.equal(smooth.details.texture, -3);
+  // 2 검증 색쌍: 네이비-올리브
+  const pair = oatduckAdjustment([
+    mk('상의', '라운드넥 니트', '네이비', '#1d2a4a'),
+    mk('하의', '퍼티그 팬츠', '올리브', '#6b6b3a')], mild, { typeKey: 'autumn-deep' });
+  assert.ok(pair.details.verifiedPair >= 2);
+  // 3 순블랙: 봄여름 매끈한 블랙 상의 감점, 에크루 가점
+  const summer = { temp: 26, feelsLike: 27 };
+  const blackSummer = oatduckAdjustment([
+    mk('상의', '반팔티', '블랙', '#111111'),
+    mk('하의', '치노팬츠', '베이지', '#c8a97e')], summer, { typeKey: 'autumn-deep' });
+  assert.ok(blackSummer.details.blackAlt < 0);
+  const ecru = oatduckAdjustment([
+    mk('상의', '니트티', '에크루', '#e8e0d0'),
+    mk('하의', '치노팬츠', '브라운', '#6b4a2f')], summer, { typeKey: 'autumn-deep' });
+  assert.ok(ecru.details.blackAlt >= 1);
+  // 4 볼륨: 헤비 상의+슬림 바지 감점, 와이드 바지 가점
+  const unbalanced = oatduckAdjustment([
+    mk('아우터', '오버코트', '블랙', '#111111'),
+    mk('상의', '후드티', '그레이', '#7d7d7d'),
+    mk('하의', '슬림 데님', '데님', '#2e4a6b')], { temp: 0, feelsLike: -2 }, {});
+  assert.equal(unbalanced.details.volume, -3);
+  const balanced = oatduckAdjustment([
+    mk('아우터', '발마칸코트', '베이지', '#c8a97e'),
+    mk('상의', '모크넥', '버건디', '#6e1423'),
+    mk('하의', '와이드 슬랙스', '블랙', '#111111')], { temp: 0, feelsLike: -2 }, {});
+  assert.equal(balanced.details.volume, 2);
+  // 5 결 분산: 빈티지+클래식+모던 3종 감점
+  const moods = oatduckAdjustment([
+    mk('아우터', '워크자켓', '카키', '#7a7a52'),
+    mk('상의', '드레스/솔리드 셔츠', '화이트', '#f5f5f5'),
+    mk('하의', '쇼츠', '네이비', '#1d2a4a')], mild, {});
+  assert.equal(moods.details.mood, -4);
+  // 6 신발-바지: 퍼티그+워커 가점, 쇼츠+워커 감점, 롤업 팁
+  const shoeGood = oatduckAdjustment([
+    mk('상의', '헨리넥', '크림', '#f3ead8'),
+    mk('하의', '퍼티그 팬츠', '올리브', '#6b6b3a'),
+    mk('신발', '워커부츠', '브라운', '#6b4a2f')], mild, {});
+  assert.equal(shoeGood.details.shoeBottom, 2);
+  assert.ok(outfitTips([
+    mk('하의', '퍼티그 팬츠', '올리브', '#6b6b3a'),
+    mk('신발', '워커부츠', '브라운', '#6b4a2f')]).some((t) => t.includes('롤업')));
+  // 7 양말: 아우터 톤 매칭 가점, 새 포인트 감점, 연회색 후보 없음
+  const sockMatch = oatduckAdjustment([
+    mk('아우터', '발마칸코트', '베이지', '#c8a97e'),
+    mk('상의', '모크넥', '버건디', '#6e1423'),
+    mk('하의', '와이드 슬랙스', '블랙', '#111111'),
+    mk('액세서리', '양말', '크림', '#f3ead8')], { temp: 0, feelsLike: -2 }, {});
+  assert.equal(sockMatch.details.socks, 1);
+  const sockPoint = oatduckAdjustment([
+    mk('상의', '모크넥', '버건디', '#6e1423'),
+    mk('하의', '와이드 슬랙스', '블랙', '#111111'),
+    mk('액세서리', '양말', '레드', '#d90429')], mild, {});
+  assert.equal(sockPoint.details.socks, -3);
+  const cand = virtualCandidates(mild, { typeKey: 'autumn-deep' });
+  assert.ok(cand.slots['양말'].length > 0);
+  assert.ok(!cand.slots['양말'].some((i) => i.colorName === '그레이'));
+  assert.ok(cand.slots['가방'].some((i) => i.subCategory === '토트백'));
+  // 8 여름: 무지티 단독 감점, 니트티 가점
+  assert.equal(blackSummer.details.summer, -2);
+  assert.equal(ecru.details.summer, 2);
+  // 9 색 계열 4개 초과 감점
+  const manyFamilies = oatduckAdjustment([
+    mk('상의', '라운드넥 니트', '버건디', '#6e1423'),
+    mk('하의', '치노팬츠', '올리브', '#6b6b3a'),
+    mk('아우터', '블루종', '네이비', '#1d2a4a'),
+    mk('목도리', '니트 머플러', '머스타드', '#d9a441')], mild, {});
+  assert.equal(manyFamilies.details.colorFamilies, -3);
+  // 10 뮤트 포인트: 가을딥 가점, 봄브라이트 제외
+  const mute = oatduckAdjustment([
+    mk('상의', '모크넥', '버건디', '#6e1423'),
+    mk('하의', '와이드 슬랙스', '블랙', '#111111')], mild, { typeKey: 'autumn-deep' });
+  assert.equal(mute.details.mutePoint, 2);
+  const vivid = oatduckAdjustment([
+    mk('상의', '모크넥', '버건디', '#6e1423'),
+    mk('하의', '와이드 슬랙스', '블랙', '#111111')], mild, { typeKey: 'spring-bright' });
+  assert.equal(vivid.details.mutePoint, 0);
+  // 캡 -10~+4
+  for (const r of [textured, smooth, pair, blackSummer, moods, manyFamilies]) {
+    assert.ok(r.points >= -10 && r.points <= 4, `points ${r.points}`);
+  }
+  assert.ok(textureOf('코듀로이 팬츠') >= 2 && textureOf('반팔티') === 0);
+  assert.equal(moodOf('퍼티그 팬츠'), '빈티지');
+});
+
+test('옷덕 추천: 신규 소분류·양말·토트백 포함, 포인트 1개 유지', () => {
+  const { outfits } = recommendVirtualOutfits(
+    { temp: 12, feelsLike: 11, precipProb: 10, humidity: 40 },
+    { typeKey: 'autumn-deep', gender: 'male', ageGroup: '30s' }, { limit: 12 });
+  for (const o of outfits) {
+    const accents = new Set(o.items.filter((i) => isAccentItem(i)).map((i) => i.colorName));
+    assert.ok(accents.size <= 1, `accents ${[...accents]}`);
+    assert.ok(o.items.some((i) => i.subCategory === '양말'));
+    assert.ok(o.items.some((i) => i.subCategory === '토트백'));
+    assert.ok(o.items.some((i) => textureOf(i) >= 2), 'texture present');
+  }
+  assert.ok(outfits.some((o) => o.reasons.some((r) => r.startsWith('옷덕 룰:'))));
 });
