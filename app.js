@@ -5,8 +5,12 @@ import {
   PERSONAL_QUIZ, inferPersonalType, normalizeAgeGroup, ageGroupLabel,
   normalizeBrightness, brightnessLabel, adjustedPalette,
   normalizeOutfitTpo, outfitTpoLabel,
-} from './engine.js?v=40';
+} from './engine.js?v=41';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=4';
+import {
+  HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
+  salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
+} from './hair.js?v=41';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -52,6 +56,9 @@ let savedOutfits = (loadJson(SAVED_KEY, []) || [])
   .map(deserializeSavedOutfit).filter(Boolean);
 let exclusions = normalizeExclusions(loadJson(EXCLUDED_KEY, null));
 let wishlist = normalizeWishlist(loadJson(WISHLIST_KEY, []));
+const HAIR_PROFILE_KEY = 'jhp-hair-profile';
+let hairProfile = normalizeHairProfile(loadJson(HAIR_PROFILE_KEY, null));
+let selectedHairId = null;
 
 /* ---------- ui helpers ---------- */
 let toastTimer;
@@ -756,6 +763,7 @@ function renderPhotoResult(result) {
     saveJson('wardrobe-profile', profile);
     renderProfile();
     renderHome();
+    renderHair();
     toast(`${result.label} 적용됨`);
   });
 }
@@ -823,6 +831,7 @@ function renderQuizResult() {
     saveJson('wardrobe-profile', profile);
     renderProfile();
     renderHome();
+    renderHair();
     toast(`${result.label} 적용됨`);
   });
   $('quiz-retry').addEventListener('click', () => {
@@ -925,13 +934,110 @@ function renderProfile() {
     saveJson('wardrobe-profile', profile);
     renderProfile();
     renderHome();
+    renderHair();
   }));
 }
+
+
+/* ---------- 헤어 탭 ---------- */
+function hairStyleCardHtml(entry, rank, selected) {
+  const st = entry.style;
+  const links = referenceLinks(st, profile.gender);
+  return `<div class="card hair-card ${selected ? 'selected' : ''}" data-hair-id="${esc(st.id)}" role="button" tabindex="0" aria-pressed="${selected}" aria-label="${esc(st.name)} 선택">
+    <div class="hair-card-head">
+      <span class="hair-card-name">${rank}. ${esc(st.name)}</span>
+      <span class="hair-score">${entry.score}<small>점</small></span>
+    </div>
+    <div class="hair-meta">
+      <span>${LENGTH_LABELS[st.length]}</span>
+      <span>${st.perm === 'required' ? '펌 필요' : st.perm === 'optional' ? '펌 선택' : '펌 없음'}</span>
+      <span>관리 ${CARE_LABELS[st.care]}</span>
+      <span>유지 주기 ${esc(st.cycle)}</span>
+    </div>
+    ${entry.reasons.length ? `<ul class="hair-reasons">${entry.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
+    ${entry.warnings.length ? `<ul class="hair-warnings">${entry.warnings.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
+    <div class="hair-links">
+      <a class="btn ghost" href="${links.naver}" target="_blank" rel="noopener">네이버에서 보기</a>
+      <a class="btn ghost" href="${links.pinterest}" target="_blank" rel="noopener">핀터레스트에서 보기</a>
+    </div>
+  </div>`;
+}
+
+function renderHair() {
+  const typeSet = Boolean(PERSONAL_TYPES[profile.typeKey]) && profile.typeKey !== 'deep-dark-common';
+  $('hair-profile-chip').textContent = [
+    profile.gender === 'female' ? '여성 헤어' : '남성 헤어',
+    profile.ageGroup ? ageGroupLabel(profile.ageGroup) : null,
+    typeSet ? PERSONAL_TYPES[profile.typeKey].label : '퍼스널컬러 미선택',
+  ].filter(Boolean).join(' · ');
+
+  $('hair-survey').innerHTML = HAIR_SURVEY.map((field) => `
+    <div class="hair-field">
+      <div class="hair-field-label">${esc(field.label)}</div>
+      <div class="hair-options" role="group" aria-label="${esc(field.label)}">
+        ${field.options.map(([value, label]) => `<button class="chip-btn hair-opt ${hairProfile[field.key] === value ? 'active' : ''}" data-hair-key="${field.key}" data-hair-value="${value}" type="button" aria-pressed="${hairProfile[field.key] === value}">${esc(label)}</button>`).join('')}
+      </div>
+    </div>`).join('');
+  $('hair-survey').querySelectorAll('.hair-opt').forEach((b) => b.addEventListener('click', () => {
+    hairProfile = normalizeHairProfile({ ...hairProfile, [b.dataset.hairKey]: b.dataset.hairValue });
+    saveJson(HAIR_PROFILE_KEY, hairProfile);
+    renderHair();
+  }));
+
+  const answered = hairProfileAnsweredCount(hairProfile);
+  if (!answered) {
+    $('hair-results').innerHTML = '<div class="card"><p class="muted">위 얼굴 프로필에서 아는 항목만 골라주세요. 얼굴형 하나만 골라도 추천이 나옵니다.</p></div>';
+    $('hair-avoid').innerHTML = '<div class="card"><p class="muted">프로필을 입력하면 피해야 할 스타일도 함께 보여줍니다.</p></div>';
+    $('hair-salon-text').textContent = '추천 스타일을 고르면 미용실에 그대로 보여줄 주문 문장이 만들어집니다.';
+    $('hair-salon-copy').disabled = true;
+  } else {
+    const { top, avoid } = recommendHair(hairProfile, profile);
+    if (![...top, ...avoid].some((e) => e.style.id === selectedHairId)) selectedHairId = top[0].style.id;
+    $('hair-results').innerHTML = top.map((e, i) => hairStyleCardHtml(e, i + 1, e.style.id === selectedHairId)).join('');
+    $('hair-avoid').innerHTML = avoid.map((e, i) => hairStyleCardHtml(e, i + 1, e.style.id === selectedHairId)).join('');
+    document.querySelectorAll('#hair-results .hair-card, #hair-avoid .hair-card').forEach((card) => {
+      const pick = () => { selectedHairId = card.dataset.hairId; renderHair(); };
+      card.addEventListener('click', (ev) => { if (!ev.target.closest('a')) pick(); });
+      card.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); } });
+    });
+    // Salon script follows the selected card even if it is in the avoid list.
+    const salonEntry = [...top, ...avoid].find((e) => e.style.id === selectedHairId) || top[0];
+    $('hair-salon-text').textContent = salonScript(salonEntry.style, hairProfile);
+    $('hair-salon-copy').disabled = false;
+  }
+
+  const dye = typeSet ? dyeRecommendation(profile.typeKey) : null;
+  $('hair-dye').innerHTML = dye ? `
+    <p><strong>${esc(PERSONAL_TYPES[profile.typeKey].label)}</strong> 기준 추천 헤어 컬러입니다.</p>
+    <div class="hair-dye-swatches">${dye.good.map((c) => `<div class="swatch"><div style="background:${c.hex}"></div>${esc(c.name)}</div>`).join('')}</div>
+    <p class="muted">피하면 좋은 색: ${dye.avoid.map(esc).join(', ')}</p>`
+    : `<p class="muted">퍼스널 컬러 타입이 아직 선택되지 않아 염색 색상을 추천할 수 없습니다.</p>
+       <div class="btn-row"><button id="hair-dye-goto" class="btn ghost" type="button">퍼스널 컬러 탭에서 타입 정하기</button></div>`;
+  const goto = $('hair-dye-goto');
+  if (goto) goto.addEventListener('click', () => switchView('color'));
+}
+
+$('hair-salon-copy').addEventListener('click', async () => {
+  const text = $('hair-salon-text').textContent;
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('주문 문장을 복사했어요');
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+    toast('주문 문장을 복사했어요');
+  }
+});
 
 /* ---------- init ---------- */
 function renderAll() {
   renderProfile();
   renderHome();
+  renderHair();
   renderSampleStatus();
 }
 

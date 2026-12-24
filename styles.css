@@ -271,7 +271,7 @@ button.outfit-item.excludable .name { display: block; }
   position: fixed; left: 50%; transform: translateX(-50%);
   bottom: 0; width: 100%; max-width: 560px; height: var(--nav-h);
   padding-bottom: env(safe-area-inset-bottom);
-  display: grid; grid-template-columns: repeat(3, 1fr);
+  display: grid; grid-template-columns: repeat(4, 1fr);
   background: rgba(10, 10, 10, 0.97);
   border-top: 1px solid var(--border);
   z-index: 50;
@@ -462,3 +462,24 @@ button.outfit-item.excludable .name { display: block; }
 .method-title { margin: 0 0 8px; font-size: 15px; color: #e50914; }
 
 .app-version { margin: 4px 0 0; font-size: 11px; color: #666; }
+
+/* ---------- 헤어 탭 ---------- */
+.hair-field { margin-bottom: 16px; }
+.hair-field:last-child { margin-bottom: 0; }
+.hair-field-label { font-size: 14px; font-weight: 700; margin-bottom: 8px; }
+.hair-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.hair-options .chip-btn { min-height: 38px; padding: 7px 13px; font-size: 13px; }
+.hair-card { cursor: pointer; text-align: left; width: 100%; color: var(--text); font: inherit; }
+.hair-card.selected { border-color: var(--burgundy-bright); box-shadow: 0 0 0 1px var(--burgundy-bright), 0 10px 28px rgba(0,0,0,0.55); }
+.hair-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.hair-card-name { font-size: 17px; font-weight: 800; min-width: 0; }
+.hair-score { flex: none; font-size: 20px; font-weight: 800; color: #ff4d57; font-variant-numeric: tabular-nums; }
+.hair-score small { font-size: 12px; color: var(--muted); font-weight: 600; }
+.hair-meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.hair-meta span { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+.hair-reasons { margin: 8px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
+.hair-warnings { margin: 8px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.6; color: #f2b8c1; }
+.hair-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.hair-links a { min-height: 38px; padding: 8px 14px; font-size: 13px; }
+.hair-salon-text { font-size: 15px; line-height: 1.7; margin: 0; }
+.hair-dye-swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
