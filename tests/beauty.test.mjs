@@ -78,9 +78,11 @@ test('나이대·눈썹 조건·퍼스널컬러 연결', () => {
 
 test('루틴 단계와 최소 단계 성향', () => {
   const full = recommendBeauty({ ...base, concerns: ['dryness'] }, app);
-  assert.deepEqual(full.routine.map((e) => e.item.step), ['클렌징', '토너', '세럼', '보습', '선케어']);
+  assert.deepEqual(full.routines.morning.map((e) => e.item.step), ['클렌징', '토너', '세럼', '보습', '선케어']);
+  assert.deepEqual(full.routines.evening.map((e) => e.item.step), ['클렌징', '토너', '세럼', '보습']);
   const minimal = recommendBeauty({ ...base, concerns: ['dryness'], careStyle: 'minimal' }, app);
-  assert.deepEqual(minimal.routine.map((e) => e.item.step), ['클렌징', '보습', '선케어']);
+  assert.deepEqual(minimal.routines.morning.map((e) => e.item.step), ['클렌징', '보습', '선케어']);
+  assert.deepEqual(minimal.routines.evening.map((e) => e.item.step), ['클렌징', '보습']);
 });
 
 test('프로필 정규화와 답변 수', () => {
@@ -125,4 +127,78 @@ test('주변 병원: 가격대 구간·지도 검색 링크·체크리스트', (
   const appJs = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   assert.ok(appJs.includes('네이버지도에서 주변 병원·후기 보기'));
   assert.ok(appJs.includes('병원 선택 체크리스트'));
+});
+
+import {
+  BEAUTY_AVOID_INGREDIENTS, INGREDIENT_CONFLICTS,
+  ingredientConflictsBetween, productAvoidMatches,
+} from '../beauty.js';
+
+test('성분 태그·충돌 규칙: 전 제품 메타데이터와 충돌 쌍 분리', () => {
+  for (const p of SKINCARE_PRODUCTS) {
+    assert.ok(Array.isArray(p.tags) && p.tags.length, p.id);
+    assert.ok(['light', 'rich'].includes(p.texture), p.id);
+    assert.ok(['morning', 'evening', 'both'].includes(p.time), p.id);
+    assert.ok(p.frequency, p.id);
+  }
+  assert.ok(INGREDIENT_CONFLICTS.length >= 5);
+  const byId = Object.fromEntries(SKINCARE_PRODUCTS.map((p) => [p.id, p]));
+  assert.ok(ingredientConflictsBetween(byId['skinceuticals-ce'], byId['paulas-bha']).length);
+  assert.ok(ingredientConflictsBetween(byId['skinceuticals-ce'], byId['ordinary-niacinamide']).length);
+  assert.ok(ingredientConflictsBetween(byId['cerave-retinol'], byId['paulas-bha']).length);
+  assert.ok(ingredientConflictsBetween(byId['cerave-retinol'], byId['skinceuticals-ce']).length);
+
+  // 고민 조합을 바꿔도 같은 시간대 루틴 안에 충돌 쌍이 없어야 한다.
+  for (const concerns of [
+    ['pores', 'pigment', 'dullness'], ['acne', 'sebum'], ['wrinkles', 'elasticity'],
+    ['dryness', 'redness'], ['pores', 'acne', 'pigment', 'wrinkles'],
+  ]) {
+    const r = recommendBeauty({ ...base, concerns, budget: 'high', careStyle: 'intensive' }, app, {}, { humidity: 30, temp: 2 });
+    for (const entries of [r.routines.morning, r.routines.evening]) {
+      for (let i = 0; i < entries.length; i += 1) {
+        for (let j = i + 1; j < entries.length; j += 1) {
+          assert.equal(ingredientConflictsBetween(entries[i].item, entries[j].item).length, 0,
+            `${concerns} ${entries[i].item.id} ${entries[j].item.id}`);
+        }
+      }
+      assert.deepEqual(entries.map((e) => e.order), entries.map((_, i) => i + 1));
+    }
+    assert.ok(r.routines.morning.some((e) => e.item.step === '선케어'));
+    assert.ok(!r.routines.evening.some((e) => e.item.step === '선케어'));
+  }
+  const split = recommendBeauty(
+    { ...base, concerns: ['pores', 'pigment', 'dullness'], budget: 'high', careStyle: 'intensive' },
+    app, {}, { humidity: 30, temp: 2 });
+  assert.ok(split.routines.separations.some((x) => x.text.includes('아침') && x.text.includes('저녁')));
+  assert.ok(split.routines.evening.some((e) => e.frequency.includes('주 2~3회'))
+    || split.routines.separations.some((x) => x.text.includes('요일')));
+});
+
+test('기피 성분·날씨 가중치 극단값', () => {
+  for (const [key] of BEAUTY_AVOID_INGREDIENTS) {
+    const hit = SKINCARE_PRODUCTS.find((p) => productAvoidMatches(p, [key]).length);
+    assert.ok(hit, key);
+    const normal = scoreProduct(hit, base, app);
+    const avoided = scoreProduct(hit, { ...base, avoidIngredients: [key] }, app);
+    assert.ok(avoided.score < normal.score, key);
+    assert.equal(avoided.excluded, true, key);
+  }
+  const avoidedRoutine = recommendBeauty(
+    { ...base, concerns: ['pores', 'pigment'], avoidIngredients: ['vitamin-c', 'exfoliating-acid'] },
+    app, {}, {});
+  for (const entries of [avoidedRoutine.routines.morning, avoidedRoutine.routines.evening]) {
+    assert.ok(!entries.some((e) => productAvoidMatches(e.item, ['vitamin-c', 'exfoliating-acid']).length));
+  }
+  const rich = SKINCARE_PRODUCTS.find((p) => p.id === 'laroche-cicaplast');
+  const light = SKINCARE_PRODUCTS.find((p) => p.id === 'drg-red');
+  assert.ok(scoreProduct(rich, base, app, { humidity: 25, temp: 0 }).score
+    > scoreProduct(rich, base, app, { humidity: 80, temp: 28 }).score);
+  assert.ok(scoreProduct(light, base, app, { humidity: 80, temp: 28 }).score
+    > scoreProduct(light, base, app, { humidity: 25, temp: 0 }).score);
+  const p = normalizeBeautyProfile({ avoidIngredients: ['vitamin-c', 'vitamin-c', 'nope'] });
+  assert.deepEqual(p.avoidIngredients, ['vitamin-c']);
+  const appJs = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  assert.ok(appJs.includes("querySelectorAll('.beauty-avoid')"));
+  assert.ok(appJs.includes('성분 충돌 분리'));
+  assert.ok(appJs.includes('아침 루틴') && appJs.includes('저녁 루틴'));
 });

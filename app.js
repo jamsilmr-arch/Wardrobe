@@ -8,19 +8,20 @@ import {
   BODY_SURVEY, normalizeBodyAnswers, diagnoseBodyType,
   attributeRanking, metalPatternAdvice, worstColors,
   normalizeSecondTypeKey, attributeAxisAdvice,
-} from './engine.js?v=47';
+} from './engine.js?v=48';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=4';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
   TEXTURE_LABELS, FINISH_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
-} from './hair.js?v=47';
-import { HAIR_PHOTOS } from './hair-photos.js?v=47';
+} from './hair.js?v=48';
+import { HAIR_PHOTOS } from './hair-photos.js?v=48';
 import {
-  BEAUTY_CONCERNS, BEAUTY_SURVEY, normalizeBeautyProfile, beautyAnsweredCount,
+  BEAUTY_CONCERNS, BEAUTY_SURVEY, BEAUTY_AVOID_INGREDIENTS, INGREDIENT_TAG_LABELS,
+  normalizeBeautyProfile, beautyAnsweredCount,
   recommendBeauty, PRICE_RANGES, hospitalSearchLinks, HOSPITAL_CHECKLIST,
-} from './beauty.js?v=47';
+} from './beauty.js?v=48';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -195,6 +196,7 @@ async function loadWeather() {
       weather = { ...weather, loaded: false, label: '날씨 조회 실패 — 새로고침해 주세요' };
     }
     renderHome();
+    renderBeauty();
   };
   if (!navigator.geolocation) return useFallback('위치 미지원');
   navigator.geolocation.getCurrentPosition(
@@ -205,6 +207,7 @@ async function loadWeather() {
         const label = await reverseGeocode(lat, lon);
         await fetchWeather(lat, lon, label);
         renderHome();
+        renderBeauty();
       } catch { useFallback('조회 실패'); }
     },
     () => useFallback('위치 권한 없음'),
@@ -1146,7 +1149,10 @@ function beautyCardHtml(entry, rank, kind) {
   const it = entry.item;
   const meta = kind === 'procedure'
     ? `<span>${DOWNTIME_LABELS[it.downtime]}</span><span>유지 ${esc(it.cycle)}</span>`
-    : `<span>${esc(it.step)}</span><span>${esc(it.ingredient)}</span>`;
+    : `<span>${esc(it.step)}</span><span>${esc(it.ingredient)}</span>`
+      + (entry.time ? `<span>${entry.time === 'morning' ? '아침' : '저녁'} ${entry.order}번째</span><span>${esc(entry.frequency)}</span>` : '')
+      + (it.tags || []).filter((t) => INGREDIENT_TAG_LABELS[t]).slice(0, 3)
+        .map((t) => `<span>${esc(INGREDIENT_TAG_LABELS[t])}</span>`).join('');
   const title = kind === 'procedure' ? it.name : `${it.brand} ${it.name}`;
   const effect = kind === 'procedure' ? it.effect : it.feature;
   return `<div class="card beauty-card">
@@ -1182,13 +1188,20 @@ function renderBeauty() {
         ${BEAUTY_CONCERNS.map(([value, label]) => `<button class="chip-btn beauty-concern ${beautyProfile.concerns.includes(value) ? 'active' : ''}" data-concern="${value}" type="button" aria-pressed="${beautyProfile.concerns.includes(value)}">${esc(label)}</button>`).join('')}
       </div>
     </div>`;
+  const avoidField = `<div class="hair-field">
+      <div class="hair-field-label">알레르기·기피 성분 (복수 선택)</div>
+      <div class="hair-options" role="group" aria-label="알레르기·기피 성분">
+        ${BEAUTY_AVOID_INGREDIENTS.map(([value, label]) => `<button class="chip-btn beauty-avoid ${beautyProfile.avoidIngredients.includes(value) ? 'active' : ''}" data-avoid="${value}" type="button" aria-pressed="${beautyProfile.avoidIngredients.includes(value)}">${esc(label)}</button>`).join('')}
+      </div>
+      <p class="muted">선택한 성분이 핵심 성분으로 들어간 제품은 루틴에서 제외하고 제품 목록에도 표시합니다. 전성분 전체 확인은 구매 전에 필요합니다.</p>
+    </div>`;
   $('beauty-survey').innerHTML = concernField + BEAUTY_SURVEY.map((field) => `
     <div class="hair-field">
       <div class="hair-field-label">${esc(field.label)}</div>
       <div class="hair-options" role="group" aria-label="${esc(field.label)}">
         ${field.options.map(([value, label]) => `<button class="chip-btn beauty-opt ${beautyProfile[field.key] === value ? 'active' : ''}" data-beauty-key="${field.key}" data-beauty-value="${value}" type="button" aria-pressed="${beautyProfile[field.key] === value}">${esc(label)}</button>`).join('')}
       </div>
-    </div>`).join('');
+    </div>`).join('') + avoidField;
   $('beauty-survey').querySelectorAll('.beauty-concern').forEach((b) => b.addEventListener('click', () => {
     const concerns = beautyProfile.concerns.includes(b.dataset.concern)
       ? beautyProfile.concerns.filter((c) => c !== b.dataset.concern)
@@ -1202,6 +1215,14 @@ function renderBeauty() {
     saveJson(BEAUTY_PROFILE_KEY, beautyProfile);
     renderBeauty();
   }));
+  $('beauty-survey').querySelectorAll('.beauty-avoid').forEach((b) => b.addEventListener('click', () => {
+    const avoidIngredients = beautyProfile.avoidIngredients.includes(b.dataset.avoid)
+      ? beautyProfile.avoidIngredients.filter((c) => c !== b.dataset.avoid)
+      : [...beautyProfile.avoidIngredients, b.dataset.avoid];
+    beautyProfile = normalizeBeautyProfile({ ...beautyProfile, avoidIngredients });
+    saveJson(BEAUTY_PROFILE_KEY, beautyProfile);
+    renderBeauty();
+  }));
 
   if (!beautyAnsweredCount(beautyProfile)) {
     const empty = '<div class="card"><p class="muted">위에서 고민 하나만 골라도 추천이 나옵니다.</p></div>';
@@ -1210,13 +1231,24 @@ function renderBeauty() {
     $('beauty-products').innerHTML = empty;
     return;
   }
-  const { procedures, products, routine } = recommendBeauty(beautyProfile, profile, hairProfile);
+  const { procedures, products, routines } = recommendBeauty(
+    beautyProfile, profile, hairProfile, weather.loaded ? weather : {});
   $('beauty-procedures').innerHTML = procedures.map((e, i) => beautyCardHtml(e, i + 1, 'procedure')).join('')
     + `<div class="card"><p><strong>병원 선택 체크리스트</strong></p>
        <ul class="hair-tips">${HOSPITAL_CHECKLIST.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>
        <p class="muted">평점·후기는 지도 앱에서 최신순·후기 많은 순으로 직접 확인하세요. 앱은 실시간 평점 데이터를 가져오지 않습니다.</p></div>
        <p class="muted">시술은 의료 행위입니다. 효과·부작용·적합 여부는 반드시 의료진 상담으로 확인하세요.</p>`;
-  $('beauty-routine').innerHTML = routine.map((e, i) => beautyCardHtml(e, i + 1, 'product')).join('');
+  const weatherNote = weather.loaded
+    ? `<p class="muted">현재 날씨 ${weather.temp}℃ · 습도 ${weather.humidity == null ? '--' : `${Math.round(weather.humidity)}%`}를 약하게 반영했습니다. 건조하면 고보습, 덥고 습하면 가벼운 제형에 가점을 줍니다.</p>`
+    : '<p class="muted">날씨를 불러오면 습도·기온을 제품 제형 추천에 약하게 반영합니다.</p>';
+  const routineSection = (title, entries) => `<h3 class="beauty-routine-title">${title}</h3>`
+    + entries.map((e) => beautyCardHtml(e, e.order, 'product')).join('');
+  $('beauty-routine').innerHTML = weatherNote
+    + routineSection('아침 루틴', routines.morning)
+    + routineSection('저녁 루틴', routines.evening)
+    + (routines.separations.length
+      ? `<div class="card"><p><strong>성분 충돌 분리</strong></p><ul class="hair-tips">${routines.separations.map((x) => `<li>${esc(x.text)}</li>`).join('')}</ul><p class="muted">충돌 규칙은 절대 금지가 아니라 자극을 줄이기 위한 보수적인 배치입니다. 따가움·붉음이 있으면 빈도를 줄이거나 중단하세요.</p></div>`
+      : '<div class="card"><p class="muted">현재 루틴 안에서 같은 시간대에 겹치는 주요 성분 충돌은 없습니다.</p></div>');
   $('beauty-products').innerHTML = products.map((e, i) => beautyCardHtml(e, i + 1, 'product')).join('');
 }
 

@@ -34,10 +34,23 @@ export const BEAUTY_SURVEY = [
   ] },
 ];
 
+export const BEAUTY_AVOID_INGREDIENTS = [
+  ['vitamin-c', '비타민C'],
+  ['exfoliating-acid', 'AHA·BHA 각질제거산'],
+  ['niacinamide', '나이아신아마이드'],
+  ['retinoid', '레티놀류'],
+  ['centella-panthenol', '병풀·판테놀'],
+  ['snail', '달팽이 점액'],
+  ['ferment', '발효물'],
+  ['urea', '우레아'],
+];
+export const AVOID_INGREDIENT_LABELS = Object.fromEntries(BEAUTY_AVOID_INGREDIENTS);
+
 const CONCERN_KEYS = new Set(BEAUTY_CONCERNS.map(([k]) => k));
+const AVOID_INGREDIENT_KEYS = new Set(BEAUTY_AVOID_INGREDIENTS.map(([k]) => k));
 
 export function normalizeBeautyProfile(p) {
-  const out = { concerns: [] };
+  const out = { concerns: [], avoidIngredients: [] };
   for (const field of BEAUTY_SURVEY) {
     const v = p && p[field.key];
     out[field.key] = field.options.some(([value]) => value === v) ? v : 'unknown';
@@ -45,13 +58,16 @@ export function normalizeBeautyProfile(p) {
   if (p && Array.isArray(p.concerns)) {
     out.concerns = [...new Set(p.concerns.filter((c) => CONCERN_KEYS.has(c)))];
   }
+  if (p && Array.isArray(p.avoidIngredients)) {
+    out.avoidIngredients = [...new Set(p.avoidIngredients.filter((c) => AVOID_INGREDIENT_KEYS.has(c)))];
+  }
   return out;
 }
 
 export function beautyAnsweredCount(profile) {
   const p = normalizeBeautyProfile(profile);
   return BEAUTY_SURVEY.filter((f) => p[f.key] !== 'unknown').length
-    + (p.concerns.length ? 1 : 0);
+    + (p.concerns.length ? 1 : 0) + (p.avoidIngredients.length ? 1 : 0);
 }
 
 /* 시술 카탈로그. concerns: 고민별 적합도 0~3.
@@ -256,7 +272,96 @@ export const SKINCARE_PRODUCTS = [
     ingredient: '우레아·세라마이드', feature: '각질·극건조를 눌러주는 약국 보습템',
     concerns: { dryness: 3 }, skin: ['dry'], avoidSkin: ['oily'], tier: 2, intensity: 2,
   }),
+  PR('cerave-retinol', '세라비', '리스페이싱 레티놀 세럼', '세럼', {
+    ingredient: '캡슐화 레티놀·나이아신아마이드', feature: '흔적·결·잔주름을 저녁에 천천히 관리하는 입문 레티놀',
+    concerns: { acne: 2, wrinkles: 2, dullness: 2, pores: 1 }, skin: ['combo', 'normal', 'oily'],
+    avoidSkin: ['sensitive'], tier: 2, intensity: 3,
+  }),
 ];
+
+/* 성분군 태그·제형·사용 시간. 제품 전성분 전체가 아니라 핵심 성분 기준이며,
+ * 리뉴얼로 달라질 수 있어 구매 전 전성분 확인이 필요하다.
+ * texture: light 가벼움 / rich 고보습. time: morning/evening/both. */
+const PRODUCT_META = {
+  'bioderma-sensibio': { tags: ['micellar'], texture: 'light', time: 'both', frequency: '매일' },
+  'cerave-cleanser': { tags: ['ceramide', 'hyaluronic-acid'], texture: 'rich', time: 'both', frequency: '매일' },
+  'cosrx-lowph': { tags: ['tea-tree'], texture: 'light', time: 'both', frequency: '매일' },
+  'roundlab-dokdo': { tags: ['mineral-water'], texture: 'light', time: 'both', frequency: '매일' },
+  'anua-heartleaf': { tags: ['heartleaf'], texture: 'light', time: 'both', frequency: '매일' },
+  'torriden-divein': { tags: ['hyaluronic-acid'], texture: 'light', time: 'both', frequency: '매일' },
+  'cosrx-snail': { tags: ['snail', 'panthenol'], texture: 'rich', time: 'both', frequency: '매일' },
+  'ordinary-niacinamide': { tags: ['niacinamide-high', 'zinc'], texture: 'light', time: 'both', frequency: '매일 1회부터' },
+  'paulas-bha': { tags: ['bha', 'exfoliating-acid'], texture: 'light', time: 'evening', frequency: '주 2~3회 저녁' },
+  'skinceuticals-ce': { tags: ['vitamin-c', 'vitamin-e', 'ferulic-acid'], texture: 'light', time: 'morning', frequency: '매일 아침' },
+  'numbuzin-5': { tags: ['glutathione', 'vitamin-c-derivative', 'niacinamide'], texture: 'light', time: 'both', frequency: '매일' },
+  'mediheal-madecassoside': { tags: ['centella', 'madecassoside'], texture: 'light', time: 'both', frequency: '매일' },
+  'laroche-cicaplast': { tags: ['panthenol', 'centella'], texture: 'rich', time: 'both', frequency: '매일' },
+  'drg-red': { tags: ['centella'], texture: 'light', time: 'both', frequency: '매일' },
+  'physiogel-dmt': { tags: ['ceramide'], texture: 'rich', time: 'both', frequency: '매일' },
+  'kiehls-ultra': { tags: ['squalane'], texture: 'rich', time: 'both', frequency: '매일' },
+  'cetaphil-lotion': { tags: ['glycerin'], texture: 'rich', time: 'both', frequency: '매일' },
+  'innisfree-green': { tags: ['green-tea', 'hyaluronic-acid'], texture: 'light', time: 'both', frequency: '매일' },
+  'manyo-bifida': { tags: ['ferment', 'niacinamide'], texture: 'light', time: 'both', frequency: '매일' },
+  'cellfusion-sun': { tags: ['uv-filter'], texture: 'light', time: 'morning', frequency: '매일 아침' },
+  'laroche-anthelios': { tags: ['uv-filter'], texture: 'light', time: 'morning', frequency: '매일 아침' },
+  'roundlab-birch-sun': { tags: ['uv-filter', 'hyaluronic-acid', 'niacinamide'], texture: 'light', time: 'morning', frequency: '매일 아침' },
+  'drjart-ceramidin': { tags: ['ceramide', 'panthenol'], texture: 'rich', time: 'both', frequency: '매일' },
+  'eucerin-urea': { tags: ['urea', 'ceramide'], texture: 'rich', time: 'evening', frequency: '매일 저녁' },
+  'cerave-retinol': { tags: ['retinoid', 'niacinamide', 'ceramide'], texture: 'light', time: 'evening', frequency: '주 2~3회 저녁부터' },
+};
+for (const product of SKINCARE_PRODUCTS) Object.assign(product, PRODUCT_META[product.id]);
+
+export const INGREDIENT_TAG_LABELS = {
+  'vitamin-c': '비타민C', 'vitamin-c-derivative': '비타민C 유도체', bha: 'BHA',
+  'exfoliating-acid': '각질제거산', 'niacinamide-high': '고함량 나이아신아마이드',
+  niacinamide: '나이아신아마이드', retinoid: '레티놀류', centella: '병풀',
+  panthenol: '판테놀', ceramide: '세라마이드', 'hyaluronic-acid': '히알루론산',
+  snail: '달팽이 점액', ferment: '발효물', urea: '우레아', 'uv-filter': '자외선 차단',
+};
+
+/* 같은 시간대에 겹치면 자극·효과 저하 우려가 있어 분리하는 규칙.
+ * 절대 금지가 아니라 보수적인 배치 규칙이며, 피부 반응에 따라 조절해야 한다. */
+export const INGREDIENT_CONFLICTS = [
+  { id: 'vitamin-c-exfoliating-acid', tags: ['vitamin-c', 'exfoliating-acid'],
+    label: '비타민C + AHA·BHA', reason: '산성 성분이 겹쳐 자극이 커질 수 있어 아침/저녁으로 분리' },
+  { id: 'vitamin-c-niacinamide-high', tags: ['vitamin-c', 'niacinamide-high'],
+    label: '비타민C + 고함량 나이아신아마이드', reason: '붉음·따가움이 생길 수 있어 아침/저녁으로 분리' },
+  { id: 'retinoid-exfoliating-acid', tags: ['retinoid', 'exfoliating-acid'],
+    label: '레티놀류 + AHA·BHA', reason: '각질·건조·자극이 겹쳐 같은 저녁에는 쓰지 않고 요일 분리' },
+  { id: 'retinoid-vitamin-c', tags: ['retinoid', 'vitamin-c'],
+    label: '레티놀류 + 비타민C', reason: '자극이 겹칠 수 있어 비타민C는 아침, 레티놀은 저녁으로 분리' },
+  { id: 'exfoliating-acid-duplicate', tags: ['exfoliating-acid', 'exfoliating-acid'],
+    label: '각질제거 중복', reason: '각질제거 제품은 한 번에 하나만 사용' },
+  { id: 'retinoid-duplicate', tags: ['retinoid', 'retinoid'],
+    label: '레티놀류 중복', reason: '레티놀류 제품은 한 번에 하나만 사용' },
+];
+
+const AVOID_TAG_MAP = {
+  'vitamin-c': ['vitamin-c', 'vitamin-c-derivative'],
+  'exfoliating-acid': ['exfoliating-acid', 'bha'],
+  niacinamide: ['niacinamide', 'niacinamide-high'],
+  retinoid: ['retinoid'],
+  'centella-panthenol': ['centella', 'panthenol', 'madecassoside'],
+  snail: ['snail'],
+  ferment: ['ferment'],
+  urea: ['urea'],
+};
+
+export function productAvoidMatches(product, avoidIngredients = []) {
+  const tags = new Set(product.tags || []);
+  return avoidIngredients.filter((key) => (AVOID_TAG_MAP[key] || [key]).some((tag) => tags.has(tag)));
+}
+
+export function ingredientConflictsBetween(a, b) {
+  if (!a || !b || a.id === b.id) return [];
+  const tagsA = new Set(a.tags || []);
+  const tagsB = new Set(b.tags || []);
+  return INGREDIENT_CONFLICTS.filter((rule) => {
+    const [x, y] = rule.tags;
+    if (x === y) return tagsA.has(x) && tagsB.has(y);
+    return (tagsA.has(x) && tagsB.has(y)) || (tagsA.has(y) && tagsB.has(x));
+  });
+}
 
 const BUDGET_TIER = { low: 1, mid: 2, high: 3 };
 const DOWNTIME_ALLOW = { none: 0, short: 1, long: 2 };
@@ -331,7 +436,7 @@ export function scoreProcedure(proc, profile, appProfile = {}, hairProfile = {})
   };
 }
 
-export function scoreProduct(product, profile, appProfile = {}) {
+export function scoreProduct(product, profile, appProfile = {}, weather = {}) {
   const p = normalizeBeautyProfile(profile);
   const parts = [];
   const { score: concern, matched } = concernScore(product, p.concerns);
@@ -339,31 +444,161 @@ export function scoreProduct(product, profile, appProfile = {}) {
     parts.push({ points: concern, text: `${matched.map((c) => CONCERN_LABELS[c]).join('·')} 고민에 해당` });
   }
   let delta = concern + commonAdjust(product, p, appProfile, parts);
+  const add = (points, text) => { if (points) { delta += points; parts.push({ points, text }); } };
+  const avoidMatches = productAvoidMatches(product, p.avoidIngredients);
+  if (avoidMatches.length) {
+    add(-30, `기피 성분 포함: ${avoidMatches.map((k) => AVOID_INGREDIENT_LABELS[k]).join('·')}`);
+  }
+  // 날씨 가중치는 약하게만: 건조하면 고보습, 덥고 습하면 가벼운 제형.
+  const humidity = Number.isFinite(weather.humidity) ? weather.humidity : null;
+  const temp = Number.isFinite(weather.temp) ? weather.temp : null;
+  if ((humidity !== null && humidity <= 35) || (temp !== null && temp <= 5)) {
+    if (product.texture === 'rich') add(4, '건조한 날씨에 고보습 제형');
+    if (product.step === '보습' && product.texture === 'light') add(-2, '건조한 날씨에는 보습감이 부족할 수 있음');
+  } else if ((humidity !== null && humidity >= 70) || (temp !== null && temp >= 25)) {
+    if (product.texture === 'light') add(4, '덥고 습한 날씨에 가벼운 제형');
+    if (product.texture === 'rich') add(-3, '덥고 습한 날씨에는 무거울 수 있음');
+  }
   // 선케어는 색소 고민이 없어도 기본 단계라 소폭 가점 (자외선 차단이 색소·노화 예방의 기본)
-  if (product.step === '선케어') { delta += 3; parts.push({ points: 3, text: '선케어는 기본 단계' }); }
+  if (product.step === '선케어') add(3, '선케어는 기본 단계');
   const score = Math.max(0, Math.min(100, Math.round(30 + delta)));
   return {
     item: product, score, matched,
     reasons: parts.filter((x) => x.points > 0).sort((a, b) => b.points - a.points).slice(0, 3).map((x) => x.text),
     warnings: parts.filter((x) => x.points < 0).sort((a, b) => a.points - b.points).slice(0, 3).map((x) => x.text),
-    notes: [],
+    notes: avoidMatches.length ? ['기피 성분으로 루틴에서 제외'] : [],
+    excluded: avoidMatches.length > 0,
+    avoidMatches,
   };
 }
 
 export const ROUTINE_STEPS = ['클렌징', '토너', '세럼', '보습', '선케어'];
 
-export function recommendBeauty(profile, appProfile = {}, hairProfile = {}) {
+function routineEntry(entry, time, order, note = '') {
+  return {
+    ...entry,
+    order,
+    time,
+    frequency: entry.item.frequency || '매일',
+    usageNote: note,
+  };
+}
+
+function pickRoutineStep(products, step, time, selected, usedIds = new Set()) {
+  return products.find((entry) => !entry.excluded
+    && entry.item.step === step
+    && !usedIds.has(entry.item.id)
+    && (entry.item.time === 'both' || entry.item.time === time)
+    && selected.every((chosen) => ingredientConflictsBetween(chosen.item, entry.item).length === 0));
+}
+
+export function buildSkincareRoutines(products, profile) {
+  const p = normalizeBeautyProfile(profile);
+  const minimal = p.careStyle === 'minimal';
+  const morningSteps = minimal ? ['클렌징', '보습', '선케어'] : ROUTINE_STEPS;
+  const eveningSteps = minimal ? ['클렌징', '보습'] : ['클렌징', '토너', '세럼', '보습'];
+  const morning = [];
+  const evening = [];
+  const usedMorning = new Set();
+  const usedEvening = new Set();
+
+  // 세럼을 먼저 시간대별로 고르면 비타민C(아침)와 BHA·레티놀(저녁)이
+  // 자연스럽게 갈리고, 나머지 단계는 충돌 없는 후보로 채운다.
+  const serumByTime = {};
+  if (!minimal) {
+    for (const time of ['morning', 'evening']) {
+      const selected = time === 'morning' ? morning : evening;
+      const used = time === 'morning' ? usedMorning : usedEvening;
+      const otherSerum = serumByTime[time === 'morning' ? 'evening' : 'morning'];
+      const entry = products.find((candidate) => !candidate.excluded
+        && candidate.item.step === '세럼'
+        && (candidate.item.time === 'both' || candidate.item.time === time)
+        && (!otherSerum || candidate.item.id !== otherSerum.item.id));
+      if (entry) {
+        serumByTime[time] = entry;
+        selected.push(entry);
+        used.add(entry.item.id);
+      }
+    }
+  }
+
+  for (const [time, steps, selected, used] of [
+    ['morning', morningSteps, morning, usedMorning],
+    ['evening', eveningSteps, evening, usedEvening],
+  ]) {
+    for (const step of steps) {
+      if (step === '세럼' && serumByTime[time]) continue;
+      const entry = pickRoutineStep(products, step, time, selected, used);
+      if (entry) {
+        selected.push(entry);
+        used.add(entry.item.id);
+      }
+    }
+    selected.sort((a, b) => ROUTINE_STEPS.indexOf(a.item.step) - ROUTINE_STEPS.indexOf(b.item.step));
+  }
+
+  const separations = [];
+  for (const m of morning) {
+    for (const e of evening) {
+      for (const rule of ingredientConflictsBetween(m.item, e.item)) {
+        separations.push({
+          rule: rule.id,
+          label: rule.label,
+          reason: rule.reason,
+          morning: m.item.name,
+          evening: e.item.name,
+          text: `${rule.label}: ${m.item.name}은 아침, ${e.item.name}은 저녁으로 분리 — ${rule.reason}`,
+        });
+      }
+    }
+  }
+  // 저녁 전용 충돌 쌍(BHA+레티놀 등)이 상위 후보에 함께 있으면
+  // 같은 저녁에 넣지 않았음을 요일 분리 안내로 남긴다.
+  const eveningSerums = products.filter((e) => !e.excluded && e.item.step === '세럼'
+    && (e.item.time === 'evening' || e.item.time === 'both')).slice(0, 4);
+  for (let i = 0; i < eveningSerums.length; i += 1) {
+    for (let j = i + 1; j < eveningSerums.length; j += 1) {
+      const a = eveningSerums[i].item;
+      const b = eveningSerums[j].item;
+      const bothEveningOnly = a.time === 'evening' && b.time === 'evening';
+      if (!bothEveningOnly) continue;
+      for (const rule of ingredientConflictsBetween(a, b)) {
+        separations.push({
+          rule: rule.id,
+          label: rule.label,
+          reason: rule.reason,
+          morning: '',
+          evening: `${a.name} / ${b.name}`,
+          text: `${rule.label}: ${a.name}와 ${b.name}은 같은 저녁에 겹치지 말고 요일을 나눠 사용 — ${rule.reason}`,
+        });
+      }
+    }
+  }
+  const uniqueSeparations = [...new Map(separations.map((x) => [x.text, x])).values()];
+
+  return {
+    morning: morning.map((entry, i) => routineEntry(entry, 'morning', i + 1)),
+    evening: evening.map((entry, i) => routineEntry(entry, 'evening', i + 1)),
+    separations: uniqueSeparations,
+  };
+}
+
+export function recommendBeauty(profile, appProfile = {}, hairProfile = {}, weather = {}) {
   const p = normalizeBeautyProfile(profile);
   const procedures = PROCEDURES
     .map((proc) => scoreProcedure(proc, p, appProfile, hairProfile))
     .sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name, 'ko'));
   const products = SKINCARE_PRODUCTS
-    .map((product) => scoreProduct(product, p, appProfile))
+    .map((product) => scoreProduct(product, p, appProfile, weather))
     .sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name, 'ko'));
-  // 루틴은 단계별 1순위, 최소 단계 성향이면 클렌징·보습·선케어만
-  const steps = p.careStyle === 'minimal' ? ['클렌징', '보습', '선케어'] : ROUTINE_STEPS;
-  const routine = steps.map((step) => products.find((e) => e.item.step === step)).filter(Boolean);
-  return { procedures: procedures.slice(0, 5), allProcedures: procedures, products: products.slice(0, 6), routine };
+  const routines = buildSkincareRoutines(products, p);
+  return {
+    procedures: procedures.slice(0, 5),
+    allProcedures: procedures,
+    products: products.slice(0, 6),
+    routine: routines.morning,
+    routines,
+  };
 }
 
 /* 시술별 일반적 가격대 구간과 지도 검색어.
