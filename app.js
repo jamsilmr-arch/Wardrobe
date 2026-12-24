@@ -8,19 +8,19 @@ import {
   BODY_SURVEY, normalizeBodyAnswers, diagnoseBodyType,
   attributeRanking, metalPatternAdvice, worstColors,
   normalizeSecondTypeKey, attributeAxisAdvice,
-} from './engine.js?v=46';
+} from './engine.js?v=47';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=4';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
   TEXTURE_LABELS, FINISH_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
-} from './hair.js?v=46';
-import { HAIR_PHOTOS } from './hair-photos.js?v=46';
+} from './hair.js?v=47';
+import { HAIR_PHOTOS } from './hair-photos.js?v=47';
 import {
   BEAUTY_CONCERNS, BEAUTY_SURVEY, normalizeBeautyProfile, beautyAnsweredCount,
-  recommendBeauty,
-} from './beauty.js?v=46';
+  recommendBeauty, PRICE_RANGES, hospitalSearchLinks, HOSPITAL_CHECKLIST,
+} from './beauty.js?v=47';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -1156,7 +1156,12 @@ function beautyCardHtml(entry, rank, kind) {
     </div>
     <div class="beauty-meta">${meta}</div>
     <p class="beauty-effect">${esc(effect)}</p>
-    ${kind === 'procedure' ? `<p class="muted">주의: ${esc(it.caution)}</p>` : ''}
+    ${kind === 'procedure' ? `<p class="muted">적정 평균가 참고: ${esc(PRICE_RANGES[it.id] || '')} (지역·병원·용량별 차이 큼)</p>
+    <p class="muted">주의: ${esc(it.caution)}</p>
+    ${(() => { const links = hospitalSearchLinks(it.id, weather.loaded ? weather.label : ''); return `<div class="hair-links">
+      <a class="btn ghost" href="${links.naver}" target="_blank" rel="noopener">네이버지도에서 주변 병원·후기 보기</a>
+      <a class="btn ghost" href="${links.kakao}" target="_blank" rel="noopener">카카오맵에서 보기</a>
+    </div>`; })()}` : ''}
     ${entry.reasons.length ? `<ul class="hair-reasons">${entry.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
     ${entry.warnings.length ? `<ul class="hair-warnings">${entry.warnings.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
     ${(entry.notes || []).map((n) => `<p class="muted">${esc(n)}</p>`).join('')}
@@ -1207,7 +1212,10 @@ function renderBeauty() {
   }
   const { procedures, products, routine } = recommendBeauty(beautyProfile, profile, hairProfile);
   $('beauty-procedures').innerHTML = procedures.map((e, i) => beautyCardHtml(e, i + 1, 'procedure')).join('')
-    + '<p class="muted">시술은 의료 행위입니다. 효과·부작용·적합 여부는 반드시 의료진 상담으로 확인하세요.</p>';
+    + `<div class="card"><p><strong>병원 선택 체크리스트</strong></p>
+       <ul class="hair-tips">${HOSPITAL_CHECKLIST.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>
+       <p class="muted">평점·후기는 지도 앱에서 최신순·후기 많은 순으로 직접 확인하세요. 앱은 실시간 평점 데이터를 가져오지 않습니다.</p></div>
+       <p class="muted">시술은 의료 행위입니다. 효과·부작용·적합 여부는 반드시 의료진 상담으로 확인하세요.</p>`;
   $('beauty-routine').innerHTML = routine.map((e, i) => beautyCardHtml(e, i + 1, 'product')).join('');
   $('beauty-products').innerHTML = products.map((e, i) => beautyCardHtml(e, i + 1, 'product')).join('');
 }

@@ -365,3 +365,67 @@ export function recommendBeauty(profile, appProfile = {}, hairProfile = {}) {
   const routine = steps.map((step) => products.find((e) => e.item.step === step)).filter(Boolean);
   return { procedures: procedures.slice(0, 5), allProcedures: procedures, products: products.slice(0, 6), routine };
 }
+
+/* 시술별 일반적 가격대 구간과 지도 검색어.
+ * 특정 병원 가격이 아니며 지역·병원·용량·횟수에 따라 차이가 크다.
+ * 구간은 보수적으로 넓게 잡은 참고 범위다. */
+export const PRICE_RANGES = {
+  'skin-botox': '회당 대략 10만~30만원대',
+  'skin-booster': '회당 대략 20만~50만원대',
+  'laser-toning': '회당 대략 5만~15만원대',
+  'pico-laser': '회당 대략 10만~30만원대',
+  'ipl': '회당 대략 5만~20만원대',
+  'fractional': '회당 대략 20만~50만원대',
+  'rf-microneedle': '회당 대략 20만~50만원대',
+  'aqua-peel': '회당 대략 3만~10만원대',
+  'chemical-peel': '회당 대략 5만~15만원대',
+  'botox': '부위당 대략 5만~20만원대',
+  'ultrasound-lift': '회당 대략 20만~60만원대',
+  'rf-lift': '회당 대략 20만~60만원대',
+  'brow-tattoo': '대략 10만~30만원대 (리터치 포함 여부 확인)',
+  'acne-care': '회당 대략 3만~10만원대',
+  'led-care': '회당 대략 2만~8만원대',
+};
+
+export const SEARCH_TERMS = {
+  'skin-botox': '스킨보톡스 피부과',
+  'skin-booster': '스킨부스터 리쥬란 피부과',
+  'laser-toning': '레이저 토닝 피부과',
+  'pico-laser': '피코 레이저 피부과',
+  'ipl': 'IPL 피부과',
+  'fractional': '프락셔널 레이저 피부과',
+  'rf-microneedle': '포텐자 피부과',
+  'aqua-peel': '아쿠아필 피부과',
+  'chemical-peel': '필링 피부과',
+  'botox': '보톡스 피부과',
+  'ultrasound-lift': '슈링크 리프팅 피부과',
+  'rf-lift': '인모드 리프팅 피부과',
+  'brow-tattoo': '눈썹 문신 반영구',
+  'acne-care': '여드름 압출 피부과',
+  'led-care': 'LED 진정 관리 피부과',
+};
+
+/* 주변 병원 찾기: 실시간 평점·후기 API가 없어 가짜 데이터를 만들지 않고,
+ * 현재 위치명을 붙인 지도 검색 링크로 연결해 평점·후기 순 확인은
+ * 사용자가 지도 앱에서 직접 하게 한다. */
+export function hospitalSearchLinks(procId, locationLabel) {
+  const term = SEARCH_TERMS[procId] || '피부과';
+  const place = String(locationLabel || '').replace(/\(기본값\)/g, '').trim();
+  const query = place && !place.includes('불러오는') && !place.includes('현재 위치')
+    ? `${place} ${term}` : term;
+  const q = encodeURIComponent(query);
+  return {
+    query,
+    naver: `https://map.naver.com/p/search/${q}`,
+    kakao: `https://map.kakao.com/?q=${q}`,
+  };
+}
+
+export const HOSPITAL_CHECKLIST = [
+  '피부과 전문의가 직접 상담·시술하는지 확인',
+  '상담에서 내 피부 상태와 시술이 맞는지, 대안은 없는지 묻기',
+  '총 비용에 마취·후관리·리터치가 포함되는지 확인',
+  '다운타임과 부작용, 시술 후 주의사항을 구체적으로 듣기',
+  '첫 방문에 고액 패키지를 권하면 한 번 더 생각하고 결정하기',
+  '후기는 평점만이 아니라 최근 후기와 부정 후기 내용까지 보기',
+];

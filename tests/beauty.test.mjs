@@ -108,3 +108,21 @@ test('뷰티 탭 배선과 앱 이름', () => {
   assert.ok(manifest.includes('"short_name": "JHP All In One Style"'));
   assert.ok(!html.includes('JHP 팔레트') && !manifest.includes('JHP 팔레트') && !appJs.includes('JHP 팔레트'));
 });
+
+import { PRICE_RANGES, SEARCH_TERMS, hospitalSearchLinks, HOSPITAL_CHECKLIST } from '../beauty.js';
+
+test('주변 병원: 가격대 구간·지도 검색 링크·체크리스트', () => {
+  for (const p of PROCEDURES) {
+    assert.ok(PRICE_RANGES[p.id] && PRICE_RANGES[p.id].includes('만원대'), p.id);
+    assert.ok(SEARCH_TERMS[p.id], p.id);
+  }
+  const links = hospitalSearchLinks('skin-botox', '서울 잠실 (기본값)');
+  assert.equal(links.query, '서울 잠실 스킨보톡스 피부과');
+  assert.ok(links.naver.startsWith('https://map.naver.com/p/search/'));
+  assert.ok(links.kakao.startsWith('https://map.kakao.com/?q='));
+  assert.equal(hospitalSearchLinks('brow-tattoo', '').query, '눈썹 문신 반영구');
+  assert.ok(HOSPITAL_CHECKLIST.length >= 5);
+  const appJs = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  assert.ok(appJs.includes('네이버지도에서 주변 병원·후기 보기'));
+  assert.ok(appJs.includes('병원 선택 체크리스트'));
+});
