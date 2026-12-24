@@ -78,11 +78,11 @@ test('나이대·눈썹 조건·퍼스널컬러 연결', () => {
 
 test('루틴 단계와 최소 단계 성향', () => {
   const full = recommendBeauty({ ...base, concerns: ['dryness'] }, app);
-  assert.deepEqual(full.routines.morning.map((e) => e.item.step), ['클렌징', '토너', '세럼', '보습', '선케어']);
-  assert.deepEqual(full.routines.evening.map((e) => e.item.step), ['클렌징', '토너', '세럼', '보습']);
+  assert.deepEqual(full.routines.morning.map((e) => e.item.step), ['클렌징', '토너', '세럼', '아이크림', '보습', '선케어']);
+  assert.deepEqual(full.routines.evening.map((e) => e.item.step), ['클렌징', '토너', '세럼', '아이크림', '보습', '립케어']);
   const minimal = recommendBeauty({ ...base, concerns: ['dryness'], careStyle: 'minimal' }, app);
   assert.deepEqual(minimal.routines.morning.map((e) => e.item.step), ['클렌징', '보습', '선케어']);
-  assert.deepEqual(minimal.routines.evening.map((e) => e.item.step), ['클렌징', '보습']);
+  assert.deepEqual(minimal.routines.evening.map((e) => e.item.step), ['클렌징', '보습', '립케어']);
 });
 
 test('프로필 정규화와 답변 수', () => {
@@ -201,4 +201,23 @@ test('기피 성분·날씨 가중치 극단값', () => {
   assert.ok(appJs.includes("querySelectorAll('.beauty-avoid')"));
   assert.ok(appJs.includes('성분 충돌 분리'));
   assert.ok(appJs.includes('아침 루틴') && appJs.includes('저녁 루틴'));
+});
+
+test('빈칸 보완 스테디셀러 30종과 신규 단계 배치', () => {
+  assert.equal(SKINCARE_PRODUCTS.length, 30);
+  const ids = new Set(SKINCARE_PRODUCTS.map((p) => p.id));
+  for (const id of ['banila-cleanitzero', 'somebymi-aha-toner', 'ahc-eye-cream',
+    'laneige-lip-mask', 'mediheal-teatree-mask', 'cerave-retinol']) assert.ok(ids.has(id), id);
+  const dry = recommendBeauty({ ...base, concerns: ['dryness', 'wrinkles'], skinType: 'dry' }, app, {}, {});
+  assert.ok(dry.routines.morning.some((e) => e.item.step === '아이크림'));
+  assert.ok(dry.routines.evening.some((e) => e.item.step === '립케어'));
+  assert.ok(!dry.routines.morning.some((e) => e.item.step === '립케어'));
+  const acne = recommendBeauty({ ...base, concerns: ['acne', 'sebum'], skinType: 'oily', careStyle: 'intensive' }, app, {}, {});
+  const eveningTags = acne.routines.evening.flatMap((e) => e.item.tags || []);
+  assert.ok(!(acne.routines.evening.some((e) => e.item.step === '마스크팩')
+    && eveningTags.includes('exfoliating-acid')));
+  const exfoliating = SKINCARE_PRODUCTS.find((p) => p.id === 'somebymi-aha-toner');
+  assert.ok(ingredientConflictsBetween(exfoliating,
+    SKINCARE_PRODUCTS.find((p) => p.id === 'cerave-retinol')).length);
+  assert.ok(productAvoidMatches(exfoliating, ['exfoliating-acid']).length);
 });

@@ -277,6 +277,32 @@ export const SKINCARE_PRODUCTS = [
     concerns: { acne: 2, wrinkles: 2, dullness: 2, pores: 1 }, skin: ['combo', 'normal', 'oily'],
     avoidSkin: ['sensitive'], tier: 2, intensity: 3,
   }),
+  // 빈칸 보완 스테디셀러: 1차 세안, 각질 토너, 아이·립·마스크 단계.
+  PR('banila-cleanitzero', '바닐라코', '클린 잇 제로 클렌징밤 오리지널', '클렌징', {
+    ingredient: '샤베트형 오일 밤', feature: '선크림·메이크업을 녹이는 1차 세안 대표템',
+    concerns: { sebum: 2, pores: 1, dullness: 1 }, skin: ['combo', 'normal', 'dry', 'oily'],
+    tier: 1, intensity: 1,
+  }),
+  PR('somebymi-aha-toner', '썸바이미', 'AHA-BHA-PHA 30데이즈 미라클 토너', '토너', {
+    ingredient: 'AHA·BHA·PHA', feature: '각질·피지·트러블 결을 정리하는 각질 토너 스테디셀러',
+    concerns: { acne: 3, sebum: 3, pores: 2, dullness: 2 }, skin: ['oily', 'combo'],
+    avoidSkin: ['sensitive', 'dry'], tier: 1, intensity: 3,
+  }),
+  PR('ahc-eye-cream', 'AHC', '타임 리와인드 리얼 아이크림 포 페이스', '아이크림', {
+    ingredient: '펩타이드·나이아신아마이드', feature: '눈가 잔주름·건조를 관리하는 국민 아이크림',
+    concerns: { wrinkles: 3, elasticity: 2, dryness: 2 }, skin: ['dry', 'normal', 'combo'],
+    tier: 1, intensity: 2,
+  }),
+  PR('laneige-lip-mask', '라네즈', '립 슬리핑 마스크', '립케어', {
+    ingredient: '베리 믹스·비타민C', feature: '밤사이 입술 각질·건조를 눌러주는 립 마스크 대표템',
+    concerns: { dryness: 3 }, skin: ['dry', 'normal', 'combo', 'sensitive'],
+    tier: 2, intensity: 1,
+  }),
+  PR('mediheal-teatree-mask', '메디힐', '티트리 에센셜 마스크', '마스크팩', {
+    ingredient: '티트리·병풀', feature: '붉음·트러블이 올라온 날 쓰는 진정 마스크팩 스테디셀러',
+    concerns: { redness: 3, acne: 2, dryness: 1 }, skin: ['sensitive', 'combo', 'oily'],
+    tier: 1, intensity: 1,
+  }),
 ];
 
 /* 성분군 태그·제형·사용 시간. 제품 전성분 전체가 아니라 핵심 성분 기준이며,
@@ -308,6 +334,11 @@ const PRODUCT_META = {
   'drjart-ceramidin': { tags: ['ceramide', 'panthenol'], texture: 'rich', time: 'both', frequency: '매일' },
   'eucerin-urea': { tags: ['urea', 'ceramide'], texture: 'rich', time: 'evening', frequency: '매일 저녁' },
   'cerave-retinol': { tags: ['retinoid', 'niacinamide', 'ceramide'], texture: 'light', time: 'evening', frequency: '주 2~3회 저녁부터' },
+  'banila-cleanitzero': { tags: ['oil-cleanser'], texture: 'rich', time: 'evening', frequency: '매일 저녁 1차 세안' },
+  'somebymi-aha-toner': { tags: ['aha', 'bha', 'pha', 'exfoliating-acid'], texture: 'light', time: 'evening', frequency: '주 2~3회 저녁' },
+  'ahc-eye-cream': { tags: ['peptide', 'niacinamide'], texture: 'rich', time: 'both', frequency: '매일' },
+  'laneige-lip-mask': { tags: ['vitamin-c-derivative'], texture: 'rich', time: 'evening', frequency: '매일 밤' },
+  'mediheal-teatree-mask': { tags: ['tea-tree', 'centella'], texture: 'light', time: 'evening', frequency: '주 1~2회 저녁' },
 };
 for (const product of SKINCARE_PRODUCTS) Object.assign(product, PRODUCT_META[product.id]);
 
@@ -317,6 +348,7 @@ export const INGREDIENT_TAG_LABELS = {
   niacinamide: '나이아신아마이드', retinoid: '레티놀류', centella: '병풀',
   panthenol: '판테놀', ceramide: '세라마이드', 'hyaluronic-acid': '히알루론산',
   snail: '달팽이 점액', ferment: '발효물', urea: '우레아', 'uv-filter': '자외선 차단',
+  aha: 'AHA', pha: 'PHA', peptide: '펩타이드', 'oil-cleanser': '오일 클렌징',
 };
 
 /* 같은 시간대에 겹치면 자극·효과 저하 우려가 있어 분리하는 규칙.
@@ -472,7 +504,7 @@ export function scoreProduct(product, profile, appProfile = {}, weather = {}) {
   };
 }
 
-export const ROUTINE_STEPS = ['클렌징', '토너', '세럼', '보습', '선케어'];
+export const ROUTINE_STEPS = ['클렌징', '토너', '마스크팩', '세럼', '아이크림', '보습', '립케어', '선케어'];
 
 function routineEntry(entry, time, order, note = '') {
   return {
@@ -495,8 +527,16 @@ function pickRoutineStep(products, step, time, selected, usedIds = new Set()) {
 export function buildSkincareRoutines(products, profile) {
   const p = normalizeBeautyProfile(profile);
   const minimal = p.careStyle === 'minimal';
-  const morningSteps = minimal ? ['클렌징', '보습', '선케어'] : ROUTINE_STEPS;
-  const eveningSteps = minimal ? ['클렌징', '보습'] : ['클렌징', '토너', '세럼', '보습'];
+  const wantsEye = p.concerns.some((c) => ['wrinkles', 'elasticity', 'dryness'].includes(c));
+  const wantsLip = p.concerns.includes('dryness');
+  const wantsMask = p.concerns.some((c) => ['redness', 'acne', 'dullness'].includes(c));
+  const morningSteps = minimal
+    ? ['클렌징', '보습', '선케어']
+    : ['클렌징', '토너', '세럼', ...(wantsEye ? ['아이크림'] : []), '보습', '선케어'];
+  const eveningSteps = minimal
+    ? ['클렌징', '보습', ...(wantsLip ? ['립케어'] : [])]
+    : ['클렌징', '토너', ...(wantsMask ? ['마스크팩'] : []), '세럼',
+      ...(wantsEye ? ['아이크림'] : []), '보습', ...(wantsLip ? ['립케어'] : [])];
   const morning = [];
   const evening = [];
   const usedMorning = new Set();
@@ -528,7 +568,10 @@ export function buildSkincareRoutines(products, profile) {
   ]) {
     for (const step of steps) {
       if (step === '세럼' && serumByTime[time]) continue;
-      const entry = pickRoutineStep(products, step, time, selected, used);
+      let entry = pickRoutineStep(products, step, time, selected, used);
+      // 마스크팩은 각질제거·레티놀 쓰는 저녁과 겹치지 않게 뺀다.
+      if (step === '마스크팩' && selected.some((chosen) => (chosen.item.tags || [])
+        .some((tag) => ['exfoliating-acid', 'retinoid'].includes(tag)))) entry = null;
       if (entry) {
         selected.push(entry);
         used.add(entry.item.id);
