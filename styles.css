@@ -494,3 +494,8 @@ button.outfit-item.excludable .name { display: block; }
   cursor: grab; padding: 0; touch-action: none;
 }
 .hair-point:active { cursor: grabbing; background: #e50914; }
+
+/* 몽끄컬러랩 기반: 속성 순위·금속/패턴·워스트 */
+.monque-info { margin-top: 12px; }
+.monque-info p { margin: 6px 0; }
+.worst-swatches { grid-template-columns: repeat(4, minmax(0, 1fr)); }

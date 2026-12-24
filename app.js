@@ -5,14 +5,16 @@ import {
   PERSONAL_QUIZ, inferPersonalType, normalizeAgeGroup, ageGroupLabel,
   normalizeBrightness, brightnessLabel, adjustedPalette,
   normalizeOutfitTpo, outfitTpoLabel,
-} from './engine.js?v=43';
+  BODY_SURVEY, normalizeBodyAnswers, diagnoseBodyType,
+  attributeRanking, metalPatternAdvice, worstColors,
+} from './engine.js?v=44';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=4';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
-} from './hair.js?v=43';
-import { HAIR_PHOTOS } from './hair-photos.js?v=43';
+} from './hair.js?v=44';
+import { HAIR_PHOTOS } from './hair-photos.js?v=44';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -36,6 +38,7 @@ function normalizeProfile(p) {
     gender: normalizeGender(p && p.gender),
     ageGroup: normalizeAgeGroup(p && p.ageGroup),
     brightness: normalizeBrightness(p && p.brightness),
+    bodyAnswers: normalizeBodyAnswers(p && p.bodyAnswers),
   };
 }
 let profile = normalizeProfile(loadJson('wardrobe-profile', null));
@@ -87,6 +90,28 @@ function brightnessPaletteNote() {
   return profile.brightness === 'bright'
     ? '<p class="muted palette-adjust-note">밝게 보정 적용 중 — 팔레트 색상에 흰끼를 더해 표시하고, 추천 점수도 이 색상 기준으로 계산합니다.</p>'
     : '<p class="muted palette-adjust-note">차분하게 보정 적용 중 — 팔레트 색상을 깊게 표시하고, 추천 점수도 이 색상 기준으로 계산합니다.</p>';
+}
+/* 속성 순위·금속/패턴·워스트 컬러 표시 (몽끄컬러랩 기반).
+ * 밝기 보정은 명도 축 미세 조정이라 속성 순위와 모순되지 않는다. */
+function monqueInfoHtml(typeKey) {
+  const ranking = attributeRanking(typeKey);
+  if (!ranking) return '';
+  const advice = metalPatternAdvice(typeKey);
+  const worst = worstColors(typeKey);
+  const brightnessNote = profile.brightness === 'default' ? ''
+    : ranking[0].name === '명도'
+      ? `<p class="muted palette-adjust-note">이 타입은 명도가 1순위 속성이라 밝기 보정(${brightnessLabel(profile.brightness)})의 효과가 큽니다.</p>`
+      : `<p class="muted palette-adjust-note">밝기 보정(${brightnessLabel(profile.brightness)})은 명도 축의 미세 조정이라 속성 순위와 충돌하지 않습니다.</p>`;
+  return `
+    <div class="monque-info">
+      <p><strong>속성 순위</strong> ${ranking.map((a, i) => `${i + 1}. ${a.name}(${a.dir})`).join(' · ')}</p>
+      ${brightnessNote}
+      ${advice ? `<p><strong>금속 컬러</strong> <span class="swatch-dot" style="background:${advice.metal.hex}"></span>${esc(advice.metal.name)} · ${esc(advice.metal.finish)}</p>
+      <p><strong>패턴</strong> ${esc(advice.pattern.label)} — ${esc(advice.pattern.detail)}</p>` : ''}
+      ${worst.length ? `<p><strong>워스트 컬러</strong> <span class="muted">얼굴 근처에서는 약한 감점만 적용됩니다(금지 아님).</span></p>
+      <div class="swatches worst-swatches">${worst.map((c) =>
+        `<div class="swatch"><div style="background:${c.hex}"></div>${esc(c.label)}</div>`).join('')}</div>` : ''}
+    </div>`;
 }
 function visualHtml(item) {
   const visual = garmentPhotoSvg(item, item.hex, GARMENT_PHOTOS[profile.gender])
@@ -214,6 +239,7 @@ const BREAKDOWN_LABELS = [
 function recommendationSignature() {
   return [weather.temp, weather.feelsLike, weather.precipProb, weather.humidity,
     profile.typeKey, profile.gender, profile.ageGroup, profile.brightness, outfitTpo,
+    JSON.stringify(profile.bodyAnswers),
     exclusions.subs.join(','), exclusions.items.join(',')].join('|');
 }
 
@@ -883,6 +909,43 @@ function setBrightness(brightness) {
 }
 document.querySelectorAll('.brightness-btn').forEach((b) => b.addEventListener('click', () => setBrightness(b.dataset.brightness)));
 
+/* ---------- 골격 진단 설문 ---------- */
+function renderBodySurvey() {
+  const diag = diagnoseBodyType(profile.bodyAnswers);
+  const answered = Object.keys(profile.bodyAnswers).length;
+  $('body-result').innerHTML = diag
+    ? `<p><strong>${esc(diag.label)}</strong> <span class="muted">(${answered}/${BODY_SURVEY.length}문항 · 스트레이트 ${diag.counts.straight} · 웨이브 ${diag.counts.wave} · 내추럴 ${diag.counts.natural})</span></p>
+       <p class="muted">${esc(diag.summary)}</p>`
+    : '<p class="muted">아직 진단 전입니다. 아래 문항에 답하면 골격 타입이 표시됩니다.</p>';
+  $('body-survey').innerHTML = BODY_SURVEY.map((q) => `
+    <div class="hair-field">
+      <div class="hair-field-label">${esc(q.prompt)}</div>
+      <div class="chips hair-options">${q.options.map(([value, label]) =>
+        `<button class="chip-btn body-opt ${profile.bodyAnswers[q.key] === value ? 'active' : ''}" data-body-key="${q.key}" data-body-value="${value}" type="button" aria-pressed="${profile.bodyAnswers[q.key] === value}">${esc(label)}</button>`).join('')}</div>
+    </div>`).join('');
+  $('body-survey').querySelectorAll('.body-opt').forEach((b) => b.addEventListener('click', () => {
+    const key = b.dataset.bodyKey;
+    const next = { ...profile.bodyAnswers };
+    if (next[key] === b.dataset.bodyValue) delete next[key];
+    else next[key] = b.dataset.bodyValue;
+    profile = { ...profile, bodyAnswers: normalizeBodyAnswers(next) };
+    saveJson('wardrobe-profile', profile);
+    renderProfile();
+    renderHome();
+    const d = diagnoseBodyType(profile.bodyAnswers);
+    if (d && Object.keys(profile.bodyAnswers).length === BODY_SURVEY.length) {
+      toast(`골격 ${d.label}으로 추천`);
+    }
+  }));
+}
+$('body-reset').addEventListener('click', () => {
+  profile = { ...profile, bodyAnswers: {} };
+  saveJson('wardrobe-profile', profile);
+  renderProfile();
+  renderHome();
+  toast('골격 진단 초기화');
+});
+
 function renderProfile() {
   document.querySelectorAll('.gender-btn').forEach((b) => {
     const active = b.dataset.gender === profile.gender;
@@ -903,10 +966,12 @@ function renderProfile() {
   const isSet = Boolean(PERSONAL_TYPES[profile.typeKey]) && profile.typeKey !== 'deep-dark-common';
   const current = isSet ? PERSONAL_TYPES[profile.typeKey] : PERSONAL_TYPES['deep-dark-common'];
   const chip = $('profile-chip');
+  const bodyDiag = diagnoseBodyType(profile.bodyAnswers);
   chip.textContent = [genderLabel(profile.gender),
     profile.ageGroup ? ageGroupLabel(profile.ageGroup) : null,
     isSet ? current.label : '퍼스널컬러 선택',
     profile.brightness !== 'default' ? brightnessLabel(profile.brightness) : null,
+    bodyDiag ? `골격 ${bodyDiag.label}` : null,
   ].filter(Boolean).join(' · ');
   chip.classList.toggle('unset', !isSet);
   chip.setAttribute('aria-label', `현재 프로필 ${chip.textContent}, 눌러서 변경`);
@@ -915,7 +980,7 @@ function renderProfile() {
       <strong>${isSet ? current.label : '타입 미선택'}</strong>
       <span class="muted">${profile.gender === 'female' ? '여성복' : '남성복'} · ${ageGroupLabel(profile.ageGroup)}${profile.brightness !== 'default' ? ` · 밝기 ${brightnessLabel(profile.brightness)}` : ''}</span>
     </div>
-    ${isSet ? `${paletteSwatchesHtml(profile.typeKey)}${brightnessPaletteNote()}`
+    ${isSet ? `${paletteSwatchesHtml(profile.typeKey)}${brightnessPaletteNote()}${monqueInfoHtml(profile.typeKey)}`
       : '<p class="muted">아래 테스트·사진 분석으로 타입을 찾거나 직접 선택하세요.</p>'}`;
   const groups = [...new Set(Object.values(PERSONAL_TYPES).map((t) => t.group))];
   $('type-options').innerHTML = groups.map((g) => `
@@ -930,6 +995,7 @@ function renderProfile() {
     <strong>${current.label}</strong>${profile.brightness !== 'default' ? ` · ${brightnessLabel(profile.brightness)} 보정` : ''} — ${current.description}
     ${paletteSwatchesHtml(isSet ? profile.typeKey : 'deep-dark-common')}
     ${brightnessPaletteNote()}
+    ${isSet ? monqueInfoHtml(profile.typeKey) : ''}
     <span class="muted">선택한 타입의 팔레트 색상${profile.brightness !== 'default' ? '에 밝기 보정을 적용한 색상' : ''}이 포인트 색상 선택과 퍼스널 컬러 점수(20점)에 반영됩니다.</span>`;
   $('type-options').querySelectorAll('.chip-btn').forEach((b) => b.addEventListener('click', () => {
     profile = { ...profile, typeKey: b.dataset.type };
@@ -938,6 +1004,7 @@ function renderProfile() {
     renderHome();
     renderHair();
   }));
+  renderBodySurvey();
 }
 
 

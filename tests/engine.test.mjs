@@ -1506,3 +1506,106 @@ test('옷덕 추천: 신규 소분류·양말·토트백 포함, 포인트 1개 
   }
   assert.ok(outfits.some((o) => o.reasons.some((r) => r.startsWith('옷덕 룰:'))));
 });
+
+/* ---------- 몽끄컬러랩 기반 기능 1~4 ---------- */
+import {
+  BODY_SURVEY, diagnoseBodyType, bodyItemPoints, monqueAdjustment,
+  attributeRanking, metalPatternAdvice, worstColors, isWorstColorItem,
+} from '../engine.js';
+
+test('골격 진단: 전 문항 극단값이 판정을 바꾼다', () => {
+  const all = (v) => Object.fromEntries(BODY_SURVEY.map((q) => [q.key, v]));
+  assert.equal(diagnoseBodyType(all('straight')).label, '스트레이트');
+  assert.equal(diagnoseBodyType(all('wave')).label, '웨이브');
+  assert.equal(diagnoseBodyType(all('natural')).label, '내추럴');
+  assert.equal(diagnoseBodyType({}), null);
+  // 각 문항 하나만 뒤집어도 counts/weights가 변한다 (전 항목 연결 증명)
+  const base = diagnoseBodyType(all('straight'));
+  for (const q of BODY_SURVEY) {
+    const flipped = diagnoseBodyType({ ...all('straight'), [q.key]: 'wave' });
+    assert.notDeepEqual(flipped.counts, base.counts, q.key);
+    assert.ok(flipped.weights.wave > 0, q.key);
+  }
+  // 혼합형: 6:6이면 혼합 표시
+  const half = {};
+  BODY_SURVEY.forEach((q, i) => { half[q.key] = i < 6 ? 'straight' : 'wave'; });
+  const mixed = diagnoseBodyType(half);
+  assert.equal(mixed.mixed, true);
+  assert.match(mixed.label, /혼합/);
+});
+
+test('골격 점수: 타입별 소재·핏 방향과 캡', () => {
+  const all = (v) => Object.fromEntries(BODY_SURVEY.map((q) => [q.key, v]));
+  const mk = (category, subCategory, colorName, hex) =>
+    ({ category, subCategory, colorName, hex, name: `${colorName} ${subCategory}` });
+  const corduroy = mk('하의', '코듀로이 팬츠', '브라운', '#6b4a2f');
+  const dressShirt = mk('상의', '드레스/솔리드 셔츠', '화이트', '#f5f5f5');
+  const cardigan = mk('상의', '가디건', '베이지', '#c8a97e');
+  assert.ok(bodyItemPoints(corduroy, diagnoseBodyType(all('natural'))) > 0);
+  assert.ok(bodyItemPoints(corduroy, diagnoseBodyType(all('straight'))) < 0);
+  assert.ok(bodyItemPoints(dressShirt, diagnoseBodyType(all('straight'))) > 0);
+  assert.ok(bodyItemPoints(cardigan, diagnoseBodyType(all('wave'))) > 0);
+  assert.equal(bodyItemPoints(corduroy, null), 0);
+  // monque 캡 -8~+4
+  const extreme = monqueAdjustment(
+    [mk('상의', '플란넬 셔츠', '하늘색', '#a8c8e8'),
+     mk('아우터', '워크자켓', '라벤더', '#b8a9d9'),
+     mk('하의', '코듀로이 팬츠', '브라운', '#6b4a2f'),
+     mk('목도리', '체크 머플러', '로즈핑크', '#e8a2b8')],
+    { typeKey: 'autumn-deep', bodyAnswers: all('wave') });
+  assert.ok(extreme.points >= -8 && extreme.points <= 4, `points ${extreme.points}`);
+  assert.ok(extreme.reasons.some((r) => r.startsWith('골격(')));
+  assert.ok(extreme.reasons.some((r) => r.startsWith('워스트 컬러')));
+});
+
+test('속성 순위·금속/패턴·워스트: 전 타입 정의, 미확정 제외', () => {
+  for (const key of Object.keys(PERSONAL_TYPES)) {
+    if (key === 'deep-dark-common') {
+      assert.equal(attributeRanking(key), null);
+      assert.equal(metalPatternAdvice(key), null);
+      assert.deepEqual(worstColors(key), []);
+      continue;
+    }
+    const ranking = attributeRanking(key);
+    assert.equal(ranking.length, 4, key);
+    assert.deepEqual(new Set(ranking.map((a) => a.name)),
+      new Set(['웜쿨', '명도', '청탁', '채도']), key);
+    const advice = metalPatternAdvice(key);
+    assert.ok(advice.metal.name && advice.pattern.label, key);
+    assert.ok(worstColors(key).length >= 3, key);
+  }
+  // 웜=골드, 쿨=실버
+  assert.match(metalPatternAdvice('autumn-deep').metal.name, /골드/);
+  assert.match(metalPatternAdvice('winter-dark').metal.name, /실버/);
+  // 패턴: 브라이트 bold 가점, 뮤트 delicate 감점 (체크 상의)
+  const check = { category: '상의', subCategory: '체크셔츠', colorName: '네이비', hex: '#1d2a4a', name: '네이비 체크셔츠' };
+  assert.ok(monqueAdjustment([check], { typeKey: 'spring-bright' }).details.patternPoints > 0);
+  assert.ok(monqueAdjustment([check], { typeKey: 'summer-muted' }).details.patternPoints < 0);
+  // 워스트는 금지 아님: 얼굴 근처 -2, 하의는 무감점
+  const worstTop = { category: '상의', subCategory: '라운드넥 니트', colorName: '하늘색', hex: '#a8c8e8', name: '하늘색 라운드넥 니트' };
+  const worstBottom = { category: '하의', subCategory: '치노팬츠', colorName: '하늘색', hex: '#a8c8e8', name: '하늘색 치노팬츠' };
+  assert.equal(isWorstColorItem(worstTop, 'autumn-deep'), true);
+  assert.equal(monqueAdjustment([worstTop], { typeKey: 'autumn-deep' }).points, -2);
+  assert.equal(monqueAdjustment([worstBottom], { typeKey: 'autumn-deep' }).points, 0);
+});
+
+test('골격 추천 분기: 타입별 상위 조합이 갈린다', () => {
+  const all = (v) => Object.fromEntries(BODY_SURVEY.map((q) => [q.key, v]));
+  const weather = { temp: 12, feelsLike: 11, precipProb: 10, humidity: 40 };
+  const base = { typeKey: 'autumn-deep', gender: 'male', ageGroup: '30s' };
+  const results = {};
+  for (const v of ['straight', 'wave', 'natural']) {
+    const { outfits } = recommendVirtualOutfits(weather,
+      { ...base, bodyAnswers: all(v) }, { limit: 12 });
+    results[v] = outfits;
+    for (const o of outfits) {
+      const accents = new Set(o.items.filter((i) => isAccentItem(i)).map((i) => i.colorName));
+      assert.ok(accents.size <= 1, `${v} accents ${[...accents]}`);
+    }
+    assert.ok(outfits.some((o) => o.reasons.some((r) => r.startsWith('골격('))), v);
+  }
+  const subs = (list) => new Set(list.flatMap((o) => o.items.map((i) => i.subCategory)));
+  const sSubs = subs(results.straight), nSubs = subs(results.natural);
+  const overlap = [...sSubs].filter((x) => nSubs.has(x)).length;
+  assert.ok(overlap < Math.min(sSubs.size, nSubs.size), 'straight/natural 분기');
+});

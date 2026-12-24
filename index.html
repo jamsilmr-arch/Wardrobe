@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon.svg">
-<link rel="stylesheet" href="styles.css?v=43">
+<link rel="stylesheet" href="styles.css?v=44">
 </head>
 <body>
 <main id="main">
@@ -105,6 +105,16 @@
       <p class="muted">타입 경계에 걸칠 때 미세 조정합니다. 흰끼 들어간 색이 잘 받으면 <strong>밝게</strong>, 깊고 차분한 색이 잘 받으면 <strong>차분하게</strong>를 고르세요.</p>
     </div>
 
+    <h2 class="section-title">골격 진단</h2>
+    <div class="card">
+      <p>체형 특징 12문항으로 <strong>스트레이트·웨이브·내추럴</strong> 골격을 추정합니다. 결과는 코디 추천의 소재·핏·기장 가중치에 반영됩니다.</p>
+      <div id="body-result"></div>
+      <div id="body-survey"></div>
+      <div class="btn-row">
+        <button id="body-reset" class="btn ghost" type="button">골격 진단 초기화</button>
+      </div>
+    </div>
+
     <h2 class="section-title">내 타입 찾기</h2>
     <div class="card">
       <h3 class="method-title">방법 1 · 퍼스널 컬러 테스트</h3>
@@ -195,7 +205,7 @@
   </section>
   <footer class="app-footer">
     <img class="jhp-logo-img footer-logo" src="icons/icon.svg" alt="" aria-hidden="true">
-    <p class="app-version">v43</p>
+    <p class="app-version">v44</p>
   </footer>
 </main>
 
@@ -220,6 +230,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=43"></script>
+<script type="module" src="app.js?v=44"></script>
 </body>
 </html>
