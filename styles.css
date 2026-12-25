@@ -126,17 +126,27 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
   border-radius: 14px; overflow: hidden;
   background: linear-gradient(160deg, #f4efe6, #e9e1d2);
 }
-.outfit-silhouette .sil-layer { position: absolute; }
-.outfit-silhouette .sil-layer .visual {
-  width: 100%; height: 100%; border-radius: 0; background: transparent;
+.outfit-silhouette .sil-layer {
+  position: absolute;
   filter: drop-shadow(0 6px 8px rgba(60, 48, 32, 0.25));
 }
+.outfit-silhouette .sil-layer .visual {
+  width: 100%; height: 100%; border-radius: 0; background: transparent;
+}
 .outfit-silhouette .sil-layer .visual svg { width: 100%; height: 100%; }
-.sil-bottom { left: 31%; top: 40%; width: 38%; height: 56%; z-index: 1; }
-.has-shorts .sil-bottom { top: 44%; height: 34%; }
-.sil-outer { left: 21%; top: 1%; width: 58%; height: 54%; z-index: 2; }
-.sil-mid { left: 36%; top: 4%; width: 28%; height: 38%; z-index: 3; }
-.sil-inner { left: 42%; top: 6%; width: 16%; height: 28%; z-index: 4; }
+/* 열린 앞판: 아우터·미드레이어를 좌/우 절반으로 잘라 벌리고, 이너는
+ * 원래 크기 그대로 뒤에 깔려 목선·앞판 가운데 띠만 보인다. */
+.sil-half-left .visual { clip-path: inset(0 50% 0 0); }
+.sil-half-right .visual { clip-path: inset(0 0 0 50%); }
+.sil-outer.sil-half-left { transform: translateX(-13.8%) rotate(1.8deg); transform-origin: 50% 8%; }
+.sil-outer.sil-half-right { transform: translateX(13.8%) rotate(-1.8deg); transform-origin: 50% 8%; }
+.sil-mid.sil-half-left { transform: translateX(-10.7%) rotate(1.2deg); transform-origin: 50% 8%; }
+.sil-mid.sil-half-right { transform: translateX(10.7%) rotate(-1.2deg); transform-origin: 50% 8%; }
+.sil-bottom { left: 22%; top: 37%; width: 56%; height: 59%; z-index: 1; }
+.has-shorts .sil-bottom { left: 27%; top: 42%; width: 46%; height: 40%; }
+.sil-inner { left: 28%; top: 2%; width: 44%; height: 46%; z-index: 2; }
+.sil-mid { left: 29%; top: 3%; width: 42%; height: 44%; z-index: 3; }
+.sil-outer { left: 21%; top: 1%; width: 58%; height: 54%; z-index: 4; }
 .sil-top { left: 27%; top: 2%; width: 46%; height: 46%; z-index: 2; }
 .sil-scarf { left: 0%; top: 36%; width: 27%; height: 30%; z-index: 5; transform: rotate(-5deg); }
 .sil-belt { right: 2%; top: 26%; width: 23%; height: 16%; z-index: 5; }
@@ -161,7 +171,7 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
 .label-bottom { left: 1.5%; top: 60%; --line: 26px; }
 .label-socks { left: 1.5%; top: 72%; --line: 8px; }
 .label-inner, .label-belt, .label-tote, .label-shoes { right: 1.5%; text-align: right; }
-.label-inner { top: 3%; --line: 26px; }
+.label-inner { top: 3%; --line: 58px; }
 .label-belt { top: 19%; --line: 10px; }
 .label-tote { top: 40%; --line: 10px; }
 .label-shoes { top: 73%; --line: 10px; }

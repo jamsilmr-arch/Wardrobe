@@ -151,9 +151,10 @@ function outfitItemsHtml(items, excludable = false) {
     </div>`).join('')}</div>`;
 }
 
-/* 실루엣 보기: 가이드(크림 배경 플랫레이)처럼 중앙 전신(아우터/상의/하의
- * 겹침), 머플러 왼쪽, 토트백·신발 오른쪽 아래, 소품 오른쪽에 배치한다.
- * 브랜드명·영문 문구 없음. 아이템명 라벨은 기존 그리드에만 둔다. */
+/* 실루엣 보기: 가이드(크림 배경 플랫레이)처럼 중앙 전신, 머플러 왼쪽,
+ * 토트백·신발 오른쪽 아래, 소품 오른쪽에 배치한다. 아우터·미드레이어는
+ * 통째로 축소해 겹치지 않고 좌우 절반으로 갈라 벌려서, 이너가 목선과
+ * 앞판 가운데 띠로만 보이게 한다(열린 아우터 형태). 브랜드 문구 없음. */
 function silhouetteHtml(items) {
   const byCat = (cat) => items.filter((i) => i.category === cat);
   const outer = byCat('아우터')[0];
@@ -167,6 +168,10 @@ function silhouetteHtml(items) {
   const socks = acc.find((i) => i.subCategory === '양말');
   const layer = (item, cls) => item
     ? `<div class="sil-layer ${cls}" title="${esc(item.name)}">${visualHtml(item)}</div>` : '';
+  // 열린 앞판: 같은 사진을 좌/우 절반으로 잘라 양쪽으로 벌린다.
+  const splitLayer = (item, cls) => item
+    ? `<div class="sil-layer ${cls} sil-half-left" title="${esc(item.name)}">${visualHtml(item)}</div>`
+      + `<div class="sil-layer ${cls} sil-half-right" title="${esc(item.name)}">${visualHtml(item)}</div>` : '';
   // 가이드처럼 종류(위)/색상(아래) 라벨 + 지시선. 브랜드 문구는 없음.
   const label = (item, cls) => item
     ? `<div class="sil-label ${cls}"><strong>${esc(item.subCategory)}</strong><span>${esc(item.colorName)}</span></div>` : '';
@@ -175,9 +180,9 @@ function silhouetteHtml(items) {
   const shorts = bottom && bottom.subCategory === '쇼츠';
   return `<div class="outfit-silhouette${outer ? ' has-outer' : ''}${shorts ? ' has-shorts' : ''}" role="img" aria-label="조합 전체 실루엣">
     ${layer(bottom, 'sil-bottom')}
-    ${layer(outer, 'sil-outer')}
-    ${layer(mid, 'sil-mid')}
-    ${layer(inner, outer ? 'sil-inner' : 'sil-top')}
+    ${layer(inner, (outer || mid) ? 'sil-inner' : 'sil-top')}
+    ${splitLayer(mid, 'sil-mid')}
+    ${splitLayer(outer, 'sil-outer')}
     ${layer(scarf, 'sil-scarf')}
     ${layer(belt, 'sil-belt')}
     ${layer(tote, 'sil-tote')}
@@ -185,7 +190,7 @@ function silhouetteHtml(items) {
     ${layer(shoes, 'sil-shoes')}
     ${label(outer, 'label-outer')}
     ${label(mid, 'label-mid')}
-    ${label(inner, outer ? 'label-inner' : 'label-top')}
+    ${label(inner, (outer || mid) ? 'label-inner' : 'label-top')}
     ${label(bottom, 'label-bottom')}
     ${label(scarf, 'label-scarf')}
     ${label(belt, 'label-belt')}

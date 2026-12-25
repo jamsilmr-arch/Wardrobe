@@ -1645,6 +1645,14 @@ test('실루엣 보기: 토글 배선 + 가이드 배치 클래스', () => {
     assert.ok(app.includes(cls) && css.includes('.'+cls), cls);
   }
   assert.match(css, /\.outfit-silhouette \{[^}]*background: linear-gradient\(160deg, #f4efe6/);
+  // 열린 앞판: 아우터·미드는 좌/우 절반으로 갈라 벌리고 이너는 원래 크기.
+  // 통째로 축소해 겹치는 옛 배치(sil-inner 16% 폭)로 돌아가면 실패한다.
+  assert.match(app, /splitLayer\(mid, 'sil-mid'\)/);
+  assert.match(app, /splitLayer\(outer, 'sil-outer'\)/);
+  assert.match(css, /\.sil-half-left \.visual \{ clip-path: inset\(0 50% 0 0\); \}/);
+  assert.match(css, /\.sil-half-right \.visual \{ clip-path: inset\(0 0 0 50%\); \}/);
+  assert.match(css, /\.sil-inner \{ left: 28%; top: 2%; width: 44%;/);
+  assert.doesNotMatch(css, /\.sil-inner \{[^}]*width: 16%/);
 });
 
 test('실루엣 라벨: 종류/색상 + 지시선, 전 슬롯 라벨 클래스', () => {
