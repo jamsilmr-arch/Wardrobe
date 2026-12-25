@@ -9,22 +9,22 @@ import {
   SHAPE_SURVEY, normalizeShapeAnswers,
   attributeRanking, metalPatternAdvice, worstColors,
   normalizeSecondTypeKey, attributeAxisAdvice, silhouetteVariant,
-} from './engine.js?v=64';
+} from './engine.js?v=65';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=4';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
   TEXTURE_LABELS, FINISH_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
-} from './hair.js?v=64';
-import { HAIR_PHOTOS } from './hair-photos.js?v=64';
+} from './hair.js?v=65';
+import { HAIR_PHOTOS } from './hair-photos.js?v=65';
 import {
   BEAUTY_CONCERNS, BEAUTY_SURVEY, BEAUTY_AVOID_INGREDIENTS, INGREDIENT_TAG_LABELS,
   normalizeBeautyProfile, beautyAnsweredCount,
   recommendBeauty, PRICE_RANGES, hospitalSearchLinks, HOSPITAL_CHECKLIST,
-} from './beauty.js?v=64';
-import { mergeSyncData, decideSync } from './sync.js?v=64';
-import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=64';
+} from './beauty.js?v=65';
+import { mergeSyncData, decideSync } from './sync.js?v=65';
+import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=65';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -252,14 +252,23 @@ function silhouetteHtml(items) {
   const midItem = mid;
   const innerItem = inner || mid;
   const innerCls = (outer || mid) ? (mid ? 'sil-inner' : 'sil-inner sil-inner-wide') : 'sil-top';
+  // 토르소 백킹: 좁은 이너·미드 스트립 사이로 크림 배경이 비쳐
+  // 가디건 흰 테두리처럼 붕뜨던 틈을 이너 색상으로 메운다.
+  const torso = innerItem && (outer || mid)
+    ? `<div class="sil-torso-backing" style="background:${esc(innerItem.hex)}" aria-hidden="true"></div>` : '';
+  // 목도리는 체크 패턴 오버레이를 버리고 실사 대표 사진 슬롯으로:
+  // 체크 무늬가 사진 자체에 있어 세로 줄무늬로 뭉개지지 않는다.
+  const scarfCls = scarf && scarf.subCategory === '울 머플러'
+    ? 'sil-acc-scarf sil-scarf-wool' : 'sil-acc-scarf';
   return `<div class="outfit-silhouette${outer ? ' has-outer' : ''}${shorts ? ' has-shorts' : ''}" role="img" aria-label="조합 전체 실루엣">
     ${layer('bottom', bottom, 'sil-bottom')}
+    ${torso}
     ${layer('inner', innerItem, innerCls)}
     ${bottomDetail()}
     ${layer('mid', midItem, 'sil-mid')}
     ${layer('outer', outer, 'sil-outer')}
     ${neckline()}
-    ${layer('scarf', scarf, 'sil-scarf-tpl')}
+    ${accPhoto(scarf, scarfCls)}
     ${layer('tote', tote, 'sil-tote')}
     ${accPhoto(shoes, 'sil-acc-shoes')}
   </div>`;

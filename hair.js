@@ -132,7 +132,7 @@ export function hairProfileAnsweredCount(profile) {
 const S = (id, name, gender, o) => ({ id, name, gender, layers: false, sharp: false, bold: false, downPerm: false, ...o });
 
 export const HAIR_STYLES = [
-  // ---- 남성 22종 ----
+  // ---- 남성 26종 ----
   S('m-dandy', '댄디컷', 'male', { length: 'medium', fringe: 'down', part: 'none', topVolume: 1, sideVolume: 0, perm: 'optional', textures: ['straight', 'wavy'], care: 1, vibes: ['neat', 'soft'], cycle: '4~5주', downPerm: true, faces: { oval: 2, round: 1, long: 2, square: 1, heart: 1, diamond: 1 }, topLen: '윗머리 6~7cm', sideLen: '옆머리 투블럭 9mm, 뒷머리 상고로 정리', fringeText: '앞머리는 눈썹 위로 가볍게 내리고', permText: '볼륨펌은 선택' }),
   S('m-seethrough', '시스루댄디', 'male', { length: 'medium', fringe: 'down', part: 'none', topVolume: 1, sideVolume: 0, perm: 'optional', textures: ['straight', 'wavy'], care: 2, vibes: ['soft', 'lively'], cycle: '4주', downPerm: true, faces: { oval: 2, round: 0, long: 2, square: 0, heart: 2, diamond: 1 }, topLen: '윗머리 7~8cm', sideLen: '옆머리 투블럭 9mm', fringeText: '앞머리는 이마가 살짝 비치게 시스루로 내리고', permText: '시스루펌으로 결감 추가' }),
   S('m-ads', '애즈펌', 'male', { length: 'medium', fringe: 'side', part: 'side', topVolume: 2, sideVolume: 0, perm: 'required', textures: ['straight', 'wavy'], care: 2, vibes: ['soft', 'neat'], cycle: '6~8주', downPerm: true, faces: { oval: 2, round: 2, long: 0, square: 1, heart: 1, diamond: 2 }, topLen: '윗머리 8~9cm', sideLen: '옆머리 투블럭 6~9mm', fringeText: '앞머리는 6:4 가르마로 자연스럽게 넘기고', permText: '애즈펌으로 윗머리 볼륨' }),
@@ -155,6 +155,11 @@ export const HAIR_STYLES = [
   S('m-wolf', '울프컷', 'male', { length: 'long', fringe: 'down', part: 'none', topVolume: 1, sideVolume: 1, perm: 'optional', textures: ['straight', 'wavy'], care: 2, vibes: ['chic', 'lively'], cycle: '6주', layers: true, bold: true, faces: { oval: 0, round: 1, long: 1, square: 0, heart: 1, diamond: 2 }, topLen: '윗머리 9~10cm', sideLen: '뒷머리는 목선까지 레이어로 길게', fringeText: '앞머리는 눈썹 위로 내리고', permText: '펌은 선택' }),
   S('m-mohican', '모히칸', 'male', { length: 'short', fringe: 'none', part: 'none', topVolume: 2, sideVolume: 0, perm: 'none', textures: ['straight', 'wavy', 'curly'], care: 2, vibes: ['chic', 'lively'], cycle: '3주', sharp: true, bold: true, faces: { oval: 0, round: 2, long: -2, square: 1, heart: -1, diamond: 0 }, topLen: '윗머리 6~7cm', sideLen: '옆머리 페이드 3mm', fringeText: '앞머리는 위로 세우고', permText: '펌 없이 왁스로 세우기' }),
   S('m-volume', '볼륨펌 댄디', 'male', { length: 'medium', fringe: 'side', part: 'side', topVolume: 2, sideVolume: 0, perm: 'required', textures: ['straight'], care: 1, vibes: ['neat', 'soft'], cycle: '6~8주', downPerm: true, faces: { oval: 1, round: 2, long: -1, square: 1, heart: 0, diamond: 2 }, topLen: '윗머리 8cm', sideLen: '옆머리 투블럭 9mm', fringeText: '앞머리는 6:4로 살짝 넘기고', permText: '볼륨펌으로 뿌리 볼륨' }),
+
+  S('m-drop', '드롭컷', 'male', { length: 'short', fringe: 'down', part: 'none', topVolume: 1, sideVolume: 0, perm: 'optional', textures: ['straight', 'wavy'], care: 1, vibes: ['neat', 'lively'], cycle: '3~4주', downPerm: true, faces: { oval: 1, round: 1, long: 2, square: 1, heart: 1, diamond: 0 }, topLen: '윗머리 5~6cm', sideLen: '옆·뒷머리 투블럭 6~9mm', fringeText: '앞머리는 이마 위로 곧게 떨어지게 내리고', permText: '드롭펌으로 결감 추가 가능' }),
+  S('m-shortgail', '숏가일', 'male', { length: 'short', fringe: 'side', part: 'deep', topVolume: 2, sideVolume: 0, perm: 'optional', textures: ['straight', 'wavy'], care: 2, vibes: ['chic', 'neat'], cycle: '3~4주', sharp: true, downPerm: true, faces: { oval: 1, round: 2, long: -1, square: 2, heart: 0, diamond: 1 }, topLen: '윗머리 6~7cm', sideLen: '옆머리 투블럭 6mm', fringeText: '가르마는 7:3으로 타고 한쪽은 넘기고 한쪽은 내리고', permText: '가일펌은 선택' }),
+  S('m-slick', '슬릭컷', 'male', { length: 'medium', fringe: 'none', part: 'none', topVolume: 1, sideVolume: 0, perm: 'optional', textures: ['straight', 'wavy'], care: 3, vibes: ['chic', 'neat'], cycle: '4~5주', sharp: true, downPerm: true, faces: { oval: 2, round: 0, long: 0, square: 2, heart: -1, diamond: 1 }, topLen: '윗머리 8~10cm', sideLen: '옆머리는 붙여 뒤로 연결', fringeText: '앞머리 없이 전부 뒤로 넘겨 이마를 드러내고', permText: '볼륨매직으로 결 정리 가능' }),
+  S('m-semileaf', '세미리프', 'male', { length: 'medium', fringe: 'side', part: 'center', topVolume: 1, sideVolume: 1, perm: 'optional', textures: ['straight', 'wavy'], care: 2, vibes: ['soft', 'chic'], cycle: '6주', layers: true, faces: { oval: 1, round: 0, long: 1, square: 1, heart: 1, diamond: 2 }, topLen: '윗머리 9~10cm', sideLen: '옆머리는 귀를 살짝 덮게 레이어로 연결', fringeText: '앞머리는 가운데 가르마로 양쪽으로 흘리고', permText: '리프펌은 선택' }),
 
   // ---- 여성 22종 ----
   S('f-bob', '단발', 'female', { length: 'short', fringe: 'side', part: 'side', topVolume: 1, sideVolume: 1, perm: 'optional', textures: ['straight', 'wavy'], care: 1, vibes: ['neat', 'chic'], cycle: '6~8주', faces: { oval: 2, round: 0, long: 2, square: 1, heart: 1, diamond: 1 }, topLen: '턱선 아래 2~3cm 단발', sideLen: '뒷머리는 목선에 맞춰 정리', fringeText: '앞머리는 사이드뱅으로 넘기고', permText: 'C컬펌은 선택' }),
@@ -192,7 +197,7 @@ export const FACE_SHAPE_LABELS = {
  * stepTip 극단 스타일의 단계적 대안, safe 호감 안전빵.
  * 새 얼굴형 적합도는 라벨이 아니라 골격 구성으로 매핑한다:
  * 땅콩=다이아몬드+각진, 육각=각진+다이아몬드, 역삼각=하트+각진 평균. */
-const PART_RATIO = { 'm-ads': '6:4', 'm-garema': '5:5', 'm-volume': '6:4', 'm-gail': '7:3', 'm-comma': '7:3', 'm-pomade': '7:3' };
+const PART_RATIO = { 'm-ads': '6:4', 'm-garema': '5:5', 'm-volume': '6:4', 'm-gail': '7:3', 'm-comma': '7:3', 'm-pomade': '7:3', 'm-shortgail': '7:3', 'm-semileaf': '5:5' };
 const STEP_TIPS = {
   'm-baby': '먼저 거쳐보기: 쉐도우펌으로 컬 강도를 확인한 뒤 베이비펌',
   'm-hippie': '먼저 거쳐보기: 쉐도우펌·리프컷으로 길이를 늘린 뒤 히피펌',
@@ -204,6 +209,8 @@ const STEP_TIPS = {
   'm-mohican': '먼저 거쳐보기: 리젠트컷으로 윗볼륨을 확인한 뒤 모히칸',
   'f-hime': '먼저 거쳐보기: 풀뱅 긴머리로 앞머리를 확인한 뒤 히메컷',
   'f-pixie': '먼저 거쳐보기: 단발로 짧은 길이를 확인한 뒤 픽시컷',
+  'm-slick': '먼저 거쳐보기: 숏가일로 넘기는 방향을 확인한 뒤 슬릭컷',
+  'm-semileaf': '먼저 거쳐보기: 가르마펌으로 흐름을 확인한 뒤 세미리프',
 };
 const SAFE_IDS = new Set(['m-dandy', 'm-volume', 'f-midbob', 'f-ccurl']);
 for (const s of HAIR_STYLES) {
@@ -211,7 +218,7 @@ for (const s of HAIR_STYLES) {
     || (s.part === 'center' ? '5:5' : s.part === 'deep' ? '7:3' : s.part === 'side' ? '6:4' : null);
   s.textureTag = (s.perm === 'required' && s.sideVolume >= 1) || ['m-hippie','f-hippie','f-jelly','m-baby'].includes(s.id)
     ? 'wave' : 'strand';
-  s.finish = s.sharp || ['m-slickback','f-tassel','f-longstraight','f-rain'].includes(s.id) ? 'gloss' : 'matte';
+  s.finish = s.sharp || ['m-slickback','m-slick','f-tassel','f-longstraight','f-rain'].includes(s.id) ? 'gloss' : 'matte';
   s.stepTip = STEP_TIPS[s.id] || null;
   s.safe = SAFE_IDS.has(s.id);
   const f = s.faces;
@@ -244,7 +251,9 @@ export function scoreHairStyle(style, profile, appProfile = {}) {
   }
   // 이마 넓이
   if (p.foreheadWidth === 'wide') {
-    if (fringeDown) add(6, '넓은 이마를 앞머리로 가려 비율이 안정됨');
+    // 다슈 규칙 4: 넓은 이마는 풀뱅보다 시스루 선호
+    if (style.fringe === 'full') add(2, '풀뱅도 넓은 이마를 가리지만 답답해 보일 수 있어 시스루가 더 나음');
+    else if (fringeDown) add(6, '넓은 이마를 시스루 앞머리로 살짝 덮어 비율이 안정됨');
     if (foreheadExposed) add(-6, '넓은 이마가 그대로 드러남');
   } else if (p.foreheadWidth === 'narrow') {
     if (foreheadExposed || style.fringe === 'side') add(4, '좁은 이마를 드러내 답답하지 않음');
@@ -270,9 +279,11 @@ export function scoreHairStyle(style, profile, appProfile = {}) {
   }
   // 턱선
   if (p.jawline === 'angular') {
-    if (style.layers) add(5, '레이어가 각진 턱선을 부드럽게 감쌈');
+    // 다슈 규칙 5: 턱선 또렷하면 드러내기가 기본값, 부드러운 분위기일 때만 감싸기 우세
+    if (style.layers) add(p.vibe === 'soft' ? 5 : 2, '레이어가 각진 턱선을 부드럽게 감쌈');
     if (style.perm === 'required') add(3, '펌의 곡선이 각진 턱과 대비돼 부드러워 보임');
-    if (tightSides && style.sharp) add(-5, '짧고 날카로운 라인이 각진 턱을 더 강조');
+    if (style.sharp || foreheadExposed) add(p.vibe === 'soft' ? 0 : 4, '또렷한 턱선은 드러낼수록 인상이 살아남');
+    if (tightSides && style.sharp && p.vibe === 'soft') add(-3, '부드러운 분위기에서는 짧고 날카로운 라인이 각진 턱을 강조');
   } else if (p.jawline === 'soft') {
     if (style.sharp) add(3, '날카로운 라인이 부드러운 턱선에 각을 만들어 줌');
     if (style.fringe === 'full') add(-3, '둥근 앞머리가 부드러운 턱과 합쳐져 얼굴이 둥글어 보임');
@@ -408,7 +419,21 @@ export function scoreHairStyle(style, profile, appProfile = {}) {
     if (p.vibe === 'chic' && style.layers && style.length === 'long') add(-2, '시크한 분위기에서는 감싸는 레이어가 답답할 수 있음');
   }
   // 둥근형 포마드 충돌: 윗볼륨+날카로운 라인은 중간 감점
-  if (p.faceShape === 'round' && style.topVolume === 2 && style.sharp) add(-3, '둥근 얼굴에 강한 윗볼륨은 호불호가 갈림');
+  if (p.faceShape === 'round' && style.topVolume === 2 && style.sharp) add(-2, '둥근 얼굴에 날카로운 윗볼륨은 호불호가 갈림');
+  // 다슈 규칙 1: 하관 둥글/살집 → 정수리 볼륨으로 시선 상향
+  if (p.faceFullness === 'full' || p.jawline === 'soft') {
+    if (style.topVolume >= 1) add(4, '정수리 볼륨이 시선을 위로 올려 하관이 가벼워 보임');
+    else add(-2, '윗머리가 납작하면 시선이 하관에 머묾');
+  }
+  // 다슈 규칙 2: 넓은(둥근) 얼굴 윗볼륨으로 세로 비율 보완
+  if (p.faceShape === 'round' && style.topVolume >= 1) {
+    add(4, '윗머리 볼륨이 넓은 얼굴의 세로 비율을 보완');
+  }
+  // 다슈 규칙 3: 긴 얼굴 자체에 윗볼륨 감점·옆볼륨 가점
+  if (p.faceShape === 'long') {
+    if (style.topVolume === 2) add(-4, '긴 얼굴에 윗머리 볼륨까지 더해지면 더 길어 보임');
+    if (style.sideVolume >= 1 || style.layers) add(4, '옆 볼륨·레이어가 긴 얼굴의 가로 비율을 채워줌');
+  }
   // 2. 긴 얼굴 하위유형
   if (p.faceShape === 'long' && p.longSubtype === 'upper') {
     if (foreheadExposed) add(-6, '상안부형 긴 얼굴은 이마 노출이 길이를 강조');
@@ -526,11 +551,21 @@ export function stylingTips(style, profile = {}) {
     tips.push('옆머리 흐름은 드라이로 뒤쪽으로 말리거나 고데기로 살짝 C컬을 주면 자연스럽습니다.');
   }
   if (style.perm === 'required') tips.push('펌은 컬이 풀리기 전에 재시술 주기를 지키고, 에센스로 질감을 살리세요.');
+  // 다슈 규칙 6: 미간 가닥·컬크림·폴리쉬 오일
+  if (style.part === 'center' || style.part === 'side' || style.part === 'deep') {
+    tips.push('가르마를 탈 때 미간 위에 가닥 몇 올을 남기면 이마 여백이 줄어 비율이 안정됩니다.');
+  }
+  if (style.textureTag === 'wave') {
+    tips.push('강한 컬은 젖은 상태에서 컬크림을 바르고 자연 건조해야 컬이 뭉치지 않습니다.');
+  }
+  if (style.length === 'long') {
+    tips.push('긴 머리는 폴리쉬 오일을 끝부분에만 소량 발라 윤기와 가닥을 살리세요.');
+  }
   if (p.asymmetry === 'asymmetric' && style.part === 'center') {
     tips.push('비대칭이 있다면 5:5보다 6:4로 옮겨 타는 쪽이 안전합니다.');
   }
   if (!tips.length) tips.push('제품은 소량을 손바닥에 펴서 끝부분부터 바르면 뭉치지 않습니다.');
-  return tips.slice(0, 3);
+  return tips.slice(0, 5);
 }
 
 export function salonScript(style, profile) {

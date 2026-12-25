@@ -1687,7 +1687,11 @@ test('실루엣 품목 감사: 62종 전수 매핑 + 신발·패턴·베스트·
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
   assert.match(app, /accPhoto\(shoes, 'sil-acc-shoes'\)/);
-  assert.match(app, /layer\('scarf', scarf, 'sil-scarf-tpl'\)/);
+  // 목도리는 체크 패턴 오버레이가 아니라 실사 사진 슬롯
+  assert.match(app, /accPhoto\(scarf, scarfCls\)/);
+  assert.doesNotMatch(app, /layer\('scarf'/);
+  assert.match(app, /sil-torso-backing/);
+  assert.match(css, /\.sil-acc-shoes::after/);
   assert.match(app, /silPatternDef/);
   assert.match(css, /\.sil-mid\.sil-var-vest \{ clip-path: inset\(0 33% 0 33%\); \}/);
   // 스와이프: 이미지 드래그 차단 + 전 카드 공통 실루엣 모드 유지

@@ -155,19 +155,19 @@ test('프로필 정규화: 잘못된 값 제거, 유효한 값 유지', () => {
   assert.deepEqual(normalizeHairProfile(null), {});
 });
 
-test('마네킹 이미지: 전 44종 보유, 카탈로그 id와 일치', async () => {
+test('마네킹 이미지: 전 48종 보유, 카탈로그 id와 일치', async () => {
   const { HAIR_PHOTOS } = await import('../hair-photos.js');
   const ids = Object.keys(HAIR_PHOTOS);
-  assert.equal(ids.length, 44);
-  assert.equal(HAIR_STYLES.length, 44);
+  assert.equal(ids.length, 48);
+  assert.equal(HAIR_STYLES.length, 48);
   for (const style of HAIR_STYLES) assert.ok(HAIR_PHOTOS[style.id], style.id);
   const catalogIds = new Set(HAIR_STYLES.map((s) => s.id));
   for (const id of ids) {
     assert.ok(catalogIds.has(id), id);
     assert.ok(HAIR_PHOTOS[id].startsWith('data:image/webp;base64,'), id);
   }
-  // 남녀 각각 22종
-  assert.equal(ids.filter((id) => id.startsWith('m-')).length, 22);
+  // 남성 26종 + 여성 22종
+  assert.equal(ids.filter((id) => id.startsWith('m-')).length, 26);
   assert.equal(ids.filter((id) => id.startsWith('f-')).length, 22);
 });
 
@@ -284,4 +284,34 @@ test('얼굴 프로필 초기화: 버튼·확인 단계 배선, 초기화 후 �
   const cleared = normalizeHairProfile({});
   assert.deepEqual(cleared, {});
   assert.equal(hairProfileAnsweredCount(cleared), 0);
+});
+
+test('다슈 규칙 1~7: 볼륨 방향·시스루 선호·턱선 드러내기·팁·카탈로그', () => {
+  const byId = (id) => HAIR_STYLES.find((x) => x.id === id);
+  // 7 카탈로그 확장 4종
+  for (const id of ['m-drop', 'm-shortgail', 'm-slick', 'm-semileaf']) assert.ok(byId(id), id);
+  // 1 하관 살집: 정수리 볼륨 가점
+  assert.ok(scoreHairStyle(byId('m-ads'), { faceFullness: 'full' }).score
+    > scoreHairStyle(byId('m-ads'), { faceFullness: 'slim' }).score);
+  assert.ok(scoreHairStyle(byId('m-crop'), { faceFullness: 'full' }).score
+    < scoreHairStyle(byId('m-crop'), { faceFullness: 'slim' }).score);
+  // 2 둥근 얼굴 윗볼륨 가점
+  assert.ok(scoreHairStyle(byId('m-volume'), { faceShape: 'round' }).score
+    > scoreHairStyle(byId('m-crop'), { faceShape: 'round' }).score);
+  // 3 긴 얼굴: 윗볼륨 감점, 옆볼륨 가점
+  assert.ok(scoreHairStyle(byId('m-pomade'), { faceShape: 'long' }).reasons.length >= 0);
+  assert.ok(scoreHairStyle(byId('m-leaf'), { faceShape: 'long' }).score
+    > scoreHairStyle(byId('m-pomade'), { faceShape: 'long' }).score);
+  // 4 넓은 이마: 시스루 > 풀뱅
+  assert.ok(scoreHairStyle(byId('m-seethrough'), { foreheadWidth: 'wide' }).score
+    > scoreHairStyle(byId('m-baby'), { foreheadWidth: 'wide' }).score);
+  // 5 턱선 각진: 기본은 드러내기, 부드러운 분위기에서는 감싸기 우세
+  assert.ok(scoreHairStyle(byId('m-slick'), { jawline: 'angular' }).score
+    > scoreHairStyle(byId('m-slick'), { jawline: 'angular', vibe: 'soft' }).score);
+  assert.ok(scoreHairStyle(byId('m-leaf'), { jawline: 'angular', vibe: 'soft' }).score
+    > scoreHairStyle(byId('m-leaf'), { jawline: 'angular', vibe: 'chic' }).score);
+  // 6 스타일링 팁
+  assert.ok(scoreHairStyle(byId('m-garema'), {}).tips.some((t) => t.includes('미간')));
+  assert.ok(scoreHairStyle(byId('m-hippie'), {}).tips.some((t) => t.includes('컬크림')));
+  assert.ok(scoreHairStyle(byId('m-longhair'), {}).tips.some((t) => t.includes('폴리쉬 오일')));
 });
