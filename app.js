@@ -8,20 +8,20 @@ import {
   BODY_SURVEY, normalizeBodyAnswers, diagnoseBodyType,
   attributeRanking, metalPatternAdvice, worstColors,
   normalizeSecondTypeKey, attributeAxisAdvice,
-} from './engine.js?v=52';
+} from './engine.js?v=53';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=4';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
   TEXTURE_LABELS, FINISH_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
-} from './hair.js?v=52';
-import { HAIR_PHOTOS } from './hair-photos.js?v=52';
+} from './hair.js?v=53';
+import { HAIR_PHOTOS } from './hair-photos.js?v=53';
 import {
   BEAUTY_CONCERNS, BEAUTY_SURVEY, BEAUTY_AVOID_INGREDIENTS, INGREDIENT_TAG_LABELS,
   normalizeBeautyProfile, beautyAnsweredCount,
   recommendBeauty, PRICE_RANGES, hospitalSearchLinks, HOSPITAL_CHECKLIST,
-} from './beauty.js?v=52';
+} from './beauty.js?v=53';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -1091,6 +1091,7 @@ function renderHair() {
   }));
 
   const answered = hairProfileAnsweredCount(hairProfile);
+  $('hair-profile-reset').disabled = !answered;
   if (!answered) {
     $('hair-results').innerHTML = '<div class="card"><p class="muted">위 얼굴 프로필에서 아는 항목만 골라주세요. 얼굴형 하나만 골라도 추천이 나옵니다.</p></div>';
     $('hair-avoid').innerHTML = '<div class="card"><p class="muted">프로필을 입력하면 피해야 할 스타일도 함께 보여줍니다.</p></div>';
@@ -1125,6 +1126,17 @@ function renderHair() {
   const goto = $('hair-dye-goto');
   if (goto) goto.addEventListener('click', () => switchView('color'));
 }
+
+$('hair-profile-reset').addEventListener('click', () => {
+  if (!hairProfileAnsweredCount(hairProfile)) return;
+  if (!window.confirm('얼굴 프로필 답변을 전부 지울까요? 퍼스널컬러·골격·뷰티 프로필은 그대로 둡니다.')) return;
+  hairProfile = normalizeHairProfile({});
+  selectedHairId = null;
+  saveJson(HAIR_PROFILE_KEY, hairProfile);
+  renderHair();
+  renderBeauty();
+  toast('얼굴 프로필을 초기화했습니다');
+});
 
 $('hair-salon-copy').addEventListener('click', async () => {
   const text = $('hair-salon-text').textContent;

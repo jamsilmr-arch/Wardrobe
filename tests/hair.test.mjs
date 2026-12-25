@@ -270,3 +270,18 @@ test('골격·질감 연결과 팁 카드', async () => {
   const entry = recommendHair({ faceShape: 'oval' }, { gender: 'male' }).top[0];
   assert.ok(entry.tips.length >= 1);
 });
+
+test('얼굴 프로필 초기화: 버튼·확인 단계 배선, 초기화 후 기본 상태', async () => {
+  const fs = await import('node:fs');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const app = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  assert.ok(html.includes('id="hair-profile-reset"'), '초기화 버튼 존재');
+  assert.ok(app.includes("$('hair-profile-reset').addEventListener('click'"), '초기화 리스너 배선');
+  assert.ok(app.includes('window.confirm('), '실수 방지 확인 단계');
+  assert.ok(app.includes('hairProfile = normalizeHairProfile({})'), '답변 전체 비우기');
+  assert.ok(app.includes("$('hair-profile-reset').disabled = !answered"), '답변 없으면 비활성');
+  // 초기화 결과는 빈 프로필 = 답변 0개, 추천 기본 상태
+  const cleared = normalizeHairProfile({});
+  assert.deepEqual(cleared, {});
+  assert.equal(hairProfileAnsweredCount(cleared), 0);
+});
