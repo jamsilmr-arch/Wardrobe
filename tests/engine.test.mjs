@@ -1645,6 +1645,8 @@ test('실루엣 보기: 입은 형태 템플릿 8종 + 토글 배선', async () 
   assert.match(app, /sil-tpl-layer/);
   assert.match(css, /\.outfit-silhouette \{[^}]*background: linear-gradient\(160deg, #f4efe6/);
   assert.match(css, /\.sil-tpl-layer/);
+  // 토트백 등 슬롯이 프레임 가장자리에서 잘리지 않게 전체 구도 축소
+  assert.match(css, /\.sil-tpl-layer \{[^}]*transform: scale\(0\.94\)/);
   const { SILHOUETTE_TEMPLATES } = await import('../silhouette-templates.js');
   const keys = Object.keys(SILHOUETTE_TEMPLATES).sort();
   assert.deepEqual(keys, ['female-coat', 'female-jacket', 'female-none', 'female-padding',
