@@ -9,22 +9,22 @@ import {
   SHAPE_SURVEY, normalizeShapeAnswers,
   attributeRanking, metalPatternAdvice, worstColors,
   normalizeSecondTypeKey, attributeAxisAdvice, silhouetteVariant,
-} from './engine.js?v=62';
+} from './engine.js?v=63';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=4';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
   TEXTURE_LABELS, FINISH_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
-} from './hair.js?v=62';
-import { HAIR_PHOTOS } from './hair-photos.js?v=62';
+} from './hair.js?v=63';
+import { HAIR_PHOTOS } from './hair-photos.js?v=63';
 import {
   BEAUTY_CONCERNS, BEAUTY_SURVEY, BEAUTY_AVOID_INGREDIENTS, INGREDIENT_TAG_LABELS,
   normalizeBeautyProfile, beautyAnsweredCount,
   recommendBeauty, PRICE_RANGES, hospitalSearchLinks, HOSPITAL_CHECKLIST,
-} from './beauty.js?v=62';
-import { mergeSyncData, decideSync } from './sync.js?v=62';
-import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=62';
+} from './beauty.js?v=63';
+import { mergeSyncData, decideSync } from './sync.js?v=63';
+import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=63';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from

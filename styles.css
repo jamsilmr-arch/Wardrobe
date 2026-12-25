@@ -118,8 +118,13 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
 .outfit-carousel .outfit-item { flex: none; min-width: 0; }
 .outfit-carousel .outfit-item .visual { height: auto; aspect-ratio: 1; width: 100%; }
 .outfit-carousel .outfit-item .name { font-size: 11px; overflow-wrap: anywhere; }
-.outfit-actions .save-btn { flex: 1; }
-.outfit-actions .detail-toggle, .outfit-actions .silhouette-toggle { flex: 0 0 auto; }
+/* 버튼 3개가 좁은 카드에서 제멋대로 줄바꿈되지 않게 고정 그리드:
+ * 저장 버튼 전체 폭 1행, 토글 2개 반반 2행. */
+.outfit-actions {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+}
+.outfit-actions .save-btn { grid-column: 1 / -1; }
+.outfit-actions .btn { white-space: nowrap; padding-left: 8px; padding-right: 8px; }
 /* 실루엣 보기: 크림 배경 플랫레이. 중앙 전신 + 머플러 왼쪽 + 가방·신발 오른쪽 아래. */
 .outfit-silhouette {
   position: relative; aspect-ratio: 2 / 3; margin: 12px 0;
@@ -169,8 +174,10 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
   width: 88px; text-align: center; font-variant-numeric: tabular-nums;
 }
 .outfit-card { border-left: 4px solid var(--burgundy); }
-.outfit-head { display: flex; justify-content: space-between; align-items: baseline; }
-.outfit-score { font-size: 22px; font-weight: 800; color: #e50914; }
+.outfit-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.outfit-head strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.outfit-score { font-size: 22px; font-weight: 800; color: #e50914; white-space: nowrap; flex: none; }
+.outfit-carousel { align-items: flex-start; }
 .outfit-items { display: flex; gap: 10px; margin: 12px 0; overflow-x: auto; padding-bottom: 4px; }
 .outfit-item { flex: 0 0 92px; text-align: center; }
 .outfit-item .visual { height: 92px; }
@@ -573,13 +580,24 @@ button.outfit-item.excludable .name { display: block; }
   transform: scale(0.94); transform-origin: 50% 50%;
 }
 .outfit-silhouette.has-shorts .sil-bottom { clip-path: inset(0 0 36% 0); }
+/* 비율: 상체는 살짝 압축하고 하의 다리를 늘려 전체 비율을 좋게.
+ * (기존 하의 변형 scaleY 0.94가 다리를 오히려 줄이고 있었다.) */
+.outfit-silhouette .sil-outer,
+.outfit-silhouette .sil-mid,
+.outfit-silhouette .sil-inner,
+.outfit-silhouette .sil-top {
+  transform: scale(0.94, 0.93); transform-origin: 50% 1%;
+}
+.outfit-silhouette .sil-bottom {
+  transform: translateY(-2.6%) scale(0.94, 1.09); transform-origin: 50% 48%;
+}
 /* 품목 변형: 길이·폭·소매 구분 (silhouetteVariant) */
-.outfit-silhouette .sil-var-long { transform: scale(0.94, 1.22); transform-origin: 50% 7%; }
-.outfit-silhouette .sil-var-short { transform: scale(0.94, 0.90); transform-origin: 50% 7%; }
-.outfit-silhouette .sil-var-blazer { transform: scale(0.94, 0.80); transform-origin: 50% 7%; }
-.outfit-silhouette .sil-var-wide { transform: scale(1.00, 0.94); }
-.outfit-silhouette .sil-var-slim { transform: scale(0.80, 0.94); }
-.outfit-silhouette .sil-var-flare { transform: scale(1.02, 0.94); }
+.outfit-silhouette .sil-var-long { transform: scale(0.94, 1.10); transform-origin: 50% 1%; }
+.outfit-silhouette .sil-var-short { transform: scale(0.94, 0.84); transform-origin: 50% 1%; }
+.outfit-silhouette .sil-var-blazer { transform: scale(0.94, 0.76); transform-origin: 50% 1%; }
+.outfit-silhouette .sil-var-wide { transform: translateY(-2.6%) scale(1.00, 1.09); transform-origin: 50% 48%; }
+.outfit-silhouette .sil-var-slim { transform: translateY(-2.6%) scale(0.80, 1.09); transform-origin: 50% 48%; }
+.outfit-silhouette .sil-var-flare { transform: translateY(-2.6%) scale(1.02, 1.09); transform-origin: 50% 48%; }
 .outfit-silhouette .sil-var-sheen { filter: contrast(1.18) saturate(1.1); }
 /* 베스트: 미드레이어 소매를 잘라 소매 없는 패널만 남긴다 */
 .outfit-silhouette .sil-mid.sil-var-vest { clip-path: inset(0 33% 0 33%); }
@@ -594,11 +612,14 @@ button.outfit-item.excludable .name { display: block; }
   filter: drop-shadow(0 4px 5px rgba(60, 48, 32, 0.28));
 }
 .outfit-silhouette .sil-acc-photo svg { width: 100%; height: 100%; display: block; }
-.sil-acc-scarf { left: 1.5%; top: 52%; width: 19%; aspect-ratio: 1.35; transform: rotate(-7deg); }
-.sil-acc-shoes { right: 1%; bottom: 1.5%; width: 22%; aspect-ratio: 1.45; transform: rotate(-5deg); }
+/* 목도리·신발 실사 사진은 가이드 수준 크기로: 작게 떠 있으면 허접해 보인다.
+ * 사진 원본 비율(머플러 약 1.7:1, 신발 약 1.35:1)에 맞춰 박스를 잡아
+ * 레터박스 없이 꽉 차게 표시한다. */
+.sil-acc-scarf { left: -1%; top: 42%; width: 35%; aspect-ratio: 1.7; transform: rotate(-4deg); }
+.sil-acc-shoes { right: 0%; bottom: 0.5%; width: 34%; aspect-ratio: 1.35; transform: rotate(-3deg); }
 
-.outfit-silhouette .sil-inner-wide { transform: scale(1.85, 0.94); transform-origin: 46% 50%; }
+.outfit-silhouette .sil-inner-wide { transform: scale(1.74, 0.93); transform-origin: 46% 1%; }
 .outfit-silhouette .sil-bottom-detail {
-  position: absolute; left: 31%; top: 46%; width: 38%; height: 34%;
+  position: absolute; left: 31%; top: 43%; width: 38%; height: 38%;
   z-index: 5; pointer-events: none;
 }

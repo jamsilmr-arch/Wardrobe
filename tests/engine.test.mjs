@@ -1823,3 +1823,16 @@ test('호호시 배선: 체형 설문 UI + 실루엣 템플릿', () => {
   assert.match(app, /shapeAnswers: normalizeShapeAnswers/);
   assert.match(app, /wishlist \}/);
 });
+
+test('실루엣 v63: 다리 비율·목도리/신발 크기·버튼 그리드', () => {
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  // 하의 다리 늘림 (기존 scaleY 0.94로 줄이던 변형 제거)
+  assert.match(css, /\.sil-bottom \{\s*transform: translateY\(-2\.6%\) scale\(0\.94, 1\.09\)/);
+  assert.ok(!/sil-var-(wide|slim|flare) \{ transform: scale\([\d.]+, 0\.94\)/.test(css));
+  // 목도리·신발 가이드 수준 크기
+  assert.match(css, /\.sil-acc-scarf \{[^}]*width: 35%/);
+  assert.match(css, /\.sil-acc-shoes \{[^}]*width: 34%/);
+  // 버튼 줄바꿈 깨짐 방지 고정 그리드
+  assert.match(css, /\.outfit-actions \{\s*display: grid; grid-template-columns: 1fr 1fr;/);
+  assert.match(css, /\.outfit-actions \.save-btn \{ grid-column: 1 \/ -1; \}/);
+});
