@@ -1634,3 +1634,15 @@ test('2순위 타입: 부분 인정과 축 허용폭', async () => {
   assert.ok(ax.strictAxis && ax.flexibleAxis && ax.secondTypeKey === 'spring-bright');
   assert.equal(attributeAxisAdvice('deep-dark-common'), null);
 });
+
+test('실루엣 보기: 토글 배선 + 가이드 배치 클래스', () => {
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  assert.match(app, /silhouette-toggle/);
+  assert.match(app, /querySelector\('\.silhouette-toggle'\)\.addEventListener\('click'/);
+  assert.match(app, /function silhouetteHtml/);
+  for (const cls of ['sil-bottom','sil-outer','sil-mid','sil-inner','sil-top','sil-scarf','sil-belt','sil-tote','sil-socks','sil-shoes']) {
+    assert.ok(app.includes(cls) && css.includes('.'+cls), cls);
+  }
+  assert.match(css, /\.outfit-silhouette \{[^}]*background: linear-gradient\(160deg, #f4efe6/);
+});

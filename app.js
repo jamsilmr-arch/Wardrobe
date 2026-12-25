@@ -151,6 +151,38 @@ function outfitItemsHtml(items, excludable = false) {
     </div>`).join('')}</div>`;
 }
 
+/* 실루엣 보기: 가이드(크림 배경 플랫레이)처럼 중앙 전신(아우터/상의/하의
+ * 겹침), 머플러 왼쪽, 토트백·신발 오른쪽 아래, 소품 오른쪽에 배치한다.
+ * 브랜드명·영문 문구 없음. 아이템명 라벨은 기존 그리드에만 둔다. */
+function silhouetteHtml(items) {
+  const byCat = (cat) => items.filter((i) => i.category === cat);
+  const outer = byCat('아우터')[0];
+  const tops = byCat('상의'); // [미드레이어?, 이너] 또는 [상의]
+  const bottom = byCat('하의')[0];
+  const scarf = byCat('목도리')[0];
+  const shoes = byCat('신발')[0];
+  const acc = byCat('액세서리');
+  const belt = acc.find((i) => i.subCategory.includes('벨트'));
+  const tote = acc.find((i) => i.subCategory === '토트백');
+  const socks = acc.find((i) => i.subCategory === '양말');
+  const layer = (item, cls) => item
+    ? `<div class="sil-layer ${cls}" title="${esc(item.name)}">${visualHtml(item)}</div>` : '';
+  const mid = tops.length > 1 ? tops[0] : null;
+  const inner = tops.length > 1 ? tops[1] : tops[0];
+  const shorts = bottom && bottom.subCategory === '쇼츠';
+  return `<div class="outfit-silhouette${outer ? ' has-outer' : ''}${shorts ? ' has-shorts' : ''}" role="img" aria-label="조합 전체 실루엣">
+    ${layer(bottom, 'sil-bottom')}
+    ${layer(outer, 'sil-outer')}
+    ${layer(mid, 'sil-mid')}
+    ${layer(inner, outer ? 'sil-inner' : 'sil-top')}
+    ${layer(scarf, 'sil-scarf')}
+    ${layer(belt, 'sil-belt')}
+    ${layer(tote, 'sil-tote')}
+    ${layer(socks, 'sil-socks')}
+    ${layer(shoes, 'sil-shoes')}
+  </div>`;
+}
+
 function switchView(name) {
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${name}`));
   document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
@@ -275,11 +307,13 @@ function outfitCardHtml(o, idx) {
         <strong>${idx + 1}번째 조합 · ${esc(outfitBand.label)} 구간</strong>
         <span class="outfit-score">${o.total}점</span>
       </div>
-      ${outfitItemsHtml(o.items, true)}
+      <div class="outfit-items-wrap">${outfitItemsHtml(o.items, true)}</div>
+      <div class="outfit-silhouette-wrap" hidden>${silhouetteHtml(o.items)}</div>
       <div class="btn-row outfit-actions">
         <button class="btn primary save-btn" data-idx="${idx}" type="button" ${saved ? 'disabled' : ''}>
           ${saved ? '룩북에 저장됨' : '룩북에 저장'}
         </button>
+        <button class="btn ghost silhouette-toggle" type="button" aria-expanded="false">실루엣 보기</button>
         <button class="btn ghost detail-toggle" type="button" aria-expanded="false">점수 상세 보기</button>
       </div>
       <div class="outfit-detail" hidden>
@@ -295,6 +329,16 @@ function outfitCardHtml(o, idx) {
 }
 
 function bindOutfitCard(card) {
+  card.querySelector('.silhouette-toggle').addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    const sil = card.querySelector('.outfit-silhouette-wrap');
+    const grid = card.querySelector('.outfit-items-wrap');
+    const open = sil.hidden;
+    sil.hidden = !open;
+    grid.hidden = open;
+    btn.setAttribute('aria-expanded', String(open));
+    btn.textContent = open ? '아이템 보기' : '실루엣 보기';
+  });
   card.querySelector('.detail-toggle').addEventListener('click', (e) => {
     const btn = e.currentTarget;
     const detail = card.querySelector('.outfit-detail');
