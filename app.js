@@ -8,20 +8,21 @@ import {
   BODY_SURVEY, normalizeBodyAnswers, diagnoseBodyType,
   attributeRanking, metalPatternAdvice, worstColors,
   normalizeSecondTypeKey, attributeAxisAdvice,
-} from './engine.js?v=53';
+} from './engine.js?v=54';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=4';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
   TEXTURE_LABELS, FINISH_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
-} from './hair.js?v=53';
-import { HAIR_PHOTOS } from './hair-photos.js?v=53';
+} from './hair.js?v=54';
+import { HAIR_PHOTOS } from './hair-photos.js?v=54';
 import {
   BEAUTY_CONCERNS, BEAUTY_SURVEY, BEAUTY_AVOID_INGREDIENTS, INGREDIENT_TAG_LABELS,
   normalizeBeautyProfile, beautyAnsweredCount,
   recommendBeauty, PRICE_RANGES, hospitalSearchLinks, HOSPITAL_CHECKLIST,
-} from './beauty.js?v=53';
+} from './beauty.js?v=54';
+import { mergeSyncData, decideSync } from './sync.js?v=54';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -37,7 +38,17 @@ const WISHLIST_KEY = 'jhp-wishlist';
 function loadJson(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
 }
-function saveJson(key, value) { localStorage.setItem(key, JSON.stringify(value)); }
+const SYNC_KEYS = new Set(['wardrobe-profile', SAVED_KEY, EXCLUDED_KEY, WISHLIST_KEY,
+  'jhp-hair-profile', 'jhp-beauty-profile']);
+const SYNC_META_KEY = 'jhp-sync-meta';
+let applyingRemote = false;
+function saveJson(key, value) {
+  localStorage.setItem(key, JSON.stringify(value));
+  if (SYNC_KEYS.has(key) && !applyingRemote) {
+    localStorage.setItem(SYNC_META_KEY, JSON.stringify({ updatedAt: Date.now() }));
+    scheduleSyncPush();
+  }
+}
 
 function normalizeProfile(p) {
   return {
@@ -991,7 +1002,6 @@ function renderProfile() {
   $('profile-summary').innerHTML = `
     <div class="profile-summary-head">
       <strong>${isSet ? current.label : '타입 미선택'}</strong>
-      <span class="muted">${profile.gender === 'female' ? '여성복' : '남성복'} · ${ageGroupLabel(profile.ageGroup)}${profile.brightness !== 'default' ? ` · 밝기 ${brightnessLabel(profile.brightness)}` : ''}</span>
     </div>
     ${isSet ? `${paletteSwatchesHtml(profile.typeKey)}${brightnessPaletteNote()}${monqueInfoHtml(profile.typeKey)}`
       : '<p class="muted">아래 테스트·사진 분석으로 타입을 찾거나 직접 선택하세요.</p>'}`;
@@ -1425,6 +1435,130 @@ function applyHairPhotoSuggestion(overwriteAll) {
 $('hair-photo-apply').addEventListener('click', () => applyHairPhotoSuggestion(false));
 $('hair-photo-apply-all').addEventListener('click', () => applyHairPhotoSuggestion(true));
 
+/* ---------- 계정 동기화 (Firebase, 게스트 사용 가능) ----------
+ * 운동 앱과 같은 Firebase 프로젝트를 재사용하되 컬렉션을 wardrobeUsers로
+ * 분리해 운동 데이터(users)와 섞이지 않는다. 로그인하지 않아도 모든 기능이
+ * 로컬 데이터로 동작하고, 로그아웃해도 로컬 데이터는 남는다.
+ * 병합 규칙: updatedAt 최신 우선, 타임스탬프가 없으면 합집합 병합(sync.js). */
+const FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyAPF1e1n5jS6YALzl0bJDGmDvOH1jhSU_g',
+  authDomain: 'exercise-abddb.firebaseapp.com',
+  projectId: 'exercise-abddb',
+  storageBucket: 'exercise-abddb.firebasestorage.app',
+  messagingSenderId: '887574653012',
+  appId: '1:887574653012:web:deac9acecc61763d325c1',
+};
+let syncUser = null;
+let syncDb = null;
+let syncPushTimer = null;
+
+function collectSyncData() {
+  return {
+    profile,
+    savedOutfits: savedOutfits.map((s) => serializeOutfit(s, s.savedAt)),
+    exclusions,
+    wishlist,
+    hairProfile,
+    beautyProfile,
+  };
+}
+function applySyncData(data) {
+  applyingRemote = true;
+  try {
+    profile = normalizeProfile(data.profile);
+    savedOutfits = (data.savedOutfits || []).map(deserializeSavedOutfit).filter(Boolean);
+    exclusions = normalizeExclusions(data.exclusions);
+    wishlist = normalizeWishlist(data.wishlist);
+    hairProfile = normalizeHairProfile(data.hairProfile);
+    beautyProfile = normalizeBeautyProfile(data.beautyProfile);
+    saveJson('wardrobe-profile', profile);
+    saveJson(SAVED_KEY, savedOutfits.map((s) => serializeOutfit(s, s.savedAt)));
+    saveJson(EXCLUDED_KEY, exclusions);
+    saveJson(WISHLIST_KEY, wishlist);
+    saveJson(HAIR_PROFILE_KEY, hairProfile);
+    saveJson(BEAUTY_PROFILE_KEY, beautyProfile);
+  } finally { applyingRemote = false; }
+  renderAll();
+}
+function localSyncUpdatedAt() {
+  return loadJson(SYNC_META_KEY, null)?.updatedAt || 0;
+}
+async function pushSync() {
+  if (!syncUser || !syncDb) return;
+  const updatedAt = localSyncUpdatedAt() || Date.now();
+  await syncDb.collection('wardrobeUsers').doc(syncUser.uid).set({
+    app: 'jhp-all-in-one-style', data: collectSyncData(), updatedAt,
+  });
+  localStorage.setItem(SYNC_META_KEY, JSON.stringify({ updatedAt }));
+}
+function scheduleSyncPush() {
+  if (!syncUser) return;
+  clearTimeout(syncPushTimer);
+  syncPushTimer = setTimeout(() => {
+    pushSync().catch(() => toast('동기화 실패 — 로컬 데이터는 그대로 있습니다'));
+  }, 800);
+}
+async function pullSync() {
+  const snap = await syncDb.collection('wardrobeUsers').doc(syncUser.uid).get();
+  const cloud = snap.exists ? snap.data() : null;
+  const action = decideSync(localSyncUpdatedAt(), cloud?.updatedAt || 0, Boolean(cloud));
+  if (action === 'push') { await pushSync(); return '이 기기 데이터를 계정에 올렸습니다'; }
+  if (action === 'pull') {
+    applySyncData(cloud.data);
+    localStorage.setItem(SYNC_META_KEY, JSON.stringify({ updatedAt: cloud.updatedAt }));
+    return '계정 데이터를 이 기기에 불러왔습니다';
+  }
+  applySyncData(mergeSyncData(collectSyncData(), cloud.data));
+  localStorage.setItem(SYNC_META_KEY, JSON.stringify({ updatedAt: Date.now() }));
+  await pushSync();
+  return '이 기기와 계정 데이터를 합쳤습니다';
+}
+function renderSyncStatus() {
+  const status = $('sync-status');
+  if (!status) return;
+  if (syncUser) {
+    status.textContent = `${syncUser.email || syncUser.displayName || 'Google 계정'}으로 로그인됨 — 변경 사항이 계정에 동기화됩니다.`;
+    $('sync-login').hidden = true;
+    $('sync-logout').hidden = false;
+  } else {
+    status.textContent = '게스트로 사용 중입니다. 로그인 없이 모든 기능을 쓸 수 있고, 데이터는 이 기기에 저장됩니다.';
+    $('sync-login').hidden = false;
+    $('sync-logout').hidden = true;
+  }
+}
+function initSync() {
+  if (typeof firebase === 'undefined') {
+    $('sync-status').textContent = '게스트로 사용 중입니다. (동기화 모듈을 불러오지 못해 이 기기에만 저장됩니다)';
+    $('sync-login').disabled = true;
+    return;
+  }
+  if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+  syncDb = firebase.firestore();
+  const auth = firebase.auth();
+  auth.getRedirectResult().catch(() => {});
+  auth.onAuthStateChanged(async (user) => {
+    syncUser = user;
+    renderSyncStatus();
+    if (!user) return;
+    try { toast(await pullSync()); }
+    catch { toast('동기화 실패 — 게스트 데이터로 계속 사용합니다'); }
+  });
+  $('sync-login').addEventListener('click', async () => {
+    const provider = new firebase.auth.GoogleAuthProvider();
+    try { await auth.signInWithPopup(provider); }
+    catch (e) {
+      if (e.code === 'auth/popup-blocked' || e.code === 'auth/popup-closed-by-user'
+        || e.code === 'auth/cancelled-popup-request') {
+        try { await auth.signInWithRedirect(provider); } catch { toast('로그인에 실패했습니다'); }
+      } else toast('로그인에 실패했습니다');
+    }
+  });
+  $('sync-logout').addEventListener('click', async () => {
+    await auth.signOut();
+    toast('로그아웃했습니다. 이 기기 데이터는 그대로 남습니다');
+  });
+}
+
 /* ---------- init ---------- */
 function renderAll() {
   renderProfile();
@@ -1435,6 +1569,7 @@ function renderAll() {
 }
 
 renderAll();
+initSync();
 loadWeather();
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});

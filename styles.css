@@ -451,6 +451,20 @@ button.outfit-item.excludable .name { display: block; }
 .profile-row-age > span { padding-top: 10px; }
 .age-toggle { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .age-toggle .age-btn { min-height: 40px; }
+/* 나이대 6개 버튼은 좁은 화면에서도 한 줄: 라벨을 위로 올리고
+   버튼을 글자 수 비례 그리드로 나눠 줄바꿈 없이 채운다 */
+@media (max-width: 480px) {
+  .profile-row-age { flex-direction: column; align-items: stretch; gap: 6px; }
+  .profile-row-age > span { padding-top: 0; }
+  .age-toggle {
+    display: grid; flex-wrap: nowrap; gap: 4px;
+    grid-template-columns: 1.35fr 0.95fr 0.95fr 0.95fr 0.95fr 1.5fr;
+  }
+  .age-toggle .age-btn {
+    min-width: 0; padding: 8px 1px; font-size: 11px;
+    letter-spacing: -0.08em; text-align: center;
+  }
+}
 .gender-toggle, .brightness-toggle {
   display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; min-width: 0;
 }

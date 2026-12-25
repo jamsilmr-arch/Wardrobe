@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon.svg">
-<link rel="stylesheet" href="styles.css?v=53">
+<link rel="stylesheet" href="styles.css?v=54">
 </head>
 <body>
 <main id="main">
@@ -103,6 +103,16 @@
         </div>
       </div>
       <p class="muted">타입 경계에 걸칠 때 미세 조정합니다. 흰끼 들어간 색이 잘 받으면 <strong>밝게</strong>, 깊고 차분한 색이 잘 받으면 <strong>차분하게</strong>를 고르세요.</p>
+    </div>
+
+    <h2 class="section-title">계정 동기화</h2>
+    <div class="card">
+      <p id="sync-status" class="muted">게스트로 사용 중입니다. 로그인 없이 모든 기능을 쓸 수 있고, 데이터는 이 기기에 저장됩니다.</p>
+      <div class="btn-row">
+        <button id="sync-login" class="btn primary" type="button">Google 로그인</button>
+        <button id="sync-logout" class="btn ghost" type="button" hidden>로그아웃</button>
+      </div>
+      <p class="muted">로그인하면 프로필·룩북·위시리스트·블랙리스트·헤어·뷰티 프로필이 계정에 동기화됩니다. 로그아웃해도 이 기기의 데이터는 그대로 남습니다.</p>
     </div>
 
     <h2 class="section-title">골격 진단</h2>
@@ -225,7 +235,7 @@
   </section>
   <footer class="app-footer">
     <img class="jhp-logo-img footer-logo" src="icons/icon.svg" alt="" aria-hidden="true">
-    <p class="app-version">v53</p>
+    <p class="app-version">v54</p>
   </footer>
 </main>
 
@@ -254,6 +264,9 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=53"></script>
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+<script type="module" src="app.js?v=54"></script>
 </body>
 </html>

@@ -1160,6 +1160,13 @@ test('UI 레이아웃: 프로필 라벨 가로 고정 + 팔레트 스와치 5열
   // 나이대 등 라벨이 버튼 묶음에 눌려 세로로 줄바꿈되지 않는다
   assert.match(css, /\.profile-row > span \{[^}]*flex: 0 0 auto;[^}]*white-space: nowrap;/);
   assert.match(css, /\.age-toggle \{[^}]*flex: 1 1 auto;[^}]*min-width: 0;/);
+  // 나이대 6개 버튼은 좁은 화면에서도 한 줄(라벨 위 + 비례 그리드)
+  assert.match(css, /@media \(max-width: 480px\) \{[^}]*\.profile-row-age \{[^}]*flex-direction: column;/s);
+  assert.match(css, /\.age-toggle \{\s+display: grid;[^}]*grid-template-columns: 1\.35fr 0\.95fr 0\.95fr 0\.95fr 0\.95fr 1\.5fr;/);
+  // 내 프로필 우측 상단 남성복·나이대 표시는 제거됨 (홈 칩은 유지)
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(app, /profile-summary-head[\s\S]{0,200}여성복' : '남성복/);
+  assert.match(app, /\$\('profile-chip'\)/);
   // 스와치 간격은 색상 이름 길이와 무관하게 일정하다
   assert.match(css, /\.swatches \{[^}]*display: grid;[^}]*grid-template-columns: repeat\(5, minmax\(0, 1fr\)\);[^}]*gap: 8px;/);
   assert.match(css, /\.swatch div \{[^}]*width: 100%;[^}]*aspect-ratio: 1;/);
