@@ -1638,15 +1638,17 @@ test('실루엣 보기: 입은 형태 템플릿 8종 + 토글 배선', async () 
   assert.match(css, /\.outfit-silhouette \{[^}]*background: linear-gradient\(160deg, #f4efe6/);
   assert.match(css, /\.sil-tpl-layer/);
   // 토트백 등 슬롯이 프레임 가장자리에서 잘리지 않게 전체 구도 축소
-  assert.match(css, /\.sil-tpl-layer \{[^}]*transform: scale\(0\.94\)/);
+  assert.match(css, /\.sil-tpl-layer \{[^}]*transform: scale\(0\.97\)/);
   const { SILHOUETTE_TEMPLATES } = await import('../silhouette-templates.js');
   const keys = Object.keys(SILHOUETTE_TEMPLATES).sort();
   assert.deepEqual(keys, ['female-coat', 'female-jacket', 'female-none', 'female-padding',
     'male-coat', 'male-jacket', 'male-none', 'male-padding']);
   for (const [key, tpl] of Object.entries(SILHOUETTE_TEMPLATES)) {
-    for (const slot of ['inner', 'bottom', 'scarf', 'tote', 'shoes', 'belt', 'socks']) {
+    for (const slot of ['inner', 'bottom', 'scarf', 'tote', 'shoes']) {
       assert.ok(tpl.layers[slot]?.startsWith('data:image/webp'), `${key}.${slot}`);
     }
+    assert.equal(tpl.layers.belt, null, key);
+    assert.equal(tpl.layers.socks, null, key);
     if (key.endsWith('-none')) assert.equal(tpl.layers.outer, null, key);
     else assert.ok(tpl.layers.outer?.startsWith('data:image/webp'), key);
   }
@@ -1685,7 +1687,7 @@ test('실루엣 품목 감사: 62종 전수 매핑 + 신발·패턴·베스트·
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
   assert.match(app, /accPhoto\(shoes, 'sil-acc-shoes'\)/);
-  assert.match(app, /accPhoto\(scarf, 'sil-acc-scarf'\)/);
+  assert.match(app, /layer\('scarf', scarf, 'sil-scarf-tpl'\)/);
   assert.match(app, /silPatternDef/);
   assert.match(css, /\.sil-mid\.sil-var-vest \{ clip-path: inset\(0 33% 0 33%\); \}/);
   // 스와이프: 이미지 드래그 차단 + 전 카드 공통 실루엣 모드 유지
@@ -1824,14 +1826,13 @@ test('호호시 배선: 체형 설문 UI + 실루엣 템플릿', () => {
   assert.match(app, /wishlist \}/);
 });
 
-test('실루엣 v63: 다리 비율·목도리/신발 크기·버튼 그리드', () => {
+test('실루엣 v64: 자연 플랫레이 템플릿·신발 크기·버튼 그리드', () => {
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
-  // 하의 다리 늘림 (기존 scaleY 0.94로 줄이던 변형 제거)
-  assert.match(css, /\.sil-bottom \{\s*transform: translateY\(-2\.6%\) scale\(0\.94, 1\.09\)/);
-  assert.ok(!/sil-var-(wide|slim|flare) \{ transform: scale\([\d.]+, 0\.94\)/.test(css));
-  // 목도리·신발 가이드 수준 크기
-  assert.match(css, /\.sil-acc-scarf \{[^}]*width: 35%/);
-  assert.match(css, /\.sil-acc-shoes \{[^}]*width: 34%/);
+  // v64 템플릿 자체가 다리 긴 비율이라 왜곡 변형 없음
+  assert.match(css, /\.sil-bottom \{\s*transform: scale\(0\.97\);/);
+  assert.ok(!/scale\(0\.94, 1\.09\)/.test(css));
+  // 신발 실사 사진 크게 (종류 구분), 목도리는 템플릿 레이어 세로 배치
+  assert.match(css, /\.sil-acc-shoes \{[^}]*width: 38%/);
   // 버튼 줄바꿈 깨짐 방지 고정 그리드
   assert.match(css, /\.outfit-actions \{\s*display: grid; grid-template-columns: 1fr 1fr;/);
   assert.match(css, /\.outfit-actions \.save-btn \{ grid-column: 1 \/ -1; \}/);

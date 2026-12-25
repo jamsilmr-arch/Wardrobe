@@ -9,22 +9,22 @@ import {
   SHAPE_SURVEY, normalizeShapeAnswers,
   attributeRanking, metalPatternAdvice, worstColors,
   normalizeSecondTypeKey, attributeAxisAdvice, silhouetteVariant,
-} from './engine.js?v=63';
+} from './engine.js?v=64';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=4';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
   TEXTURE_LABELS, FINISH_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
-} from './hair.js?v=63';
-import { HAIR_PHOTOS } from './hair-photos.js?v=63';
+} from './hair.js?v=64';
+import { HAIR_PHOTOS } from './hair-photos.js?v=64';
 import {
   BEAUTY_CONCERNS, BEAUTY_SURVEY, BEAUTY_AVOID_INGREDIENTS, INGREDIENT_TAG_LABELS,
   normalizeBeautyProfile, beautyAnsweredCount,
   recommendBeauty, PRICE_RANGES, hospitalSearchLinks, HOSPITAL_CHECKLIST,
-} from './beauty.js?v=63';
-import { mergeSyncData, decideSync } from './sync.js?v=63';
-import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=63';
+} from './beauty.js?v=64';
+import { mergeSyncData, decideSync } from './sync.js?v=64';
+import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=64';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -213,7 +213,7 @@ function silhouetteHtml(items) {
     const id = `sil-${++silFilterSeq}`;
     const patId = `silpat-${silFilterSeq}`;
     const maskId = `silmask-${silFilterSeq}`;
-    const pattern = v.pattern && slot !== 'scarf' ? silPatternDef(v.pattern, patId) : '';
+    const pattern = v.pattern ? silPatternDef(v.pattern, patId) : '';
     const variantCls = v.variant ? ` sil-var-${v.variant}` : '';
     return `<svg class="sil-tpl-layer ${cls}${variantCls}" viewBox="0 0 ${tpl.width} ${tpl.height}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" draggable="false"><defs><filter id="${id}" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%"><feColorMatrix type="matrix" values="${tintMatrix(item.hex)}"/></filter>${pattern}<mask id="${maskId}" mask-type="alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="${tpl.width}" height="${tpl.height}"><image href="${src}" width="${tpl.width}" height="${tpl.height}"/></mask></defs><image href="${src}" width="${tpl.width}" height="${tpl.height}" filter="url(#${id})" draggable="false"/>${pattern ? `<rect width="${tpl.width}" height="${tpl.height}" fill="url(#${patId})" mask="url(#${maskId})"/>` : ''}</svg>`;
   };
@@ -259,7 +259,7 @@ function silhouetteHtml(items) {
     ${layer('mid', midItem, 'sil-mid')}
     ${layer('outer', outer, 'sil-outer')}
     ${neckline()}
-    ${accPhoto(scarf, 'sil-acc-scarf')}
+    ${layer('scarf', scarf, 'sil-scarf-tpl')}
     ${layer('tote', tote, 'sil-tote')}
     ${accPhoto(shoes, 'sil-acc-shoes')}
   </div>`;

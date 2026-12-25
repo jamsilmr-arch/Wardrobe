@@ -577,33 +577,30 @@ button.outfit-item.excludable .name { display: block; }
 .outfit-silhouette .sil-tpl-layer {
   position: absolute; inset: 0; width: 100%; height: 100%;
   pointer-events: none;
-  transform: scale(0.94); transform-origin: 50% 50%;
+  transform: scale(0.97); transform-origin: 50% 50%;
 }
 .outfit-silhouette.has-shorts .sil-bottom { clip-path: inset(0 0 36% 0); }
-/* 비율: 상체는 살짝 압축하고 하의 다리를 늘려 전체 비율을 좋게.
- * (기존 하의 변형 scaleY 0.94가 다리를 오히려 줄이고 있었다.) */
+/* v64 템플릿은 자체가 다리 긴 비율이라 왜곡 변형 없이 97%만 적용 */
 .outfit-silhouette .sil-outer,
 .outfit-silhouette .sil-mid,
 .outfit-silhouette .sil-inner,
-.outfit-silhouette .sil-top {
-  transform: scale(0.94, 0.93); transform-origin: 50% 1%;
-}
+.outfit-silhouette .sil-top,
 .outfit-silhouette .sil-bottom {
-  transform: translateY(-2.6%) scale(0.94, 1.09); transform-origin: 50% 48%;
+  transform: scale(0.97); transform-origin: 50% 1%;
 }
 /* 품목 변형: 길이·폭·소매 구분 (silhouetteVariant) */
-.outfit-silhouette .sil-var-long { transform: scale(0.94, 1.10); transform-origin: 50% 1%; }
-.outfit-silhouette .sil-var-short { transform: scale(0.94, 0.84); transform-origin: 50% 1%; }
-.outfit-silhouette .sil-var-blazer { transform: scale(0.94, 0.76); transform-origin: 50% 1%; }
-.outfit-silhouette .sil-var-wide { transform: translateY(-2.6%) scale(1.00, 1.09); transform-origin: 50% 48%; }
-.outfit-silhouette .sil-var-slim { transform: translateY(-2.6%) scale(0.80, 1.09); transform-origin: 50% 48%; }
-.outfit-silhouette .sil-var-flare { transform: translateY(-2.6%) scale(1.02, 1.09); transform-origin: 50% 48%; }
+.outfit-silhouette .sil-var-long { transform: scale(0.97, 1.06); transform-origin: 50% 1%; }
+.outfit-silhouette .sil-var-short { transform: scale(0.97, 0.88); transform-origin: 50% 1%; }
+.outfit-silhouette .sil-var-blazer { transform: scale(0.97, 0.80); transform-origin: 50% 1%; }
+.outfit-silhouette .sil-var-wide { transform: scale(1.03, 0.97); transform-origin: 50% 48%; }
+.outfit-silhouette .sil-var-slim { transform: scale(0.84, 0.97); transform-origin: 50% 48%; }
+.outfit-silhouette .sil-var-flare { transform: scale(1.05, 0.97); transform-origin: 50% 48%; }
 .outfit-silhouette .sil-var-sheen { filter: contrast(1.18) saturate(1.1); }
 /* 베스트: 미드레이어 소매를 잘라 소매 없는 패널만 남긴다 */
 .outfit-silhouette .sil-mid.sil-var-vest { clip-path: inset(0 33% 0 33%); }
 /* 목선 오버레이: 이너 목 중심 */
 .outfit-silhouette .sil-neckline {
-  position: absolute; left: 43%; top: 3.2%; width: 14%; z-index: 6;
+  position: absolute; left: 40.5%; top: 4%; width: 13%; z-index: 6;
   pointer-events: none;
 }
 /* 액세서리 실사 사진 슬롯: 템플릿 액세서리 위치와 동일 좌표 */
@@ -616,10 +613,10 @@ button.outfit-item.excludable .name { display: block; }
  * 사진 원본 비율(머플러 약 1.7:1, 신발 약 1.35:1)에 맞춰 박스를 잡아
  * 레터박스 없이 꽉 차게 표시한다. */
 .sil-acc-scarf { left: -1%; top: 42%; width: 35%; aspect-ratio: 1.7; transform: rotate(-4deg); }
-.sil-acc-shoes { right: 0%; bottom: 0.5%; width: 34%; aspect-ratio: 1.35; transform: rotate(-3deg); }
+.sil-acc-shoes { right: -1%; bottom: 0.5%; width: 38%; aspect-ratio: 1.35; transform: rotate(-4deg); }
 
-.outfit-silhouette .sil-inner-wide { transform: scale(1.74, 0.93); transform-origin: 46% 1%; }
+.outfit-silhouette .sil-inner-wide { transform: scale(1.55, 0.97); transform-origin: 47% 1%; }
 .outfit-silhouette .sil-bottom-detail {
-  position: absolute; left: 31%; top: 43%; width: 38%; height: 38%;
+  position: absolute; left: 26%; top: 40%; width: 42%; height: 42%;
   z-index: 5; pointer-events: none;
 }
