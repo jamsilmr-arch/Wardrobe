@@ -8,7 +8,8 @@ export const BEAUTY_CONCERNS = [
   ['pigment', '색소·기미'],
   ['redness', '홍조'],
   ['dryness', '건조'],
-  ['acne', '여드름·흉터'],
+  ['acne', '여드름'],
+  ['scar', '흉터·자국'],
   ['elasticity', '탄력 저하'],
   ['brows', '눈썹 숱'],
   ['dullness', '칙칙함'],
@@ -50,13 +51,16 @@ const CONCERN_KEYS = new Set(BEAUTY_CONCERNS.map(([k]) => k));
 const AVOID_INGREDIENT_KEYS = new Set(BEAUTY_AVOID_INGREDIENTS.map(([k]) => k));
 
 export function normalizeBeautyProfile(p) {
-  const out = { concerns: [], avoidIngredients: [] };
+  const out = { concerns: [], avoidIngredients: [], concernsVersion: 2 };
   for (const field of BEAUTY_SURVEY) {
     const v = p && p[field.key];
     out[field.key] = field.options.some(([value]) => value === v) ? v : 'unknown';
   }
   if (p && Array.isArray(p.concerns)) {
-    out.concerns = [...new Set(p.concerns.filter((c) => CONCERN_KEYS.has(c)))];
+    // 마이그레이션: 기존 '여드름·흉터'(acne) 선택은 어느 쪽인지 알 수 없어
+    // 여드름+흉터·자국 둘 다 선택된 것으로 처리한다. 사용자가 칩에서 끌 수 있다.
+    const migrated = p.concerns.flatMap((c) => (c === 'acne' && p.concernsVersion !== 2 ? ['acne', 'scar'] : [c]));
+    out.concerns = [...new Set(migrated.filter((c) => CONCERN_KEYS.has(c)))];
   }
   if (p && Array.isArray(p.avoidIngredients)) {
     out.avoidIngredients = [...new Set(p.avoidIngredients.filter((c) => AVOID_INGREDIENT_KEYS.has(c)))];
@@ -85,19 +89,19 @@ export const PROCEDURES = [
     cycle: '3~4개월 간격', caution: '표정이 어색해질 수 있어 용량·부위는 상담에서 조절',
   }),
   P('skin-booster', '스킨부스터 (리쥬란류)', {
-    concerns: { dryness: 3, elasticity: 2, wrinkles: 2, dullness: 2, redness: 1 },
+    concerns: { dryness: 3, elasticity: 2, wrinkles: 2, dullness: 2, redness: 1, scar: 1 },
     downtime: 1, tier: 3, intensity: 2, skin: ['dry', 'sensitive', 'normal'],
     effect: '피부 속 수분·재생을 도와 건조함과 결을 개선',
     cycle: '초기 3~4주 간격 3회 후 유지', caution: '주사 자국·엠보가 며칠 갈 수 있음',
   }),
   P('laser-toning', '레이저 토닝', {
-    concerns: { pigment: 3, dullness: 2, redness: 1 },
+    concerns: { pigment: 3, scar: 2, dullness: 2, redness: 1 },
     downtime: 0, tier: 2, intensity: 1,
-    effect: '색소를 조금씩 옅게 해 톤을 균일하게',
+    effect: '색소·자국을 조금씩 옅게 해 톤을 균일하게',
     cycle: '1~2주 간격 반복', caution: '기미는 자극에 오히려 진해질 수 있어 강도 조절이 중요',
   }),
   P('pico-laser', '피코 레이저', {
-    concerns: { pigment: 3, acne: 2, pores: 2, dullness: 2 },
+    concerns: { pigment: 3, scar: 3, pores: 2, dullness: 2 },
     downtime: 1, tier: 3, intensity: 2,
     effect: '색소·흉터를 짧은 펄스로 쪼개 개선',
     cycle: '4주 간격', caution: '시술 후 자외선 차단을 철저히 해야 색소 침착을 막음',
@@ -109,25 +113,25 @@ export const PROCEDURES = [
     cycle: '3~4주 간격', caution: '태닝된 피부·민감 피부는 화상 위험이 있어 상담 필수',
   }),
   P('fractional', '프락셔널 레이저', {
-    concerns: { acne: 3, pores: 3, wrinkles: 2, elasticity: 1 },
+    concerns: { scar: 3, pores: 3, wrinkles: 2, elasticity: 1 },
     downtime: 2, tier: 3, intensity: 3, avoidSkin: ['sensitive'],
     effect: '흉터·모공을 피부 재생으로 메우는 강한 시술',
     cycle: '4~6주 간격', caution: '딱지·붉음이 일주일 안팎, 색소 침착 주의',
   }),
   P('rf-microneedle', 'RF 마이크로니들 (포텐자류)', {
-    concerns: { acne: 3, pores: 3, elasticity: 2, redness: 1 },
+    concerns: { scar: 3, pores: 3, elasticity: 2, redness: 1 },
     downtime: 1, tier: 3, intensity: 3,
     effect: '미세 바늘+고주파로 흉터·모공·탄력을 함께',
     cycle: '4주 간격', caution: '여드름이 활발할 때는 염증이 번질 수 있어 시기 조절',
   }),
   P('aqua-peel', '아쿠아필·물광 관리', {
-    concerns: { sebum: 3, pores: 2, dullness: 2, dryness: 1 },
+    concerns: { sebum: 3, acne: 2, pores: 2, dullness: 2, dryness: 1 },
     downtime: 0, tier: 1, intensity: 1, skin: ['oily', 'combo'],
     effect: '각질·피지를 정리하고 수분을 채우는 가벼운 관리',
     cycle: '2~4주 간격', caution: '효과가 짧아 유지 관리 개념으로 접근',
   }),
   P('chemical-peel', '필링 (AHA·PHA)', {
-    concerns: { dullness: 3, acne: 2, sebum: 2, pigment: 1 },
+    concerns: { dullness: 3, acne: 2, scar: 2, sebum: 2, pigment: 1 },
     downtime: 1, tier: 1, intensity: 1, avoidSkin: ['sensitive'],
     effect: '각질을 녹여 칙칙함·트러블 자국을 정리',
     cycle: '2~4주 간격', caution: '시술 직후 건조·따가움, 보습과 자외선 차단 병행',
@@ -163,7 +167,7 @@ export const PROCEDURES = [
     cycle: '1~2주 간격', caution: '염증이 심하면 시술보다 진료가 먼저일 수 있음',
   }),
   P('led-care', 'LED·진정 관리', {
-    concerns: { redness: 2, acne: 1, dryness: 1 },
+    concerns: { redness: 2, acne: 2, dryness: 1 },
     downtime: 0, tier: 1, intensity: 1, skin: ['sensitive'],
     effect: '자극 없이 붉음·트러블을 가라앉히는 보조 관리',
     cycle: '주 1~2회', caution: '단독 효과는 약해 다른 관리와 병행하는 쪽이 현실적',
@@ -202,27 +206,27 @@ export const SKINCARE_PRODUCTS = [
   }),
   PR('cosrx-snail', '코스알엑스', '어드밴스드 스네일 96 에센스', '세럼', {
     ingredient: '달팽이 점액 여과물', feature: '흉터 자국·결 개선에 오래 쓰이는 스테디셀러',
-    concerns: { acne: 2, dryness: 2, dullness: 1 }, skin: ['dry', 'combo', 'normal'], tier: 1, intensity: 2,
+    concerns: { scar: 3, acne: 1, dryness: 2, dullness: 1 }, skin: ['dry', 'combo', 'normal'], tier: 1, intensity: 2,
   }),
   PR('ordinary-niacinamide', '디오디너리', '나이아신아마이드 10% + 징크 1%', '세럼', {
     ingredient: '나이아신아마이드·징크', feature: '피지·모공·잡티를 한 번에 노리는 고함량 세럼',
-    concerns: { sebum: 3, pores: 2, pigment: 2 }, skin: ['oily', 'combo'], avoidSkin: ['sensitive'], tier: 1, intensity: 3,
+    concerns: { sebum: 3, pores: 2, pigment: 2, scar: 2 }, skin: ['oily', 'combo'], avoidSkin: ['sensitive'], tier: 1, intensity: 3,
   }),
   PR('paulas-bha', '파울라스초이스', '스킨 퍼펙팅 2% BHA 리퀴드', '세럼', {
     ingredient: '살리실산(BHA)', feature: '블랙헤드·모공 각질을 녹이는 대표 BHA',
-    concerns: { pores: 3, sebum: 3, acne: 2 }, skin: ['oily', 'combo'], avoidSkin: ['sensitive', 'dry'], tier: 2, intensity: 3,
+    concerns: { pores: 3, sebum: 3, acne: 2, scar: 1 }, skin: ['oily', 'combo'], avoidSkin: ['sensitive', 'dry'], tier: 2, intensity: 3,
   }),
   PR('skinceuticals-ce', '스킨수티컬즈', 'C E 페룰릭', '세럼', {
     ingredient: '비타민C·E·페룰릭애씨드', feature: '칙칙함·색소·탄력을 노리는 고가 항산화 세럼',
-    concerns: { dullness: 3, pigment: 2, elasticity: 2, wrinkles: 1 }, skin: ['normal', 'combo', 'dry'], tier: 3, intensity: 3,
+    concerns: { dullness: 3, pigment: 2, scar: 2, elasticity: 2, wrinkles: 1 }, skin: ['normal', 'combo', 'dry'], tier: 3, intensity: 3,
   }),
   PR('numbuzin-5', '넘버즈인', '5번 글루타치온C 흔적 앰플', '세럼', {
     ingredient: '글루타치온·비타민', feature: '트러블 흔적·잡티 톤을 밝히는 앰플',
-    concerns: { pigment: 2, dullness: 2, acne: 1 }, skin: ['combo', 'normal'], tier: 1, intensity: 2,
+    concerns: { pigment: 2, dullness: 2, scar: 3 }, skin: ['combo', 'normal'], tier: 1, intensity: 2,
   }),
   PR('mediheal-madecassoside', '메디힐', '마데카소사이드 흔적 앰플', '세럼', {
     ingredient: '마데카소사이드', feature: '붉은 흔적·진정에 쓰는 가성비 앰플',
-    concerns: { redness: 2, acne: 2 }, skin: ['sensitive', 'combo'], tier: 1, intensity: 2,
+    concerns: { redness: 2, scar: 2, acne: 1 }, skin: ['sensitive', 'combo'], tier: 1, intensity: 2,
   }),
   PR('laroche-cicaplast', '라로슈포제', '시카플라스트 밤 B5+', '보습', {
     ingredient: '판테놀·마데카소사이드', feature: '장벽이 무너졌을 때 바르는 회복 크림의 대명사',
@@ -274,7 +278,7 @@ export const SKINCARE_PRODUCTS = [
   }),
   PR('cerave-retinol', '세라비', '리스페이싱 레티놀 세럼', '세럼', {
     ingredient: '캡슐화 레티놀·나이아신아마이드', feature: '흔적·결·잔주름을 저녁에 천천히 관리하는 입문 레티놀',
-    concerns: { acne: 2, wrinkles: 2, dullness: 2, pores: 1 }, skin: ['combo', 'normal', 'oily'],
+    concerns: { scar: 2, acne: 1, wrinkles: 2, dullness: 2, pores: 1 }, skin: ['combo', 'normal', 'oily'],
     avoidSkin: ['sensitive'], tier: 2, intensity: 3,
   }),
   // 빈칸 보완 스테디셀러: 1차 세안, 각질 토너, 아이·립·마스크 단계.
@@ -285,7 +289,7 @@ export const SKINCARE_PRODUCTS = [
   }),
   PR('somebymi-aha-toner', '썸바이미', 'AHA-BHA-PHA 30데이즈 미라클 토너', '토너', {
     ingredient: 'AHA·BHA·PHA', feature: '각질·피지·트러블 결을 정리하는 각질 토너 스테디셀러',
-    concerns: { acne: 3, sebum: 3, pores: 2, dullness: 2 }, skin: ['oily', 'combo'],
+    concerns: { acne: 3, sebum: 3, pores: 2, dullness: 2, scar: 1 }, skin: ['oily', 'combo'],
     avoidSkin: ['sensitive', 'dry'], tier: 1, intensity: 3,
   }),
   PR('ahc-eye-cream', 'AHC', '타임 리와인드 리얼 아이크림 포 페이스', '아이크림', {

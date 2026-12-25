@@ -7,7 +7,7 @@ import {
   scoreProcedure, scoreProduct,
 } from '../beauty.js';
 
-const base = { concerns: ['pores'], skinType: 'combo', budget: 'mid', downtime: 'short', careStyle: 'steady' };
+const base = { concerns: ['pores'], concernsVersion: 2, skinType: 'combo', budget: 'mid', downtime: 'short', careStyle: 'steady' };
 const app = { gender: 'male', ageGroup: '30s', typeKey: 'autumn-deep' };
 
 test('뷰티 카탈로그: 시술·제품 메타데이터 완비, 가격·링크 없음', () => {
@@ -34,6 +34,9 @@ test('고민별 시술 1위가 갈린다', () => {
   assert.equal(byConcern.brows, 'brow-tattoo');
   assert.equal(byConcern.pigment, 'laser-toning');
   assert.equal(byConcern.dryness, 'skin-booster');
+  assert.equal(byConcern.acne, 'acne-care');
+  assert.ok(['pico-laser', 'rf-microneedle', 'fractional', 'laser-toning'].includes(byConcern.scar), byConcern.scar);
+  assert.notEqual(byConcern.acne, byConcern.scar);
 });
 
 test('설문 항목 전부 극단값에서 점수가 바뀐다', () => {
@@ -51,7 +54,7 @@ test('설문 항목 전부 극단값에서 점수가 바뀐다', () => {
   assert.ok(scoreProcedure(proc, { ...base, careStyle: 'minimal' }, app).score
     < scoreProcedure(proc, { ...base, careStyle: 'intensive' }, app).score);
   // 고민
-  assert.ok(scoreProcedure(proc, { ...base, concerns: ['acne'] }, app).score
+  assert.ok(scoreProcedure(proc, { ...base, concerns: ['scar'] }, app).score
     > scoreProcedure(proc, { ...base, concerns: ['brows'] }, app).score);
   // 제품도 피부 타입·투자·관리 성향 반영
   const bha = SKINCARE_PRODUCTS.find((p) => p.id === 'paulas-bha');
@@ -89,6 +92,10 @@ test('프로필 정규화와 답변 수', () => {
   const p = normalizeBeautyProfile({ skinType: 'bad', concerns: ['pores', 'pores', 'nope'] });
   assert.equal(p.skinType, 'unknown');
   assert.deepEqual(p.concerns, ['pores']);
+  // 마이그레이션: 기존 여드름·흉터(acne) 선택은 둘 다로, v2 프로필은 그대로
+  assert.deepEqual(normalizeBeautyProfile({ concerns: ['acne'] }).concerns, ['acne', 'scar']);
+  assert.deepEqual(normalizeBeautyProfile({ concerns: ['acne'], concernsVersion: 2 }).concerns, ['acne']);
+  assert.equal(normalizeBeautyProfile({ concerns: ['scar'] }).concernsVersion, 2);
   assert.equal(beautyAnsweredCount(p), 1);
   assert.equal(beautyAnsweredCount(null), 0);
   for (const f of BEAUTY_SURVEY) assert.ok(f.options.length >= 3, f.key);
