@@ -879,22 +879,14 @@ test('Soft Penalty: 샌드위치 톤 일치 가산 + 체크 중복 감점', () =
   assert.ok(checks.reasons.some((r) => r.includes('체크 패턴 중복 감점 -5')));
 });
 
-test('가상 추천: 벨트-신발 톤 연동, 반바지·러닝화에는 벨트 생략', () => {
-  const cold = recommendVirtualOutfits({ temp: 0, feelsLike: -2, precipProb: 10 }, { typeKey: 'autumn-deep' });
-  for (const o of cold.outfits) {
-    const belt = o.items.find((i) => i.category === '액세서리');
-    const shoe = o.items.find((i) => i.category === '신발');
-    assert.ok(belt, `벨트 없음: ${o.items.map((i) => i.name)}`);
-    assert.ok(['블랙', '다크 브라운', '브라운', '버건디', '베이지'].includes(belt.colorName));
-    if (shoe.subCategory === '더비슈즈') assert.equal(belt.subCategory, '가죽벨트');
-  }
-  const hot = recommendVirtualOutfits({ temp: 32, feelsLike: 34, precipProb: 10 }, { typeKey: 'summer-light' });
-  for (const o of hot.outfits) {
-    const bottom = o.items.find((i) => i.category === '하의');
-    const shoe = o.items.find((i) => i.category === '신발');
-    const belt = o.items.find((i) => i.category === '액세서리');
-    if (bottom.subCategory === '쇼츠' || shoe.subCategory === '러닝화') {
-      assert.equal(belt, undefined, `어색한 벨트: ${o.items.map((i) => i.name)}`);
+test('가상 추천: 벨트·양말은 추천에서 제외 (사용자 결정)', () => {
+  for (const weather of [{ temp: 0, feelsLike: -2, precipProb: 10 },
+    { temp: 32, feelsLike: 34, precipProb: 10 }]) {
+    const { outfits } = recommendVirtualOutfits(weather, { typeKey: 'autumn-deep' });
+    for (const o of outfits) {
+      assert.ok(!o.items.some((i) => ['가죽벨트', '스웨이드벨트', '양말'].includes(i.subCategory)),
+        o.items.map((i) => i.name).join(','));
+      assert.ok(!o.reasons.some((r) => r.startsWith('벨트:') || r.startsWith('양말:')));
     }
   }
 });
@@ -1500,14 +1492,14 @@ test('옷덕 1~10: 질감/색쌍/순블랙/볼륨/결/신발-바지/양말/여�
   assert.equal(moodOf('퍼티그 팬츠'), '빈티지');
 });
 
-test('옷덕 추천: 신규 소분류·양말·토트백 포함, 포인트 1개 유지', () => {
+test('옷덕 추천: 신규 소분류·토트백 포함, 양말 제외, 포인트 1개 유지', () => {
   const { outfits } = recommendVirtualOutfits(
     { temp: 12, feelsLike: 11, precipProb: 10, humidity: 40 },
     { typeKey: 'autumn-deep', gender: 'male', ageGroup: '30s' }, { limit: 12 });
   for (const o of outfits) {
     const accents = new Set(o.items.filter((i) => isAccentItem(i)).map((i) => i.colorName));
     assert.ok(accents.size <= 1, `accents ${[...accents]}`);
-    assert.ok(o.items.some((i) => i.subCategory === '양말'));
+    assert.ok(!o.items.some((i) => i.subCategory === '양말'));
     assert.ok(o.items.some((i) => i.subCategory === '토트백'));
     assert.ok(o.items.some((i) => textureOf(i) >= 2), 'texture present');
   }
@@ -1660,15 +1652,48 @@ test('실루엣 보기: 입은 형태 템플릿 8종 + 토글 배선', async () 
   }
 });
 
-test('실루엣 라벨: 종류/색상 + 지시선, 전 슬롯 라벨 클래스', () => {
+test('실루엣: 라벨·지시선 없음 (아이템명/색상은 아이템 보기에서 확인)', () => {
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
-  assert.match(app, /sil-label \$\{cls\}/);
-  assert.match(app, /<strong>\$\{esc\(item\.subCategory\)\}<\/strong><span>\$\{esc\(item\.colorName\)\}<\/span>/);
-  for (const cls of ['label-outer','label-mid','label-inner','label-top','label-bottom','label-scarf','label-belt','label-tote','label-socks','label-shoes']) {
-    assert.ok(app.includes(cls) && css.includes('.'+cls), cls);
+  assert.ok(!app.includes('sil-label'));
+  assert.ok(!css.includes('.sil-label'));
+  assert.ok(!css.includes('.label-'));
+});
+
+test('실루엣 품목 감사: 62종 전수 매핑 + 신발·패턴·베스트·라벨·스와이프', async () => {
+  const { TAXONOMY, silhouetteVariant, SILHOUETTE_AUDIT_SUBS } = await import('../engine.js');
+  const allSubs = Object.values(TAXONOMY).flatMap((m) => Object.values(m).flat());
+  assert.equal(allSubs.length, 62);
+  assert.deepEqual([...SILHOUETTE_AUDIT_SUBS].sort(), [...allSubs].sort());
+  // 신발 8종·머플러 3종·벨트 2종·토트·양말은 실사 사진 교체로 형태 정확
+  for (const sub of ['더비슈즈','로퍼','레더 스니커즈','캔버스 스니커즈','러닝화',
+    '첼시부츠','워커부츠','샌들','니트 머플러','울 머플러','체크 머플러',
+    '가죽벨트','스웨이드벨트','토트백','양말']) {
+    assert.equal(silhouetteVariant(sub).photo, true, sub);
   }
-  assert.match(css, /\.sil-label::after/);
+  // 패턴 품목
+  assert.equal(silhouetteVariant('체크셔츠').pattern, 'check');
+  assert.equal(silhouetteVariant('플란넬 셔츠').pattern, 'check');
+  assert.equal(silhouetteVariant('스트라이프 셔츠').pattern, 'stripe');
+  assert.equal(silhouetteVariant('코듀로이 팬츠').pattern, 'ribs');
+  assert.equal(silhouetteVariant('청자켓').pattern, 'stitch');
+  // 길이·폭·소매 변형
+  assert.equal(silhouetteVariant('롱패딩').variant, 'long');
+  assert.equal(silhouetteVariant('베스트').variant, 'vest');
+  assert.equal(silhouetteVariant('슬림 데님').variant, 'slim');
+  assert.equal(silhouetteVariant('블레이저').kind, 'coat');
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  assert.match(app, /accPhoto\(shoes, 'sil-acc-shoes'\)/);
+  assert.match(app, /accPhoto\(scarf, 'sil-acc-scarf'\)/);
+  assert.match(app, /silPatternDef/);
+  assert.match(css, /\.sil-mid\.sil-var-vest \{ clip-path: inset\(0 33% 0 33%\); \}/);
+  // 스와이프: 이미지 드래그 차단 + 전 카드 공통 실루엣 모드 유지
+  assert.match(css, /\.outfit-silhouette \{[^}]*touch-action: pan-x pan-y/);
+  assert.match(css, /\.outfit-silhouette svg[^{]*\{[^}]*pointer-events: none/);
+  assert.match(app, /let silhouetteMode = false/);
+  assert.match(app, /silhouetteMode = !silhouetteMode/);
+  assert.match(app, /querySelectorAll\('\.outfit-card'\)\.forEach/);
 });
 
 test('호호시 1: 유채색 계열 수 제한 + 작은 슬롯 신규 계열 차단', async () => {

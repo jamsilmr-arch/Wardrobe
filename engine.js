@@ -1829,6 +1829,71 @@ export function metadataOf(itemOrSub, weather = null) {
   return meta;
 }
 
+/**
+ * 실루엣 보기 품목별 변형 감사표 (소분류 62종 전수).
+ * 템플릿은 성별×아우터 종류 8종뿐이라, 품목 형태 구분은 아래로 보완한다.
+ * - photo: 액세서리 슬롯(신발·머플러·벨트·토트·양말)은 실사 대표 사진으로
+ *   교체해 형태·패턴이 품목 그대로 보인다 (워커부츠≠첼시, 체크 머플러 등).
+ * - pattern: 체크/스트라이프/코듀로이 골/데님 스티치를 레이어 마스크 안에
+ *   패턴 오버레이로 그린다.
+ * - variant: 길이·폭 변형 클래스 (롱패딩 길게, 슬림 하의 좁게 등).
+ * - neckline: 이너 목선 오버레이 (터틀/모크/브이/후드/칼라/헨리).
+ * kind는 아우터일 때 쓸 템플릿 종류. exact=false인 품목은 대표 형태 근사다.
+ */
+const SILHOUETTE_VARIANTS = {
+  // 아우터 15: 코트 5종은 코트 템플릿(더블/싱글 단추·트렌치 벨트는 근사),
+  // 자켓 8종은 워크자켓형 템플릿(블루종·항공·바람막이·해링턴은 짧게),
+  // 패딩은 숏/롱 길이 변형, 블레이저는 짧은 코트(라펠), 가디건은 자켓+골 패턴.
+  '트렌치코트': { kind: 'coat' }, '발마칸코트': { kind: 'coat' },
+  '싱글코트': { kind: 'coat' }, '더블코트': { kind: 'coat' },
+  '오버코트': { kind: 'coat', variant: 'wide' },
+  '블루종': { kind: 'jacket', variant: 'short' },
+  '청자켓': { kind: 'jacket', pattern: 'stitch' },
+  '가죽자켓': { kind: 'jacket', variant: 'sheen' },
+  '블레이저': { kind: 'coat', variant: 'blazer' },
+  '워크자켓': { kind: 'jacket' },
+  '해링턴 자켓': { kind: 'jacket', variant: 'short' },
+  '숏패딩': { kind: 'padding' }, '롱패딩': { kind: 'padding', variant: 'long' },
+  '바람막이': { kind: 'jacket', variant: 'short' },
+  '항공점퍼': { kind: 'jacket', variant: 'short' },
+  '가디건': { pattern: 'ribs', variant: 'cardigan' },
+  // 상의 21: 이너/미드 레이어 + 목선·패턴 구분. 반팔/긴팔 소매 길이는
+  // 아우터 없는 템플릿(반팔) 기준 근사이며 긴팔 소매는 구분되지 않는다.
+  '터틀넥': { neckline: 'turtle' }, '모크넥': { neckline: 'mock' },
+  '라운드넥 니트': {}, '브이넥 니트': { neckline: 'vneck' },
+  '피케/니트 폴로': { neckline: 'collar' },
+  '옥스포드셔츠': { neckline: 'collar' }, '데님셔츠': { neckline: 'collar', pattern: 'stitch' },
+  '체크셔츠': { neckline: 'collar', pattern: 'check' },
+  '반팔셔츠': { neckline: 'collar' }, '드레스/솔리드 셔츠': { neckline: 'collar' },
+  '플란넬 셔츠': { neckline: 'collar', pattern: 'check' },
+  '반팔티': {}, '긴팔티': {}, '헨리넥': { neckline: 'henley' },
+  '맨투맨': {}, '후드티': { neckline: 'hood' },
+  '베스트': { variant: 'vest' }, '니트티': {},
+  '스트라이프 셔츠': { neckline: 'collar', pattern: 'stripe' },
+  '린넨셔츠': { neckline: 'collar' },
+  // 하의 11: 와이드형 템플릿 + 폭 변형, 쇼츠는 클립, 패턴 구분.
+  '와이드 슬랙스': { variant: 'wide' }, '테이퍼드 슬랙스': { variant: 'slim' },
+  '스트레이트 슬랙스': {}, '스트레이트 데님': { pattern: 'stitch' },
+  '와이드 데님': { variant: 'wide', pattern: 'stitch' },
+  '슬림 데님': { variant: 'slim', pattern: 'stitch' },
+  '플레어 데님': { variant: 'flare', pattern: 'stitch' },
+  '치노팬츠': {}, '쇼츠': { variant: 'shorts' },
+  '코듀로이 팬츠': { pattern: 'ribs' }, '퍼티그 팬츠': { variant: 'wide' },
+  // 머플러 3 · 신발 8 · 액세서리 4: 실사 사진 교체로 형태 정확.
+  '니트 머플러': { photo: true }, '울 머플러': { photo: true },
+  '체크 머플러': { photo: true, pattern: 'check' },
+  '더비슈즈': { photo: true }, '로퍼': { photo: true },
+  '레더 스니커즈': { photo: true }, '캔버스 스니커즈': { photo: true },
+  '러닝화': { photo: true }, '첼시부츠': { photo: true },
+  '워커부츠': { photo: true }, '샌들': { photo: true },
+  '가죽벨트': { photo: true }, '스웨이드벨트': { photo: true },
+  '토트백': { photo: true }, '양말': { photo: true },
+};
+export function silhouetteVariant(subCategory) {
+  return SILHOUETTE_VARIANTS[subCategory] || {};
+}
+export const SILHOUETTE_AUDIT_SUBS = Object.keys(SILHOUETTE_VARIANTS);
+
 /** HSL of a hex color: h 0~360, s/l 0~1. */
 export function hexToHsl(hex) {
   const rgb = hexToRgb(hex);
@@ -2271,10 +2336,10 @@ export function outfitTips(items, tpo = null) {
     const b = subOf(bottom), sh = subOf(shoe);
     if (['와이드 데님', '퍼티그 팬츠', '코듀로이 팬츠', '치노팬츠'].includes(b)
       && ['로퍼', '더비슈즈', '워커부츠', '첼시부츠', '캔버스 스니커즈'].includes(sh)) {
-      return ['팁: 바지 롤업 1번으로 양말 노출'];
+      return ['팁: 바지 롤업 1번으로 발목 노출'];
     }
     if (b === '쇼츠' && ['로퍼', '샌들'].includes(sh)) {
-      return ['팁: 장목 양말로 하단부 완성'];
+      return ['팁: 바지 기장은 신발 위로 떨어지게'];
     }
   }
   if (tpo === 'work') return ['팁: 상의 넣어입기로 단정하게'];
@@ -3892,54 +3957,10 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
       items.push(shoePick.item);
       reasons.push(`신발: ${shoePick.item.name}${shoePick.reasons.length ? ` — ${shoePick.reasons.join(', ')}` : ''}`);
     }
-    // Belt linked to the shoe tone; omitted for shorts / running shoes.
-    let belt = null;
-    const bottomSub = c.bottom.item.subCategory;
-    const shoeSub = shoePick?.item.subCategory;
-    if (bottomSub !== '쇼츠' && shoeSub !== '러닝화' && slots['액세서리']?.length) {
-      let best = null;
-      for (const cand of slots['액세서리']) {
-        let score = 0;
-        if (shoePick && cand.colorName === shoePick.item.colorName) score += 8;
-        else if (shoePick && sameToneFamily(cand.colorName, shoePick.item.colorName)) score += 4;
-        if (sameToneFamily(cand.colorName, (c.outer?.item || c.top.item).colorName)) score += 2;
-        if (shoeSub === '더비슈즈' || shoeSub === '로퍼' || shoeSub?.includes('부츠')) {
-          score += cand.subCategory === '가죽벨트' ? 3 : -2;
-        }
-        if (shoeSub === '캔버스 스니커즈' || shoeSub === '레더 스니커즈') {
-          score += cand.subCategory === '스웨이드벨트' ? 2 : 0;
-        }
-        if (isAccentItem(cand)) {
-          const existing = new Set([...scoredItems, shoePick?.item].filter(Boolean)
-            .filter((i) => isAccentItem(i)).map((i) => i.colorName));
-          if (existing.size && !existing.has(cand.colorName)) score -= 10;
-          else if (existing.has(cand.colorName)) score -= 4;
-        }
-        score += ageItemPoints(cand, profile.ageGroup);
-        score += genderItemPoints(cand, profile.gender);
-        score += brightnessItemPoints(cand, profile.brightness);
-        score += tpoItemPoints(cand, tpo);
-        score += rainItemPoints(cand, weather) * 1.5;
-        const beltCore = [...scoredItems, shoePick?.item].filter(Boolean);
-        score += (colorStructureAdjustment([...beltCore, cand], tpo).points
-          - colorStructureAdjustment(beltCore, tpo).points) * 0.8;
-        score += (oatduckAdjustment([...beltCore, cand], weather, { tpo, typeKey }).points
-          - oatduckAdjustment(beltCore, weather, { tpo, typeKey }).points) * 0.8;
-        score += (monqueAdjustment([...beltCore, cand], { typeKey, bodyAnswers: profile.bodyAnswers }).points
-          - monqueAdjustment(beltCore, { typeKey, bodyAnswers: profile.bodyAnswers }).points) * 0.8;
-        score += hohosiAttachDelta(beltCore, cand, weather, { shapeAnswers: profile.shapeAnswers }) * 1.4;
-        score -= (usedBelt.get(cand.id) || 0) * 3;
-        score -= Math.min(itemUse[cand.id] || 0, 3);
-        if (!best || score > best.score) best = { item: cand, score };
-      }
-      belt = best?.item || null;
-      if (belt) {
-        usedBelt.set(belt.id, (usedBelt.get(belt.id) || 0) + 1);
-        items.push(belt);
-        reasons.push(`벨트: ${belt.name} (신발 톤 연동)`);
-      }
-    }
-    // Tote bag (결 통일 소품) + socks (아우터 매칭/에코) attachment.
+    // 벨트·양말은 사용자 결정으로 추천에서 제외 (2026-12-25).
+    // 관련 점수 규칙(샌드위치 벨트, 양말 에코)은 아이템이 없어 비활성 상태로
+    // 남겨 둔다. 위시리스트/블랙리스트의 벨트·양말 항목은 그대로 동작한다.
+    // Tote bag (결 통일 소품) attachment.
     let bag = null;
     if (slots['가방']?.length) {
       let best = null;
@@ -3958,28 +3979,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
         reasons.push(`가방: ${bag.name}`);
       }
     }
-    let socks = null;
-    if (slots['양말']?.length) {
-      let best = null;
-      for (const cand of slots['양말']) {
-        let score = attachScore(cand, items, '양말', usedSocks)
-          - (usedSockColor.get(cand.colorName) || 0) * 6;
-        const anchor = c.outer?.item || c.top.item;
-        if (sameToneFamily(cand.colorName, anchor.colorName)) score += 4;
-        if (shoePick && cand.colorName === shoePick.item.colorName) score += 2;
-        if (shoeSub === '러닝화' && cand.colorName === '화이트') score += 4;
-        if (!best || score > best.score) best = { item: cand, score };
-      }
-      socks = best?.item || null;
-      if (socks) {
-        usedSocks.set(socks.id, (usedSocks.get(socks.id) || 0) + 1);
-        usedSockColor.set(socks.colorName, (usedSockColor.get(socks.colorName) || 0) + 1);
-        items.push(socks);
-        reasons.push(`양말: ${socks.name}`);
-      }
-    }
     if (c.preferredMood) reasons.push(`중심 스타일(${c.preferredMood}) 축 룩`);
-    if (socks) reasons.push(sockAdvice(items));
     reasons.push(...outfitTips(items, tpo));
     const rules = outfitRuleAdjustment(items, weather, profile.ageGroup, tpo, profile.gender, profile.brightness, { typeKey, bodyAnswers: profile.bodyAnswers, shapeAnswers: profile.shapeAnswers, wishlist: profile.wishlist });
     reasons.push(...rules.reasons);
@@ -4003,14 +4003,11 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
       band,
       warmthSum: scored.warmthSum,
       shoe: shoePick,
-      belt,
       bag,
-      socks,
       mid,
       pointColors: [...new Set(items.filter((i) => isAccentItem(i)).map((i) => i.colorName))],
       pointSlot: pointSlotFinal
         || (shoePick && isAccentItem(shoePick.item) ? '신발' : null)
-        || (belt && isAccentItem(belt) ? '액세서리' : null),
     };
   });
   outfits.sort((a, b) => b.total - a.total);

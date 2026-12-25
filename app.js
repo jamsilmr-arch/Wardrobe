@@ -8,23 +8,23 @@ import {
   BODY_SURVEY, normalizeBodyAnswers, diagnoseBodyType,
   SHAPE_SURVEY, normalizeShapeAnswers,
   attributeRanking, metalPatternAdvice, worstColors,
-  normalizeSecondTypeKey, attributeAxisAdvice,
-} from './engine.js?v=61';
+  normalizeSecondTypeKey, attributeAxisAdvice, silhouetteVariant,
+} from './engine.js?v=62';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=4';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
   TEXTURE_LABELS, FINISH_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
-} from './hair.js?v=61';
-import { HAIR_PHOTOS } from './hair-photos.js?v=61';
+} from './hair.js?v=62';
+import { HAIR_PHOTOS } from './hair-photos.js?v=62';
 import {
   BEAUTY_CONCERNS, BEAUTY_SURVEY, BEAUTY_AVOID_INGREDIENTS, INGREDIENT_TAG_LABELS,
   normalizeBeautyProfile, beautyAnsweredCount,
   recommendBeauty, PRICE_RANGES, hospitalSearchLinks, HOSPITAL_CHECKLIST,
-} from './beauty.js?v=61';
-import { mergeSyncData, decideSync } from './sync.js?v=61';
-import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=61';
+} from './beauty.js?v=62';
+import { mergeSyncData, decideSync } from './sync.js?v=62';
+import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=62';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -169,6 +169,22 @@ function tintMatrix(hex) {
   return rows.join(' ');
 }
 let silFilterSeq = 0;
+let silhouetteMode = false; // 전 카드 공통: 스와이프해도 실루엣 보기 유지
+function silPatternDef(pattern, id) {
+  const dark = 'rgba(20,16,12,0.38)';
+  const light = 'rgba(255,255,255,0.30)';
+  if (pattern === 'check') return `<pattern id="${id}" width="38" height="38" patternUnits="userSpaceOnUse">
+    <rect width="38" height="38" fill="none"/><path d="M0 9H38M0 28H38" stroke="${dark}" stroke-width="7"/>
+    <path d="M9 0V38M28 0V38" stroke="${dark}" stroke-width="7"/>
+    <path d="M0 18H38M18 0V38" stroke="${light}" stroke-width="2"/></pattern>`;
+  if (pattern === 'stripe') return `<pattern id="${id}" width="20" height="20" patternUnits="userSpaceOnUse">
+    <rect x="3" width="5" height="20" fill="${dark}"/><rect x="13" width="2" height="20" fill="${light}"/></pattern>`;
+  if (pattern === 'ribs') return `<pattern id="${id}" width="7" height="7" patternUnits="userSpaceOnUse">
+    <rect x="1" width="2" height="7" fill="rgba(20,16,12,0.22)"/></pattern>`;
+  if (pattern === 'stitch') return `<pattern id="${id}" width="26" height="26" patternUnits="userSpaceOnUse">
+    <path d="M6 0V26" stroke="rgba(217,164,65,0.55)" stroke-width="2" stroke-dasharray="5 4"/></pattern>`;
+  return '';
+}
 function silhouetteHtml(items) {
   const byCat = (cat) => items.filter((i) => i.category === cat);
   const outer = byCat('아우터')[0];
@@ -177,47 +193,75 @@ function silhouetteHtml(items) {
   const scarf = byCat('목도리')[0];
   const shoes = byCat('신발')[0];
   const acc = byCat('액세서리');
-  const belt = acc.find((i) => i.subCategory.includes('벨트'));
+  // 벨트·양말은 추천·실루엣에서 제외 (옛 저장 조합에 있어도 표시하지 않음)
   const tote = acc.find((i) => i.subCategory === '토트백');
-  const socks = acc.find((i) => i.subCategory === '양말');
-  const mid = tops.length > 1 ? tops[0] : null;
-  const inner = tops.length > 1 ? tops[1] : tops[0];
-  const kind = !outer ? 'none'
-    : ['숏패딩', '롱패딩'].includes(outer.subCategory) ? 'padding'
-    : ['트렌치코트', '발마칸코트', '싱글코트', '더블코트', '오버코트'].includes(outer.subCategory) ? 'coat'
-    : 'jacket';
+  // 가디건·베스트 단독 상의는 미드레이어로 취급해 소매/패널 형태를 살린다.
+  let mid = tops.length > 1 ? tops[0] : null;
+  let inner = tops.length > 1 ? tops[1] : tops[0];
+  if (!mid && inner && ['가디건', '베스트'].includes(inner.subCategory)) {
+    mid = inner; inner = null;
+  }
+  const kind = outer ? (silhouetteVariant(outer.subCategory).kind || 'jacket')
+    : mid ? 'jacket' : 'none';
   const tpl = SILHOUETTE_TEMPLATES[`${profile.gender}-${kind}`]
     || SILHOUETTE_TEMPLATES['male-coat'];
   const shorts = bottom && bottom.subCategory === '쇼츠';
   const layer = (slot, item, cls) => {
     const src = tpl.layers[slot];
     if (!item || !src) return '';
+    const v = silhouetteVariant(item.subCategory);
     const id = `sil-${++silFilterSeq}`;
-    return `<svg class="sil-tpl-layer ${cls}" viewBox="0 0 ${tpl.width} ${tpl.height}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><filter id="${id}" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%"><feColorMatrix type="matrix" values="${tintMatrix(item.hex)}"/></filter></defs><image href="${src}" width="${tpl.width}" height="${tpl.height}" filter="url(#${id})"/></svg>`;
+    const patId = `silpat-${silFilterSeq}`;
+    const maskId = `silmask-${silFilterSeq}`;
+    const pattern = v.pattern && slot !== 'scarf' ? silPatternDef(v.pattern, patId) : '';
+    const variantCls = v.variant ? ` sil-var-${v.variant}` : '';
+    return `<svg class="sil-tpl-layer ${cls}${variantCls}" viewBox="0 0 ${tpl.width} ${tpl.height}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" draggable="false"><defs><filter id="${id}" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%"><feColorMatrix type="matrix" values="${tintMatrix(item.hex)}"/></filter>${pattern}<mask id="${maskId}" mask-type="alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="${tpl.width}" height="${tpl.height}"><image href="${src}" width="${tpl.width}" height="${tpl.height}"/></mask></defs><image href="${src}" width="${tpl.width}" height="${tpl.height}" filter="url(#${id})" draggable="false"/>${pattern ? `<rect width="${tpl.width}" height="${tpl.height}" fill="url(#${patId})" mask="url(#${maskId})"/>` : ''}</svg>`;
   };
-  const label = (item, cls) => item
-    ? `<div class="sil-label ${cls}"><strong>${esc(item.subCategory)}</strong><span>${esc(item.colorName)}</span></div>` : '';
-  // 미드레이어가 없으면 미드 영역을 이너 색으로 채워 빈틈을 없앤다.
-  const midItem = mid || (outer ? inner : null);
+  // 액세서리·신발·머플러는 실사 대표 사진으로 교체: 워커부츠/첼시,
+  // 체크 머플러, 벨트 형태가 아이템 보기와 같은 형태로 보인다.
+  const accPhoto = (item, cls) => {
+    if (!item) return '';
+    const photo = garmentPhotoSvg(item, item.hex, GARMENT_PHOTOS[profile.gender]);
+    return photo ? `<div class="sil-acc-photo ${cls}" aria-hidden="true">${photo}</div>`
+      : layer(cls.replace('sil-acc-', ''), item, cls);
+  };
+  const neckline = () => {
+    if (!inner) return '';
+    const type = silhouetteVariant(inner.subCategory).neckline;
+    if (!type) return '';
+    const c = esc(inner.hex);
+    const shapes = {
+      turtle: `<rect x="34" y="2" width="32" height="26" rx="5" fill="${c}" stroke="rgba(0,0,0,0.3)"/>`,
+      mock: `<rect x="36" y="8" width="28" height="15" rx="5" fill="${c}" stroke="rgba(0,0,0,0.3)"/>`,
+      vneck: `<path d="M28 2 L50 40 L72 2 L62 2 L50 26 L38 2 Z" fill="#e9dfcd" stroke="rgba(0,0,0,0.25)"/>`,
+      hood: `<path d="M22 30 Q50 -8 78 30 L66 34 Q50 8 34 34 Z" fill="${c}" stroke="rgba(0,0,0,0.3)"/>`,
+      collar: `<path d="M30 4 L50 24 L42 30 L28 12 Z M70 4 L50 24 L58 30 L72 12 Z" fill="${c}" stroke="rgba(0,0,0,0.35)"/>`,
+      henley: `<path d="M50 6 V34" stroke="rgba(0,0,0,0.4)" stroke-width="3"/><circle cx="50" cy="14" r="2.4" fill="rgba(0,0,0,0.45)"/><circle cx="50" cy="24" r="2.4" fill="rgba(0,0,0,0.45)"/>`,
+    };
+    return `<svg class="sil-neckline" viewBox="0 0 100 40" aria-hidden="true" draggable="false">${shapes[type] || ''}</svg>`;
+  };
+  const bottomDetail = () => {
+    if (!bottom) return '';
+    const sub = bottom.subCategory;
+    if (sub === '퍼티그 팬츠') return `<svg class="sil-bottom-detail" viewBox="0 0 100 100" aria-hidden="true" draggable="false"><rect x="6" y="18" width="30" height="34" rx="4" fill="none" stroke="rgba(0,0,0,0.4)" stroke-width="2.5"/><rect x="64" y="18" width="30" height="34" rx="4" fill="none" stroke="rgba(0,0,0,0.4)" stroke-width="2.5"/><path d="M6 30H36M64 30H94" stroke="rgba(0,0,0,0.4)" stroke-width="2.5"/></svg>`;
+    if (sub.includes('슬랙스')) return `<svg class="sil-bottom-detail" viewBox="0 0 100 100" aria-hidden="true" draggable="false"><path d="M28 4V96M72 4V96" stroke="rgba(255,255,255,0.28)" stroke-width="2"/></svg>`;
+    return '';
+  };
+  // 미드레이어가 없으면 미드 패널을 채우지 않고 이너를 넓혀 빈틈을 없앤다.
+  // (패널 채움은 브이넥 니트가 집업처럼 보이는 원인이었다.)
+  const midItem = mid;
+  const innerItem = inner || mid;
+  const innerCls = (outer || mid) ? (mid ? 'sil-inner' : 'sil-inner sil-inner-wide') : 'sil-top';
   return `<div class="outfit-silhouette${outer ? ' has-outer' : ''}${shorts ? ' has-shorts' : ''}" role="img" aria-label="조합 전체 실루엣">
     ${layer('bottom', bottom, 'sil-bottom')}
-    ${layer('inner', inner, (outer || mid) ? 'sil-inner' : 'sil-top')}
+    ${layer('inner', innerItem, innerCls)}
+    ${bottomDetail()}
     ${layer('mid', midItem, 'sil-mid')}
     ${layer('outer', outer, 'sil-outer')}
-    ${layer('scarf', scarf, 'sil-scarf')}
-    ${layer('belt', belt, 'sil-belt')}
+    ${neckline()}
+    ${accPhoto(scarf, 'sil-acc-scarf')}
     ${layer('tote', tote, 'sil-tote')}
-    ${layer('socks', socks, 'sil-socks')}
-    ${layer('shoes', shoes, 'sil-shoes')}
-    ${label(outer, 'label-outer')}
-    ${label(mid, 'label-mid')}
-    ${label(inner, (outer || mid) ? 'label-inner' : 'label-top')}
-    ${label(bottom, 'label-bottom')}
-    ${label(scarf, 'label-scarf')}
-    ${label(belt, 'label-belt')}
-    ${label(tote, 'label-tote')}
-    ${label(socks, 'label-socks')}
-    ${label(shoes, 'label-shoes')}
+    ${accPhoto(shoes, 'sil-acc-shoes')}
   </div>`;
 }
 
@@ -346,13 +390,13 @@ function outfitCardHtml(o, idx) {
         <strong>${idx + 1}번째 조합 · ${esc(outfitBand.label)} 구간</strong>
         <span class="outfit-score">${o.total}점</span>
       </div>
-      <div class="outfit-items-wrap">${outfitItemsHtml(o.items, true)}</div>
-      <div class="outfit-silhouette-wrap" hidden>${silhouetteHtml(o.items)}</div>
+      <div class="outfit-items-wrap"${silhouetteMode ? ' hidden' : ''}>${outfitItemsHtml(o.items, true)}</div>
+      <div class="outfit-silhouette-wrap"${silhouetteMode ? '' : ' hidden'}>${silhouetteHtml(o.items)}</div>
       <div class="btn-row outfit-actions">
         <button class="btn primary save-btn" data-idx="${idx}" type="button" ${saved ? 'disabled' : ''}>
           ${saved ? '룩북에 저장됨' : '룩북에 저장'}
         </button>
-        <button class="btn ghost silhouette-toggle" type="button" aria-expanded="false">실루엣 보기</button>
+        <button class="btn ghost silhouette-toggle" type="button" aria-expanded="${silhouetteMode}">${silhouetteMode ? '아이템 보기' : '실루엣 보기'}</button>
         <button class="btn ghost detail-toggle" type="button" aria-expanded="false">점수 상세 보기</button>
       </div>
       <div class="outfit-detail" hidden>
@@ -368,15 +412,16 @@ function outfitCardHtml(o, idx) {
 }
 
 function bindOutfitCard(card) {
-  card.querySelector('.silhouette-toggle').addEventListener('click', (e) => {
-    const btn = e.currentTarget;
-    const sil = card.querySelector('.outfit-silhouette-wrap');
-    const grid = card.querySelector('.outfit-items-wrap');
-    const open = sil.hidden;
-    sil.hidden = !open;
-    grid.hidden = open;
-    btn.setAttribute('aria-expanded', String(open));
-    btn.textContent = open ? '아이템 보기' : '실루엣 보기';
+  card.querySelector('.silhouette-toggle').addEventListener('click', () => {
+    // 전 카드 공통 모드: 스와이프로 넘긴 카드도 실루엣 보기로 유지된다.
+    silhouetteMode = !silhouetteMode;
+    document.querySelectorAll('.outfit-card').forEach((c) => {
+      c.querySelector('.outfit-silhouette-wrap').hidden = !silhouetteMode;
+      c.querySelector('.outfit-items-wrap').hidden = silhouetteMode;
+      const b = c.querySelector('.silhouette-toggle');
+      b.setAttribute('aria-expanded', String(silhouetteMode));
+      b.textContent = silhouetteMode ? '아이템 보기' : '실루엣 보기';
+    });
   });
   card.querySelector('.detail-toggle').addEventListener('click', (e) => {
     const btn = e.currentTarget;
