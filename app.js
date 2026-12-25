@@ -167,6 +167,9 @@ function silhouetteHtml(items) {
   const socks = acc.find((i) => i.subCategory === '양말');
   const layer = (item, cls) => item
     ? `<div class="sil-layer ${cls}" title="${esc(item.name)}">${visualHtml(item)}</div>` : '';
+  // 가이드처럼 종류(위)/색상(아래) 라벨 + 지시선. 브랜드 문구는 없음.
+  const label = (item, cls) => item
+    ? `<div class="sil-label ${cls}"><strong>${esc(item.subCategory)}</strong><span>${esc(item.colorName)}</span></div>` : '';
   const mid = tops.length > 1 ? tops[0] : null;
   const inner = tops.length > 1 ? tops[1] : tops[0];
   const shorts = bottom && bottom.subCategory === '쇼츠';
@@ -180,6 +183,15 @@ function silhouetteHtml(items) {
     ${layer(tote, 'sil-tote')}
     ${layer(socks, 'sil-socks')}
     ${layer(shoes, 'sil-shoes')}
+    ${label(outer, 'label-outer')}
+    ${label(mid, 'label-mid')}
+    ${label(inner, outer ? 'label-inner' : 'label-top')}
+    ${label(bottom, 'label-bottom')}
+    ${label(scarf, 'label-scarf')}
+    ${label(belt, 'label-belt')}
+    ${label(tote, 'label-tote')}
+    ${label(socks, 'label-socks')}
+    ${label(shoes, 'label-shoes')}
   </div>`;
 }
 

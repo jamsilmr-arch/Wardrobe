@@ -1646,3 +1646,14 @@ test('실루엣 보기: 토글 배선 + 가이드 배치 클래스', () => {
   }
   assert.match(css, /\.outfit-silhouette \{[^}]*background: linear-gradient\(160deg, #f4efe6/);
 });
+
+test('실루엣 라벨: 종류/색상 + 지시선, 전 슬롯 라벨 클래스', () => {
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  assert.match(app, /sil-label \$\{cls\}/);
+  assert.match(app, /<strong>\$\{esc\(item\.subCategory\)\}<\/strong><span>\$\{esc\(item\.colorName\)\}<\/span>/);
+  for (const cls of ['label-outer','label-mid','label-inner','label-top','label-bottom','label-scarf','label-belt','label-tote','label-socks','label-shoes']) {
+    assert.ok(app.includes(cls) && css.includes('.'+cls), cls);
+  }
+  assert.match(css, /\.sil-label::after/);
+});

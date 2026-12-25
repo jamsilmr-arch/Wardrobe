@@ -143,6 +143,32 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
 .sil-tote { right: 0%; top: 46%; width: 29%; height: 30%; z-index: 5; }
 .sil-socks { left: 2%; bottom: 1%; width: 17%; height: 20%; z-index: 5; }
 .sil-shoes { right: 1%; bottom: 0%; width: 31%; height: 20%; z-index: 6; }
+/* 가이드식 라벨: 종류(굵게) 아래 색상, 지시선으로 아이템과 연결 */
+.sil-label {
+  position: absolute; z-index: 7; width: 21%; color: #3a3128;
+  font-size: 10px; line-height: 1.3; pointer-events: none;
+}
+.sil-label strong { display: block; font-size: 11px; font-weight: 700; word-break: keep-all; }
+.sil-label span { display: block; color: #7a6c58; word-break: keep-all; }
+.sil-label::after {
+  content: ''; position: absolute; top: 7px; height: 1px;
+  width: var(--line, 14px); background: #9a8a70;
+}
+.label-outer { left: 1.5%; top: 3%; --line: 22px; }
+.label-mid { left: 1.5%; top: 15%; --line: 30px; }
+.label-top { left: 1.5%; top: 3%; --line: 22px; }
+.label-scarf { left: 1.5%; top: 29%; --line: 10px; }
+.label-bottom { left: 1.5%; top: 60%; --line: 26px; }
+.label-socks { left: 1.5%; top: 72%; --line: 8px; }
+.label-inner, .label-belt, .label-tote, .label-shoes { right: 1.5%; text-align: right; }
+.label-inner { top: 3%; --line: 26px; }
+.label-belt { top: 19%; --line: 10px; }
+.label-tote { top: 40%; --line: 10px; }
+.label-shoes { top: 73%; --line: 10px; }
+.label-outer::after, .label-mid::after, .label-top::after,
+.label-scarf::after, .label-bottom::after, .label-socks::after { left: 100%; }
+.label-inner::after, .label-belt::after, .label-tote::after,
+.label-shoes::after { right: 100%; }
 .carousel-indicator {
   display: flex; align-items: center; justify-content: center; gap: 10px;
   margin: 8px 0 2px; min-height: 36px;
