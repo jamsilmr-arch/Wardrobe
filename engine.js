@@ -1635,6 +1635,7 @@ export function scoreShoe(shoe, outfitItems, weather, profile = {}, now = Date.n
     - colorStructureAdjustment(outfitItems, profile.tpo).points) * 0.8;
   score += (oatduckAdjustment([...outfitItems, shoe], weather, profile).points
     - oatduckAdjustment(outfitItems, weather, profile).points) * 0.8;
+  score += hohosiAttachDelta(outfitItems, shoe, weather, profile) * 1.2;
   if (!shoe.lastWornAt) score += 2;
   else {
     const days = (now - new Date(shoe.lastWornAt).getTime()) / 86400000;
@@ -2014,7 +2015,7 @@ export function colorStructureAdjustment(items, tpo = null) {
     }
     points += add('darkGradation', pts < 0 ? '다크 뭉개짐' : '다크 계조', pts);
   }
-  const capped = Math.max(-10, Math.min(5, points));
+  const capped = Math.max(-10, Math.min(4, points));
   details.rawPoints = points;
   details.points = capped;
   return {
@@ -2244,7 +2245,7 @@ export function oatduckAdjustment(items, weather = null, profile = {}) {
     }
     points += add('mutePoint', '뮤트 포인트', pts);
   }
-  const capped = Math.max(-10, Math.min(4, points));
+  const capped = Math.max(-10, Math.min(3, points));
   details.rawPoints = points;
   details.points = capped;
   return {
@@ -2254,22 +2255,400 @@ export function oatduckAdjustment(items, weather = null, profile = {}) {
   };
 }
 
-/** 롤업/양말 팁 문구 (점수 아님). */
-export function outfitTips(items) {
-  const tips = [];
+/** 연출 팁 (호호시 10): 룩당 최대 1개. 점수 아님. */
+export function outfitTips(items, tpo = null) {
   const subOf = (i) => normalizeItemCategory(i).subCategory;
+  const subs = items.map(subOf);
   const bottom = items.find((i) => i.category === '하의');
   const shoe = items.find((i) => i.category === '신발');
+  const shirt = subs.some((x) => x.includes('셔츠'));
+  const knit = subs.some((x) => ['라운드넥 니트', '브이넥 니트', '가디건', '베스트', '니트티'].includes(x));
+  if (shirt && knit) return ['팁: 셔츠 칼라 한쪽만 니트 밖으로 노출'];
+  if (shirt && items.filter((i) => i.category === '상의').length >= 2) {
+    return ['팁: 셔츠 소매를 걷어 레이어 노출'];
+  }
   if (bottom && shoe) {
     const b = subOf(bottom), sh = subOf(shoe);
     if (['와이드 데님', '퍼티그 팬츠', '코듀로이 팬츠', '치노팬츠'].includes(b)
       && ['로퍼', '더비슈즈', '워커부츠', '첼시부츠', '캔버스 스니커즈'].includes(sh)) {
-      tips.push('팁: 바지 롤업 1번으로 양말 노출');
-    } else if (b === '쇼츠' && ['로퍼', '샌들'].includes(sh)) {
-      tips.push('팁: 장목 양말로 하단부 완성');
+      return ['팁: 바지 롤업 1번으로 양말 노출'];
+    }
+    if (b === '쇼츠' && ['로퍼', '샌들'].includes(sh)) {
+      return ['팁: 장목 양말로 하단부 완성'];
     }
   }
-  return tips;
+  if (tpo === 'work') return ['팁: 상의 넣어입기로 단정하게'];
+  if (tpo === 'daily' || tpo === 'date') return ['팁: 상의 빼입기로 자연스럽게'];
+  return [];
+}
+
+/* ---------- 호호시 규칙 1~14 ----------
+ * 톤 관계 우선, 포인트 1개 + 베이스 60~70%, 믹스매치는 이질 요소 1개.
+ * 포인트 2개 완화는 채택하지 않는다 (알록달록 재발 방지).
+ * 총합 캡 -12~+3 (가점은 각 +1로 축소). 기존 레이어와 겹치는 가점은 축소해 인플레이션을 막는다. */
+const SMALL_SLOT_SUBS = new Set(['토트백', '양말', '가죽벨트', '스웨이드벨트']);
+const isSmallSlot = (i) => i.category === '목도리' || i.category === '신발'
+  || SMALL_SLOT_SUBS.has(normalizeItemCategory(i).subCategory);
+/** 유채색 계열. 작은 슬롯의 브라운 가죽류는 뉴트럴 취급, 네이비·카키는 계열로 센다. */
+export function chromaticFamilyOf(item) {
+  const fam = COLOR_FAMILY[item.colorName];
+  if (!fam) return null;
+  if (fam === '브라운' && isSmallSlot(item)) return null;
+  return fam;
+}
+export function chromaticFamilies(items) {
+  return new Set(items.filter(Boolean).map(chromaticFamilyOf).filter(Boolean));
+}
+const PATTERN_SECONDARY = {
+  '체크셔츠': ['브라운', '네이비', '블랙'],
+  '플란넬 셔츠': ['블랙', '브라운', '네이비'],
+  '체크 머플러': ['버건디', '네이비', '브라운'],
+  '스트라이프 셔츠': ['네이비', '화이트', '브라운'],
+};
+export const patternSecondaryColors = (item) =>
+  PATTERN_SECONDARY[normalizeItemCategory(item).subCategory] || [];
+const LENGTH_GRADE = {
+  '롱패딩': 4, '발마칸코트': 3, '싱글코트': 3, '더블코트': 3, '오버코트': 3,
+  '트렌치코트': 3, '가디건': 2, '블레이저': 2, '베스트': 2, '블루종': 2,
+  '청자켓': 2, '가죽자켓': 2, '워크자켓': 2, '해링턴 자켓': 2, '숏패딩': 2,
+  '바람막이': 2, '항공점퍼': 2, '옥스포드셔츠': 2, '데님셔츠': 2,
+  '체크셔츠': 2, '드레스/솔리드 셔츠': 2, '플란넬 셔츠': 2, '스트라이프 셔츠': 2,
+  '린넨셔츠': 2, '반팔셔츠': 2,
+};
+const CLOSED_NECK = new Set(['터틀넥', '모크넥', '드레스/솔리드 셔츠', '옥스포드셔츠']);
+const OPEN_NECK = new Set(['브이넥 니트', '헨리넥', '가디건', '피케/니트 폴로']);
+const DENIM_WASH = { '흑청': 0, '데님': 1, '중청': 2, '빈티지 블루': 3, '연청': 4, '에크루': 5, '화이트': 5 };
+const DENIM_SUBS = new Set(['청자켓', '데님셔츠', '스트레이트 데님', '와이드 데님', '슬림 데님', '플레어 데님']);
+
+/* 12. 체형 보완 설문 (골격 진단과 별개 축). 전부 선택, 다시 누르면 해제. */
+const shapeQ = (key, prompt, options) => ({ key, prompt, options });
+export const SHAPE_SURVEY = [
+  shapeQ('build', '전체 체형은 어떤 편인가요?', [['slim', '마른 편'], ['average', '보통'], ['heavy', '통통한 편']]),
+  shapeQ('upper', '상체는 어떤 편인가요?', [['slim', '얇은 편'], ['average', '보통'], ['heavy', '두꺼운 편']]),
+  shapeQ('lower', '하체는 어떤 편인가요?', [['slim', '얇은 편'], ['average', '보통'], ['heavy', '두꺼운 편']]),
+  shapeQ('height', '키는 어떤 편인가요?', [['short', '작은 편'], ['average', '보통'], ['tall', '큰 편']]),
+  shapeQ('neck', '목은 어떤 편인가요?', [['short', '짧은 편'], ['average', '보통'], ['long', '긴 편']]),
+  shapeQ('shoulder', '어깨는 어떤 편인가요?', [['narrow', '좁은 편'], ['average', '보통'], ['wide', '넓은 편']]),
+];
+export function normalizeShapeAnswers(answers) {
+  const out = {};
+  if (!answers || typeof answers !== 'object') return out;
+  for (const q of SHAPE_SURVEY) {
+    if (q.options.some(([v]) => v === answers[q.key])) out[q.key] = answers[q.key];
+  }
+  return out;
+}
+const DARK_COLORS = new Set(['블랙', '네이비', '차콜', '다크 브라운', '흑청', '데님']);
+const LIGHT_COLORS = new Set(['화이트', '크림', '에크루', '오트밀', '베이지', '연청', '하늘색']);
+/** 체형 보완 아이템 점수. 설문 각 항목이 실제로 점수를 바꾼다. */
+export function shapeItemPoints(item, answers) {
+  const a = normalizeShapeAnswers(answers);
+  if (!Object.keys(a).length) return 0;
+  const sub = normalizeItemCategory(item).subCategory;
+  const cat = item.category;
+  const dark = DARK_COLORS.has(item.colorName);
+  const light = LIGHT_COLORS.has(item.colorName);
+  const wide = ['와이드 슬랙스', '와이드 데님', '플레어 데님', '퍼티그 팬츠'].includes(sub);
+  let pts = 0;
+  if (a.build === 'slim') {
+    if (textureOf(item) >= 2 || ['가디건', '블레이저', '베스트'].includes(sub)) pts += 1;
+    if (dark && cat === '상의') pts -= 1;
+    if (wide) pts += 1;
+  } else if (a.build === 'heavy') {
+    if (dark && ['아우터', '하의'].includes(cat)) pts += 1;
+    if (light && wide) pts -= 1;
+    if (sub === '스트라이프 셔츠') pts += 1;
+  }
+  if (a.upper === 'heavy') {
+    if (dark && ['아우터', '상의'].includes(cat)) pts += 1;
+    if (light && cat === '상의') pts -= 1;
+    if (OPEN_NECK.has(sub)) pts += 1;
+  } else if (a.upper === 'slim') {
+    if (light && cat === '상의') pts += 1;
+    if (['터틀넥', '모크넥', '라운드넥 니트'].includes(sub)) pts += 1;
+  }
+  if (a.lower === 'heavy') {
+    if (dark && cat === '하의') pts += 1;
+    if (light && cat === '하의') pts -= 1;
+    if (isAccentItem(item) && ['아우터', '상의'].includes(cat)) pts += 1;
+  } else if (a.lower === 'slim') {
+    if (wide) pts += 1;
+    if (light && cat === '하의') pts += 1;
+  }
+  if (a.height === 'short') {
+    if (['롱패딩', '오버코트', '발마칸코트'].includes(sub)) pts -= 1;
+    if (['테이퍼드 슬랙스', '스트레이트 슬랙스', '슬림 데님'].includes(sub)) pts += 1;
+    if (item.length === '크롭' || item.length === '레귤러') pts += 0.5;
+  } else if (a.height === 'tall') {
+    if (['롱패딩', '오버코트', '발마칸코트', '트렌치코트'].includes(sub) || wide) pts += 1;
+  }
+  if (a.neck === 'short') {
+    if (['터틀넥', '모크넥'].includes(sub) || cat === '목도리') pts -= 1;
+    if (OPEN_NECK.has(sub)) pts += 1;
+  } else if (a.neck === 'long') {
+    if (['터틀넥', '모크넥'].includes(sub) || cat === '목도리') pts += 1;
+  }
+  if (a.shoulder === 'narrow') {
+    if (['블레이저', '워크자켓', '청자켓', '가죽자켓'].includes(sub)) pts += 1;
+    if (sub === '가디건') pts -= 0.5;
+  } else if (a.shoulder === 'wide') {
+    if (['블레이저', '숏패딩'].includes(sub)) pts -= 1;
+    if (['가디건', '니트티', '라운드넥 니트'].includes(sub)) pts += 0.5;
+  }
+  return pts;
+}
+
+/* 14. 아우터 컬러 공식 템플릿 (겨울 중심). */
+const OUTER_FORMULAS = [
+  { label: '블랙 코트 + 화이트 이너', outer: ['블랙'], outerSubs: ['싱글코트', '더블코트', '오버코트', '발마칸코트'], inner: ['화이트', '크림'] },
+  { label: '크림 코트 톤온톤', outer: ['크림', '오트밀', '베이지'], outerSubs: ['발마칸코트', '오버코트', '싱글코트'], inner: ['크림', '오트밀', '베이지', '브라운'] },
+  { label: '네이비 코트 + 그레이 니트', outer: ['네이비'], outerSubs: ['싱글코트', '더블코트', '오버코트', '발마칸코트'], inner: ['그레이', '차콜'] },
+  { label: '브라운 코트 + 크림 이너', outer: ['브라운', '다크 브라운'], outerSubs: ['발마칸코트', '오버코트', '싱글코트', '트렌치코트'], inner: ['크림', '베이지', '오트밀'] },
+  { label: '카키 워크자켓 + 에크루', outer: ['카키', '올리브'], outerSubs: ['워크자켓', '블루종'], inner: ['에크루', '크림', '화이트'] },
+  { label: '데님자켓 + 화이트 티', outer: ['데님', '빈티지 블루', '중청'], outerSubs: ['청자켓'], inner: ['화이트', '크림'] },
+];
+export function outerFormulaOf(items) {
+  const outer = items.find((i) => i.category === '아우터');
+  const tops = items.filter((i) => i.category === '상의');
+  const inner = tops[tops.length - 1];
+  if (!outer || !inner) return null;
+  const outerSub = normalizeItemCategory(outer).subCategory;
+  return OUTER_FORMULAS.find((f) => f.outer.includes(outer.colorName)
+    && f.outerSubs.includes(outerSub) && f.inner.includes(inner.colorName))?.label || null;
+}
+
+/** 11. 양말 기장·소재·컬러 안내 (점수와 별개 텍스트). */
+export function sockAdvice(items) {
+  const bottom = items.find((i) => i.category === '하의');
+  const sock = items.find((i) => normalizeItemCategory(i).subCategory === '양말');
+  if (!bottom) return null;
+  const bSub = normalizeItemCategory(bottom).subCategory;
+  const material = ['코듀로이 팬츠'].includes(bSub) || bSub.includes('슬랙스')
+    ? '울·골지 소재' : bSub === '쇼츠' ? '장목 양말' : '면·골지 소재';
+  const color = sock && sock.colorName === bottom.colorName
+    ? '바지와 같은 색 톤온톤' : `${bottom.colorName} 바지 톤온톤 1순위`;
+  return `양말: 애매한 기장 제외, ${material}, ${color}`;
+}
+
+/** 13. 위시리스트 기반 중심 스타일(결) 판정. */
+export function preferredMoodOf(wishlist) {
+  const counts = {};
+  for (const w of wishlist || []) {
+    const mood = moodOf(w.subCategory || w);
+    if (mood) counts[mood] = (counts[mood] || 0) + 1;
+  }
+  const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+  return top ? top[0] : null;
+}
+export function outfitMoodOf(items) {
+  const counts = {};
+  for (const i of items.filter((x) => !isSmallSlot(x))) {
+    const mood = moodOf(i);
+    if (mood) counts[mood] = (counts[mood] || 0) + 1;
+  }
+  const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+  return top ? top[0] : null;
+}
+
+/**
+ * 호호시 규칙 1~14 조정. items는 코어만으로도 완성 조합으로도 호출 가능.
+ * profile: { tpo, shapeAnswers, wishlist }
+ */
+export function hohosiAdjustment(items, weather = null, profile = {}) {
+  const list = items.filter(Boolean);
+  const t = weather ? (weather.feelsLike ?? weather.temp) : null;
+  const tpo = profile.tpo || null;
+  const details = {};
+  const parts = [];
+  const add = (key, label, pts) => {
+    details[key] = pts;
+    if (pts) parts.push(`${label} ${pts > 0 ? '+' : ''}${pts}`);
+    return pts;
+  };
+  let points = 0;
+  const subOf = (i) => normalizeItemCategory(i).subCategory;
+  const outer = list.find((i) => i.category === '아우터');
+  const tops = list.filter((i) => i.category === '상의');
+  const top = tops[tops.length - 1] || null;
+  const bottom = list.find((i) => i.category === '하의');
+  const shoe = list.find((i) => i.category === '신발');
+  const families = chromaticFamilies(list);
+  details.chromaticFamilies = families.size;
+
+  // 1. 유채색 계열 수 제한 (전 슬롯, 양말·토트백 포함) + 작은 슬롯 신규 계열 차단.
+  {
+    let pts = families.size >= 4 ? -10 : families.size === 3 ? -6 : 0;
+    const coreFams = chromaticFamilies(list.filter((i) => !isSmallSlot(i)));
+    const smallNew = list.filter((i) => isSmallSlot(i) && chromaticFamilyOf(i)
+      && !coreFams.has(chromaticFamilyOf(i)));
+    details.smallNewFamilies = smallNew.length;
+    pts -= Math.min(smallNew.length * 2, 4);
+    points += add('colorFamilies', pts < 0 ? '유채색 계열 과다' : '유채색 계열 정리', pts);
+  }
+  // 2. 끝점 톤 정리: 다색 룩은 아우터/신발을 어두운 뉴트럴로 마감.
+  {
+    let pts = 0;
+    if (families.size >= 2 && (outer || shoe)) {
+      const endDark = [outer, shoe].filter(Boolean)
+        .some((i) => ['블랙', '네이비', '브라운', '다크 브라운', '그레이', '차콜'].includes(i.colorName));
+      const endVivid = [outer, shoe].filter(Boolean).some((i) => isAccentItem(i));
+      pts = endDark && !endVivid ? 1 : endVivid ? -2 : 0;
+    }
+    points += add('endpoint', pts < 0 ? '끝점 비비드' : '끝점 톤 정리', pts);
+  }
+  // 3. 패턴 보조색 에코.
+  {
+    let pts = 0;
+    const patternItems = list.filter((i) => patternSecondaryColors(i).length);
+    if (patternItems.length) {
+      const secondary = new Set(patternItems.flatMap(patternSecondaryColors));
+      const echoes = list.filter((i) => !patternItems.includes(i) && secondary.has(i.colorName));
+      details.patternEchoes = echoes.length;
+      pts = echoes.length >= 3 ? -2 : echoes.length >= 1 ? 1 : 0;
+    }
+    points += add('patternEcho', pts < 0 ? '패턴 보조색 과잉' : '패턴 보조색 에코', pts);
+  }
+  // 4. 톤인톤: 다른 계열끼리 명도·채도가 맞으면 가점, 명도차 큰 다색은 감점.
+  {
+    let pts = 0;
+    const chroma = list.filter((i) => chromaticFamilyOf(i))
+      .map((i) => ({ fam: chromaticFamilyOf(i), hsl: hexToHsl(i.hex) || { s: 0, l: 0.5 } }));
+    let toneInTone = false;
+    for (let x = 0; x < chroma.length; x++) {
+      for (let y = x + 1; y < chroma.length; y++) {
+        if (chroma[x].fam !== chroma[y].fam
+          && Math.abs(chroma[x].hsl.l - chroma[y].hsl.l) <= 0.12
+          && Math.abs(chroma[x].hsl.s - chroma[y].hsl.s) <= 0.2) toneInTone = true;
+      }
+    }
+    const ls = chroma.map((c) => c.hsl.l);
+    if (toneInTone && families.size >= 2) pts = 1;
+    else if (families.size >= 3 && ls.length && Math.max(...ls) - Math.min(...ls) > 0.45) pts = -2;
+    details.toneInTone = toneInTone;
+    points += add('toneInTone', pts < 0 ? '명도차 큰 다색' : '톤인톤', pts);
+  }
+  // 5. 믹스매치 이질 요소 정확히 1개 가점, 2개 이상 감점.
+  {
+    let pts = 0;
+    const core = list.filter((i) => ['아우터', '상의', '하의', '신발'].includes(i.category));
+    if (core.length >= 3) {
+      const forms = core.map((i) => metadataOf(i, weather).formality_score).sort((a, b) => a - b);
+      const median = forms[Math.floor(forms.length / 2)];
+      const outliers = forms.filter((f) => Math.abs(f - median) >= 2).length;
+      details.mixOutliers = outliers;
+      pts = outliers === 1 ? 1 : outliers >= 2 ? -3 : 0;
+    }
+    points += add('mixMatch', pts < 0 ? '믹스매치 과다' : '믹스매치 1개', pts);
+  }
+  // 6. 레이어 길이 단차.
+  {
+    let pts = 0;
+    const layers = [outer, ...tops].filter(Boolean);
+    if (layers.length >= 2) {
+      const grades = layers.map((i) => LENGTH_GRADE[subOf(i)] || 1);
+      details.layerGrades = grades;
+      pts = new Set(grades).size >= 2 ? 1 : -2;
+    }
+    points += add('layerLength', pts < 0 ? '레이어 길이 동일' : '레이어 길이 단차', pts);
+  }
+  // 7. 넥라인 개폐 × 목적.
+  {
+    let pts = 0;
+    if (top && tpo && tpo !== 'workout') {
+      const sub = subOf(top);
+      if (tpo === 'work') pts = CLOSED_NECK.has(sub) ? 1 : OPEN_NECK.has(sub) ? -1 : 0;
+      else pts = OPEN_NECK.has(sub) ? 1 : CLOSED_NECK.has(sub) ? 0 : 0;
+    }
+    points += add('neckline', pts < 0 ? '넥라인 목적 불일치' : '넥라인 목적 일치', pts);
+  }
+  // 8. 데님 워싱.
+  {
+    let pts = 0;
+    const denims = list.filter((i) => DENIM_SUBS.has(subOf(i)) && DENIM_WASH[i.colorName] != null);
+    if (denims.length >= 2) {
+      const washes = denims.map((i) => DENIM_WASH[i.colorName]);
+      const diff = Math.max(...washes) - Math.min(...washes);
+      details.denimWashDiff = diff;
+      pts += diff <= 1 ? 1 : -3;
+    }
+    if (bottom && DENIM_SUBS.has(subOf(bottom))) {
+      const wash = DENIM_WASH[bottom.colorName];
+      if (tpo === 'work' && wash != null && wash <= 1) pts += 1;
+      if (t != null && t >= 25 && wash != null && wash >= 4) pts += 1;
+    }
+    points += add('denimWash', pts < 0 ? '데님 워싱차' : '데님 워싱 정리', pts);
+  }
+  // 9. 여름 변주 축 최소 1개 (컬러/패턴/텍스처/실루엣/액세서리).
+  {
+    let pts = 0;
+    if (t != null && t >= 25 && !outer) {
+      const axes = [
+        list.some((i) => isAccentItem(i)),
+        list.some((i) => ['Check', 'Stripe'].includes(metadataOf(i, weather).pattern_type)),
+        list.some((i) => textureOf(i) >= 2),
+        bottom && ['와이드 슬랙스', '와이드 데님', '플레어 데님', '쇼츠'].includes(subOf(bottom)),
+        list.some((i) => subOf(i) === '토트백' && chromaticFamilyOf(i)),
+      ].filter(Boolean).length;
+      details.summerAxes = axes;
+      pts = axes === 0 ? -3 : axes <= 2 ? 1 : -3;
+    }
+    points += add('summerVariation', pts < 0 ? '여름 변주 부족/과다' : '여름 변주 1축', pts);
+  }
+  // 11. 양말: 바지 톤온톤 1순위, 신규 유채색은 규칙 1에서 이미 감점.
+  {
+    let pts = 0;
+    const sock = list.find((i) => subOf(i) === '양말');
+    if (sock && bottom) {
+      if (sock.colorName === bottom.colorName
+        || sameToneFamily(sock.colorName, bottom.colorName)) pts = 1;
+      else if (shoe && sameToneFamily(sock.colorName, shoe.colorName)) pts = 0;
+      details.sockAdvice = sockAdvice(list);
+    }
+    points += add('socks', '양말 바지 톤온톤', pts);
+  }
+  // 12. 체형 보완 세트.
+  {
+    const raw = list.reduce((s, i) => s + shapeItemPoints(i, profile.shapeAnswers), 0);
+    const pts = Math.max(-4, Math.min(4, Math.round(raw)));
+    points += add('shape', pts < 0 ? '체형 보완 불일치' : '체형 보완', pts);
+  }
+  // 14. 아우터 컬러 공식 템플릿.
+  {
+    const formula = outerFormulaOf(list);
+    details.formulaLabel = formula;
+    points += add('formula', formula ? `공식 룩(${formula})` : '공식 룩', formula ? 1 : 0);
+  }
+  const capped = Math.max(-12, Math.min(3, points));
+  details.rawPoints = points;
+  details.points = capped;
+  return {
+    points: capped,
+    reasons: parts.length ? [`호호시 룰: ${parts.join(' · ')}`] : [],
+    details,
+  };
+}
+
+/** 부착 슬롯용 빠른 델타 (전체 재계산 대신 계열 수·끝점·양말·체형만). */
+export function hohosiAttachDelta(coreItems, cand, weather = null, profile = {}) {
+  const before = chromaticFamilies(coreItems);
+  const after = chromaticFamilies([...coreItems, cand]);
+  const famPenalty = (n) => (n >= 4 ? -10 : n === 3 ? -6 : 0);
+  let delta = famPenalty(after.size) - famPenalty(before.size);
+  const coreFams = chromaticFamilies(coreItems.filter((i) => !isSmallSlot(i)));
+  if (isSmallSlot(cand) && chromaticFamilyOf(cand) && !coreFams.has(chromaticFamilyOf(cand))) delta -= 2;
+  if (cand.category === '신발' && after.size >= 2) {
+    if (['블랙', '네이비', '브라운', '다크 브라운', '그레이', '차콜'].includes(cand.colorName)
+      && !isAccentItem(cand)) delta += 1;
+    if (isAccentItem(cand)) delta -= 2;
+  }
+  const sub = normalizeItemCategory(cand).subCategory;
+  if (sub === '양말') {
+    const bottom = coreItems.find((i) => i.category === '하의');
+    if (bottom && (cand.colorName === bottom.colorName
+      || sameToneFamily(cand.colorName, bottom.colorName))) delta += 1;
+  }
+  delta += Math.max(-2, Math.min(2, shapeItemPoints(cand, profile.shapeAnswers)));
+  return delta;
 }
 
 /* ---------- 몽끄컬러랩 기반: 골격 진단 · 속성 순위 · 금속/패턴 · 워스트 ----------
@@ -2632,6 +3011,13 @@ export function outfitRuleAdjustment(items, weather = null, ageGroup = null, tpo
   details.monque = monque.details;
   points += monque.points;
   reasons.push(...monque.reasons);
+  const hohosi = hohosiAdjustment(items, weather, {
+    tpo, shapeAnswers: opts.shapeAnswers, wishlist: opts.wishlist,
+  });
+  details.hohosiPoints = hohosi.points;
+  details.hohosi = hohosi.details;
+  points += hohosi.points;
+  reasons.push(...hohosi.reasons);
   details.points = points;
   return { points, reasons, details };
 }
@@ -3078,6 +3464,11 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
     toneAdj: baseToneAdj(item.colorName, typeKey),
     tex: textureOf(item),
     bodyPts: bodyItemPoints(item, bodyDiagnosis),
+    shapePts: shapeItemPoints(item, profile.shapeAnswers),
+    chromaFam: chromaticFamilyOf(item),
+    neckPts: tpo === 'work' ? (CLOSED_NECK.has(item.subCategory) ? 1 : OPEN_NECK.has(item.subCategory) ? -1 : 0)
+      : (tpo && tpo !== 'workout' && OPEN_NECK.has(item.subCategory) ? 1 : 0),
+    denimWash: DENIM_SUBS.has(item.subCategory) ? (DENIM_WASH[item.colorName] ?? -1) : -1,
     worstFace: ['아우터', '상의', '목도리'].includes(item.category)
       && isWorstColorItem(item, typeKey) ? 1 : 0,
     patternPts: ['Check', 'Stripe'].includes(item.pattern_type)
@@ -3212,7 +3603,34 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
     if (famCount > 3) pts -= 3;
     // 10 mute point
     if (accentCount && mute && !vividType) pts += 2;
-    return Math.max(-10, Math.min(4, pts));
+    return Math.max(-10, Math.min(3, pts));
+  };
+  // Fast core equivalent of hohosiAdjustment (attach/final use exact version).
+  const fastHohosiCore = (outer, top, bottom) => {
+    const famMask = (outer?.famBit || 0) | top.famBit | bottom.famBit;
+    let famCount = 0;
+    for (let m = famMask; m; m >>= 1) famCount += m & 1;
+    let pts = famCount >= 4 ? -10 : famCount === 3 ? -6 : 0;
+    if (famCount >= 2 && outer && !outer.accent
+      && ['블랙', '네이비', '브라운', '다크 브라운', '그레이', '차콜'].includes(outer.item.colorName)) pts += 1;
+    pts += top.neckPts;
+    const washes = [outer?.denimWash ?? -1, top.denimWash, bottom.denimWash].filter((w) => w >= 0);
+    if (washes.length >= 2) pts += Math.max(...washes) - Math.min(...washes) <= 1 ? 1 : -3;
+    if (tNow >= 25 && !outer) {
+      const axes = (top.accent || bottom.accent ? 1 : 0)
+        + (top.check || top.item.pattern_type === 'Stripe' ? 1 : 0)
+        + (top.tex >= 2 || bottom.tex >= 2 ? 1 : 0)
+        + (['와이드 슬랙스', '와이드 데님', '플레어 데님', '쇼츠'].includes(bottom.item.subCategory) ? 1 : 0);
+      pts += axes === 0 ? -3 : axes <= 2 ? 1 : -3;
+    }
+    pts += Math.max(-4, Math.min(4, Math.round((outer?.shapePts || 0) + top.shapePts + bottom.shapePts)));
+    if (outer && ((outer.item.colorName === '블랙' && (top.item.colorName === '화이트' || top.item.colorName === '크림'))
+      || (['크림', '오트밀', '베이지'].includes(outer.item.colorName)
+        && ['크림', '오트밀', '베이지', '브라운'].includes(top.item.colorName))
+      || (outer.item.colorName === '네이비' && (top.item.colorName === '그레이' || top.item.colorName === '차콜'))
+      || (['브라운', '다크 브라운'].includes(outer.item.colorName)
+        && ['크림', '베이지', '오트밀'].includes(top.item.colorName)))) pts += 1;
+    return Math.max(-12, Math.min(3, pts));
   };
   for (const outer of outers) {
     for (const top of tops) {
@@ -3296,6 +3714,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
         }
         adjusted += structurePts * 1.6;
         adjusted += fastOatduckCore(outer, top, bottom) * 1.4;
+        adjusted += fastHohosiCore(outer, top, bottom) * 1.4;
         // 몽끄: 골격(소재·핏·기장) + 패턴 + 워스트 약한 감점 (후보 풀 단계)
         adjusted += Math.max(-8, Math.min(4,
           Math.max(-6, Math.min(4, coreWraps.reduce((sum, w) => sum + w.bodyPts, 0)))
@@ -3317,7 +3736,11 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
   pool = trimPool(pool);
 
   // Greedy pick: penalize item reuse and repeated color trios within a page.
+  // 호호시 13: 위시리스트 중심 스타일 70% + 탐색 30% 구성.
   const picked = [];
+  const preferredMood = preferredMoodOf(profile.wishlist);
+  const preferredTarget = preferredMood ? Math.round(limit * 0.7) : 0;
+  let preferredPicked = 0;
   const usedCount = new Map();
   const pickedColorCodes = new Set();
   const usedSubCount = new Map();
@@ -3331,7 +3754,12 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
       const wraps = [c.outer, c.top, c.bottom].filter(Boolean);
       const reuse = wraps.reduce((s, w) => s + (usedCount.get(w.item.id) || 0), 0);
       const subReuse = wraps.reduce((s, w) => s + (usedSubCount.get(w.item.subCategory) || 0), 0);
-      const adj = c.adjusted - reuse * 8 - subReuse * 16
+      const isPreferred = preferredMood
+        && outfitMoodOf([c.outer?.item, c.top.item, c.bottom.item].filter(Boolean)) === preferredMood;
+      const quotaAdj = !preferredMood ? 0
+        : preferredPicked < preferredTarget ? (isPreferred ? 10 : -10)
+        : (isPreferred ? -10 : 10);
+      const adj = c.adjusted + quotaAdj - reuse * 8 - subReuse * 16
         - (c.pointSlot && band.outer !== 'none' ? (pickedPointSlots.get(c.pointSlot) || 0) * 6 : 0)
         - (c.pointColor ? (pickedPointColors.get(c.pointColor) || 0) * 7 : 0);
       if (adj > bestAdj) { bestAdj = adj; bestIdx = idx; }
@@ -3345,6 +3773,11 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
     pickedColorCodes.add(chosen.colorCode);
     if (chosen.pointSlot) pickedPointSlots.set(chosen.pointSlot, (pickedPointSlots.get(chosen.pointSlot) || 0) + 1);
     if (chosen.pointColor) pickedPointColors.set(chosen.pointColor, (pickedPointColors.get(chosen.pointColor) || 0) + 1);
+    if (preferredMood
+      && outfitMoodOf([chosen.outer?.item, chosen.top.item, chosen.bottom.item].filter(Boolean)) === preferredMood) {
+      preferredPicked += 1;
+      chosen.preferredMood = preferredMood;
+    }
     picked.push(chosen);
   }
 
@@ -3363,6 +3796,18 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
   const pagePointSlots = new Map();
   // Attachment (mid/scarf) scoring under the point budget: a palette accent
   // is welcome only when the core has no point yet (or echoes its color).
+  const attachBaseCache = new Map();
+  const attachBase = (coreItems) => {
+    const key = coreItems.map((i) => i.id).join('|');
+    if (!attachBaseCache.has(key)) {
+      attachBaseCache.set(key, {
+        structure: colorStructureAdjustment(coreItems, tpo).points,
+        oatduck: oatduckAdjustment(coreItems, weather, { tpo, typeKey }).points,
+        monque: monqueAdjustment(coreItems, { typeKey, bodyAnswers: profile.bodyAnswers }).points,
+      });
+    }
+    return attachBaseCache.get(key);
+  };
   const attachScore = (cand, coreItems, slot, usedMap) => {
     const coreAccentColors = new Set(coreItems.filter((i) => isAccentItem(i)).map((i) => i.colorName));
     const candAccent = isAccentItem(cand);
@@ -3375,12 +3820,11 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
       - (coreItems.some((i) => i.colorName === cand.colorName) ? 2 : 0)
       - (usedMap.get(cand.id) || 0) * 5
       - Math.min(itemUse[cand.id] || 0, 3) * 2;
-    score += (colorStructureAdjustment([...coreItems, cand], tpo).points
-      - colorStructureAdjustment(coreItems, tpo).points) * 0.8;
-    score += (oatduckAdjustment([...coreItems, cand], weather, { tpo, typeKey }).points
-      - oatduckAdjustment(coreItems, weather, { tpo, typeKey }).points) * 0.8;
-    score += (monqueAdjustment([...coreItems, cand], { typeKey, bodyAnswers: profile.bodyAnswers }).points
-      - monqueAdjustment(coreItems, { typeKey, bodyAnswers: profile.bodyAnswers }).points) * 0.8;
+    const base = attachBase(coreItems);
+    score += (colorStructureAdjustment([...coreItems, cand], tpo).points - base.structure) * 0.8;
+    score += (oatduckAdjustment([...coreItems, cand], weather, { tpo, typeKey }).points - base.oatduck) * 0.8;
+    score += (monqueAdjustment([...coreItems, cand], { typeKey, bodyAnswers: profile.bodyAnswers }).points - base.monque) * 0.8;
+    score += hohosiAttachDelta(coreItems, cand, weather, { shapeAnswers: profile.shapeAnswers }) * 1.4;
     if (candAccent && coreAccentColors.size && !coreAccentColors.has(cand.colorName)) score -= 18;
     else if (candAccent && coreAccentColors.has(cand.colorName)) score -= 8;
     else if (candAccent && !coreAccentColors.size) {
@@ -3483,6 +3927,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
           - oatduckAdjustment(beltCore, weather, { tpo, typeKey }).points) * 0.8;
         score += (monqueAdjustment([...beltCore, cand], { typeKey, bodyAnswers: profile.bodyAnswers }).points
           - monqueAdjustment(beltCore, { typeKey, bodyAnswers: profile.bodyAnswers }).points) * 0.8;
+        score += hohosiAttachDelta(beltCore, cand, weather, { shapeAnswers: profile.shapeAnswers }) * 1.4;
         score -= (usedBelt.get(cand.id) || 0) * 3;
         score -= Math.min(itemUse[cand.id] || 0, 3);
         if (!best || score > best.score) best = { item: cand, score };
@@ -3533,8 +3978,10 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
         reasons.push(`양말: ${socks.name}`);
       }
     }
-    reasons.push(...outfitTips(items));
-    const rules = outfitRuleAdjustment(items, weather, profile.ageGroup, tpo, profile.gender, profile.brightness, { typeKey, bodyAnswers: profile.bodyAnswers });
+    if (c.preferredMood) reasons.push(`중심 스타일(${c.preferredMood}) 축 룩`);
+    if (socks) reasons.push(sockAdvice(items));
+    reasons.push(...outfitTips(items, tpo));
+    const rules = outfitRuleAdjustment(items, weather, profile.ageGroup, tpo, profile.gender, profile.brightness, { typeKey, bodyAnswers: profile.bodyAnswers, shapeAnswers: profile.shapeAnswers, wishlist: profile.wishlist });
     reasons.push(...rules.reasons);
     const breakdown = { ...scored.breakdown, harmony, personal, rules: rules.points };
     const total = Math.max(0, Math.min(100,

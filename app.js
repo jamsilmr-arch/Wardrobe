@@ -6,23 +6,25 @@ import {
   normalizeBrightness, brightnessLabel, adjustedPalette,
   normalizeOutfitTpo, outfitTpoLabel,
   BODY_SURVEY, normalizeBodyAnswers, diagnoseBodyType,
+  SHAPE_SURVEY, normalizeShapeAnswers,
   attributeRanking, metalPatternAdvice, worstColors,
   normalizeSecondTypeKey, attributeAxisAdvice,
-} from './engine.js?v=54';
+} from './engine.js?v=58';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=4';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
   TEXTURE_LABELS, FINISH_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
-} from './hair.js?v=54';
-import { HAIR_PHOTOS } from './hair-photos.js?v=54';
+} from './hair.js?v=58';
+import { HAIR_PHOTOS } from './hair-photos.js?v=58';
 import {
   BEAUTY_CONCERNS, BEAUTY_SURVEY, BEAUTY_AVOID_INGREDIENTS, INGREDIENT_TAG_LABELS,
   normalizeBeautyProfile, beautyAnsweredCount,
   recommendBeauty, PRICE_RANGES, hospitalSearchLinks, HOSPITAL_CHECKLIST,
-} from './beauty.js?v=54';
-import { mergeSyncData, decideSync } from './sync.js?v=54';
+} from './beauty.js?v=58';
+import { mergeSyncData, decideSync } from './sync.js?v=58';
+import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=58';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -58,6 +60,7 @@ function normalizeProfile(p) {
     brightness: normalizeBrightness(p && p.brightness),
     secondTypeKey: normalizeSecondTypeKey(p && p.secondTypeKey, (p && p.typeKey) || 'deep-dark-common'),
     bodyAnswers: normalizeBodyAnswers(p && p.bodyAnswers),
+    shapeAnswers: normalizeShapeAnswers(p && p.shapeAnswers),
   };
 }
 let profile = normalizeProfile(loadJson('wardrobe-profile', null));
@@ -151,14 +154,25 @@ function outfitItemsHtml(items, excludable = false) {
     </div>`).join('')}</div>`;
 }
 
-/* 실루엣 보기: 가이드(크림 배경 플랫레이)처럼 중앙 전신, 머플러 왼쪽,
- * 토트백·신발 오른쪽 아래, 소품 오른쪽에 배치한다. 아우터·미드레이어는
- * 통째로 축소해 겹치지 않고 좌우 절반으로 갈라 벌려서, 이너가 목선과
- * 앞판 가운데 띠로만 보이게 한다(열린 아우터 형태). 브랜드 문구 없음. */
+/* 실루엣 보기: 입은 형태 템플릿(성별×아우터 종류 8종) 레이어에
+ * 조합 색상을 틴트해 가이드 구도로 합성한다. 라벨은 종류/색상+지시선. */
+function tintMatrix(hex) {
+  const n = parseInt(String(hex || '#111111').replace('#', ''), 16);
+  const rows = [16, 8, 0].map((shift) => {
+    const t = ((n >> shift) & 255) / 255;
+    const k = (t / 0.6).toFixed(4);
+    const row = ['0', '0', '0', '0', '0'];
+    row[2 - shift / 8] = k;
+    return row.join(' ');
+  });
+  rows.push('0 0 0 1 0');
+  return rows.join(' ');
+}
+let silFilterSeq = 0;
 function silhouetteHtml(items) {
   const byCat = (cat) => items.filter((i) => i.category === cat);
   const outer = byCat('아우터')[0];
-  const tops = byCat('상의'); // [미드레이어?, 이너] 또는 [상의]
+  const tops = byCat('상의');
   const bottom = byCat('하의')[0];
   const scarf = byCat('목도리')[0];
   const shoes = byCat('신발')[0];
@@ -166,28 +180,35 @@ function silhouetteHtml(items) {
   const belt = acc.find((i) => i.subCategory.includes('벨트'));
   const tote = acc.find((i) => i.subCategory === '토트백');
   const socks = acc.find((i) => i.subCategory === '양말');
-  const layer = (item, cls) => item
-    ? `<div class="sil-layer ${cls}" title="${esc(item.name)}">${visualHtml(item)}</div>` : '';
-  // 열린 앞판: 같은 사진을 좌/우 절반으로 잘라 양쪽으로 벌린다.
-  const splitLayer = (item, cls) => item
-    ? `<div class="sil-layer ${cls} sil-half-left" title="${esc(item.name)}">${visualHtml(item)}</div>`
-      + `<div class="sil-layer ${cls} sil-half-right" title="${esc(item.name)}">${visualHtml(item)}</div>` : '';
-  // 가이드처럼 종류(위)/색상(아래) 라벨 + 지시선. 브랜드 문구는 없음.
-  const label = (item, cls) => item
-    ? `<div class="sil-label ${cls}"><strong>${esc(item.subCategory)}</strong><span>${esc(item.colorName)}</span></div>` : '';
   const mid = tops.length > 1 ? tops[0] : null;
   const inner = tops.length > 1 ? tops[1] : tops[0];
+  const kind = !outer ? 'none'
+    : ['숏패딩', '롱패딩'].includes(outer.subCategory) ? 'padding'
+    : ['트렌치코트', '발마칸코트', '싱글코트', '더블코트', '오버코트'].includes(outer.subCategory) ? 'coat'
+    : 'jacket';
+  const tpl = SILHOUETTE_TEMPLATES[`${profile.gender}-${kind}`]
+    || SILHOUETTE_TEMPLATES['male-coat'];
   const shorts = bottom && bottom.subCategory === '쇼츠';
+  const layer = (slot, item, cls) => {
+    const src = tpl.layers[slot];
+    if (!item || !src) return '';
+    const id = `sil-${++silFilterSeq}`;
+    return `<svg class="sil-tpl-layer ${cls}" viewBox="0 0 ${tpl.width} ${tpl.height}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><filter id="${id}" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%"><feColorMatrix type="matrix" values="${tintMatrix(item.hex)}"/></filter></defs><image href="${src}" width="${tpl.width}" height="${tpl.height}" filter="url(#${id})"/></svg>`;
+  };
+  const label = (item, cls) => item
+    ? `<div class="sil-label ${cls}"><strong>${esc(item.subCategory)}</strong><span>${esc(item.colorName)}</span></div>` : '';
+  // 미드레이어가 없으면 미드 영역을 이너 색으로 채워 빈틈을 없앤다.
+  const midItem = mid || (outer ? inner : null);
   return `<div class="outfit-silhouette${outer ? ' has-outer' : ''}${shorts ? ' has-shorts' : ''}" role="img" aria-label="조합 전체 실루엣">
-    ${layer(bottom, 'sil-bottom')}
-    ${layer(inner, (outer || mid) ? 'sil-inner' : 'sil-top')}
-    ${splitLayer(mid, 'sil-mid')}
-    ${splitLayer(outer, 'sil-outer')}
-    ${layer(scarf, 'sil-scarf')}
-    ${layer(belt, 'sil-belt')}
-    ${layer(tote, 'sil-tote')}
-    ${layer(socks, 'sil-socks')}
-    ${layer(shoes, 'sil-shoes')}
+    ${layer('bottom', bottom, 'sil-bottom')}
+    ${layer('inner', inner, (outer || mid) ? 'sil-inner' : 'sil-top')}
+    ${layer('mid', midItem, 'sil-mid')}
+    ${layer('outer', outer, 'sil-outer')}
+    ${layer('scarf', scarf, 'sil-scarf')}
+    ${layer('belt', belt, 'sil-belt')}
+    ${layer('tote', tote, 'sil-tote')}
+    ${layer('socks', socks, 'sil-socks')}
+    ${layer('shoes', shoes, 'sil-shoes')}
     ${label(outer, 'label-outer')}
     ${label(mid, 'label-mid')}
     ${label(inner, (outer || mid) ? 'label-inner' : 'label-top')}
@@ -312,7 +333,8 @@ const BREAKDOWN_LABELS = [
 function recommendationSignature() {
   return [weather.temp, weather.feelsLike, weather.precipProb, weather.humidity,
     profile.typeKey, profile.gender, profile.ageGroup, profile.brightness, outfitTpo,
-    JSON.stringify(profile.bodyAnswers),
+    JSON.stringify(profile.bodyAnswers), JSON.stringify(profile.shapeAnswers),
+    wishlist.map((w) => w.subCategory).join(','),
     exclusions.subs.join(','), exclusions.items.join(',')].join('|');
 }
 
@@ -384,7 +406,7 @@ function bindOutfitCard(card) {
 // Fetch the next page of combinations (cumulative exclusion + diversity
 // penalties from the engine) and append it to the infinite swipe.
 function appendOutfitPage() {
-  const page = recommendVirtualOutfits(weather, { ...profile, tpo: outfitTpo },
+  const page = recommendVirtualOutfits(weather, { ...profile, tpo: outfitTpo, wishlist },
     { state: outfitPageState, exclusions });
   outfitPageState = page.state;
   outfitBand = page.band;
@@ -1031,6 +1053,32 @@ $('body-reset').addEventListener('click', () => {
   toast('골격 진단 초기화');
 });
 
+function renderShapeSurvey() {
+  $('shape-survey').innerHTML = SHAPE_SURVEY.map((q) => `
+    <div class="hair-field">
+      <div class="hair-field-label">${esc(q.prompt)}</div>
+      <div class="chips hair-options">${q.options.map(([value, label]) =>
+        `<button class="chip-btn shape-opt ${profile.shapeAnswers[q.key] === value ? 'active' : ''}" data-shape-key="${q.key}" data-shape-value="${value}" type="button" aria-pressed="${profile.shapeAnswers[q.key] === value}">${esc(label)}</button>`).join('')}</div>
+    </div>`).join('');
+  $('shape-survey').querySelectorAll('.shape-opt').forEach((b) => b.addEventListener('click', () => {
+    const key = b.dataset.shapeKey;
+    const next = { ...profile.shapeAnswers };
+    if (next[key] === b.dataset.shapeValue) delete next[key];
+    else next[key] = b.dataset.shapeValue;
+    profile = { ...profile, shapeAnswers: normalizeShapeAnswers(next) };
+    saveJson('wardrobe-profile', profile);
+    renderProfile();
+    renderHome();
+  }));
+}
+$('shape-reset').addEventListener('click', () => {
+  profile = { ...profile, shapeAnswers: {} };
+  saveJson('wardrobe-profile', profile);
+  renderProfile();
+  renderHome();
+  toast('체형 보완 초기화');
+});
+
 function renderProfile() {
   document.querySelectorAll('.gender-btn').forEach((b) => {
     const active = b.dataset.gender === profile.gender;
@@ -1104,6 +1152,7 @@ function renderProfile() {
     renderHair();
   }));
   renderBodySurvey();
+  renderShapeSurvey();
   renderBeauty();
 }
 

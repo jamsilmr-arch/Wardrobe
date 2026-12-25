@@ -1635,24 +1635,27 @@ test('2순위 타입: 부분 인정과 축 허용폭', async () => {
   assert.equal(attributeAxisAdvice('deep-dark-common'), null);
 });
 
-test('실루엣 보기: 토글 배선 + 가이드 배치 클래스', () => {
+test('실루엣 보기: 입은 형태 템플릿 8종 + 토글 배선', async () => {
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
   assert.match(app, /silhouette-toggle/);
   assert.match(app, /querySelector\('\.silhouette-toggle'\)\.addEventListener\('click'/);
   assert.match(app, /function silhouetteHtml/);
-  for (const cls of ['sil-bottom','sil-outer','sil-mid','sil-inner','sil-top','sil-scarf','sil-belt','sil-tote','sil-socks','sil-shoes']) {
-    assert.ok(app.includes(cls) && css.includes('.'+cls), cls);
-  }
+  assert.match(app, /SILHOUETTE_TEMPLATES\[`\$\{profile\.gender\}-\$\{kind\}`\]/);
+  assert.match(app, /sil-tpl-layer/);
   assert.match(css, /\.outfit-silhouette \{[^}]*background: linear-gradient\(160deg, #f4efe6/);
-  // 열린 앞판: 아우터·미드는 좌/우 절반으로 갈라 벌리고 이너는 원래 크기.
-  // 통째로 축소해 겹치는 옛 배치(sil-inner 16% 폭)로 돌아가면 실패한다.
-  assert.match(app, /splitLayer\(mid, 'sil-mid'\)/);
-  assert.match(app, /splitLayer\(outer, 'sil-outer'\)/);
-  assert.match(css, /\.sil-half-left \.visual \{ clip-path: inset\(0 50% 0 0\); \}/);
-  assert.match(css, /\.sil-half-right \.visual \{ clip-path: inset\(0 0 0 50%\); \}/);
-  assert.match(css, /\.sil-inner \{ left: 28%; top: 2%; width: 44%;/);
-  assert.doesNotMatch(css, /\.sil-inner \{[^}]*width: 16%/);
+  assert.match(css, /\.sil-tpl-layer/);
+  const { SILHOUETTE_TEMPLATES } = await import('../silhouette-templates.js');
+  const keys = Object.keys(SILHOUETTE_TEMPLATES).sort();
+  assert.deepEqual(keys, ['female-coat', 'female-jacket', 'female-none', 'female-padding',
+    'male-coat', 'male-jacket', 'male-none', 'male-padding']);
+  for (const [key, tpl] of Object.entries(SILHOUETTE_TEMPLATES)) {
+    for (const slot of ['inner', 'bottom', 'scarf', 'tote', 'shoes', 'belt', 'socks']) {
+      assert.ok(tpl.layers[slot]?.startsWith('data:image/webp'), `${key}.${slot}`);
+    }
+    if (key.endsWith('-none')) assert.equal(tpl.layers.outer, null, key);
+    else assert.ok(tpl.layers.outer?.startsWith('data:image/webp'), key);
+  }
 });
 
 test('실루엣 라벨: 종류/색상 + 지시선, 전 슬롯 라벨 클래스', () => {
@@ -1664,4 +1667,132 @@ test('실루엣 라벨: 종류/색상 + 지시선, 전 슬롯 라벨 클래스',
     assert.ok(app.includes(cls) && css.includes('.'+cls), cls);
   }
   assert.match(css, /\.sil-label::after/);
+});
+
+test('호호시 1: 유채색 계열 수 제한 + 작은 슬롯 신규 계열 차단', async () => {
+  const { hohosiAdjustment, chromaticFamilies } = await import('../engine.js');
+  const alrok = [
+    { category: '아우터', subCategory: '발마칸코트', colorName: '브라운', hex: '#6b4a2f' },
+    { category: '상의', subCategory: '베스트', colorName: '버건디', hex: '#6e1423' },
+    { category: '상의', subCategory: '모크넥', colorName: '브라운', hex: '#6b4a2f' },
+    { category: '하의', subCategory: '치노팬츠', colorName: '블랙', hex: '#111111' },
+    { category: '목도리', subCategory: '니트 머플러', colorName: '네이비', hex: '#1d2a4a' },
+    { category: '신발', subCategory: '첼시부츠', colorName: '그레이', hex: '#7d7d7d' },
+    { category: '액세서리', subCategory: '양말', colorName: '카키', hex: '#7a7a52' },
+  ];
+  assert.equal(chromaticFamilies(alrok).size, 4);
+  const bad = hohosiAdjustment(alrok, { feelsLike: -2 }, { tpo: 'daily' });
+  assert.ok(bad.details.colorFamilies <= -10, `4계열 감점 ${bad.details.colorFamilies}`);
+  const clean = hohosiAdjustment(alrok.map((i) => i.colorName === '네이비'
+    ? { ...i, colorName: '차콜', hex: '#3a3a3a' }
+    : i.colorName === '카키' ? { ...i, colorName: '블랙', hex: '#111111' } : i),
+  { feelsLike: -2 }, { tpo: 'daily' });
+  assert.ok(clean.points > bad.points + 8, `${clean.points} > ${bad.points}`);
+});
+
+test('호호시 2~9·11·14: 끝점/패턴에코/톤인톤/믹스/레이어/넥라인/데님/여름/양말/공식', async () => {
+  const { hohosiAdjustment, sockAdvice, outerFormulaOf, outfitTips } = await import('../engine.js');
+  const base = [
+    { category: '아우터', subCategory: '발마칸코트', colorName: '브라운', hex: '#6b4a2f' },
+    { category: '상의', subCategory: '모크넥', colorName: '크림', hex: '#f3ead8' },
+    { category: '하의', subCategory: '와이드 슬랙스', colorName: '블랙', hex: '#111111' },
+    { category: '신발', subCategory: '첼시부츠', colorName: '브라운', hex: '#6b4a2f' },
+  ];
+  const r = hohosiAdjustment(base, { feelsLike: 0 }, { tpo: 'daily' });
+  assert.equal(r.details.formulaLabel, '브라운 코트 + 크림 이너');
+  assert.ok(r.details.layerLength > 0);
+  assert.equal(outerFormulaOf(base), '브라운 코트 + 크림 이너');
+  // 패턴 보조색 에코
+  const pattern = hohosiAdjustment([
+    { category: '상의', subCategory: '체크셔츠', colorName: '화이트', hex: '#f5f5f5' },
+    { category: '하의', subCategory: '치노팬츠', colorName: '브라운', hex: '#6b4a2f' },
+  ], { feelsLike: 15 }, { tpo: 'daily' });
+  assert.ok(pattern.details.patternEcho > 0);
+  // 넥라인 × 목적
+  const closed = [{ category: '상의', subCategory: '터틀넥', colorName: '블랙', hex: '#111111' },
+    { category: '하의', subCategory: '테이퍼드 슬랙스', colorName: '그레이', hex: '#7d7d7d' }];
+  const open = [{ category: '상의', subCategory: '브이넥 니트', colorName: '블랙', hex: '#111111' },
+    { category: '하의', subCategory: '테이퍼드 슬랙스', colorName: '그레이', hex: '#7d7d7d' }];
+  assert.ok(hohosiAdjustment(closed, null, { tpo: 'work' }).details.neckline
+    > hohosiAdjustment(open, null, { tpo: 'work' }).details.neckline);
+  assert.ok(hohosiAdjustment(open, null, { tpo: 'date' }).details.neckline > 0);
+  // 데님 워싱
+  const denimOk = hohosiAdjustment([
+    { category: '아우터', subCategory: '청자켓', colorName: '데님', hex: '#2e4a6b' },
+    { category: '상의', subCategory: '반팔티', colorName: '화이트', hex: '#f5f5f5' },
+    { category: '하의', subCategory: '스트레이트 데님', colorName: '흑청', hex: '#23272e' },
+  ], { feelsLike: 15 }, { tpo: 'daily' });
+  const denimBad = hohosiAdjustment([
+    { category: '아우터', subCategory: '청자켓', colorName: '연청', hex: '#9db8d2' },
+    { category: '상의', subCategory: '반팔티', colorName: '화이트', hex: '#f5f5f5' },
+    { category: '하의', subCategory: '스트레이트 데님', colorName: '흑청', hex: '#23272e' },
+  ], { feelsLike: 15 }, { tpo: 'daily' });
+  assert.ok(denimOk.details.denimWash > denimBad.details.denimWash);
+  // 여름 변주
+  const summerPlain = hohosiAdjustment([
+    { category: '상의', subCategory: '반팔티', colorName: '화이트', hex: '#f5f5f5' },
+    { category: '하의', subCategory: '테이퍼드 슬랙스', colorName: '블랙', hex: '#111111' },
+  ], { feelsLike: 29 }, { tpo: 'daily' });
+  const summerVar = hohosiAdjustment([
+    { category: '상의', subCategory: '스트라이프 셔츠', colorName: '화이트', hex: '#f5f5f5' },
+    { category: '하의', subCategory: '테이퍼드 슬랙스', colorName: '블랙', hex: '#111111' },
+  ], { feelsLike: 29 }, { tpo: 'daily' });
+  assert.ok(summerVar.details.summerVariation > summerPlain.details.summerVariation);
+  // 양말 톤온톤 + 안내
+  const sockItems = [...base,
+    { category: '액세서리', subCategory: '양말', colorName: '블랙', hex: '#111111' }];
+  assert.ok(hohosiAdjustment(sockItems, { feelsLike: 0 }, { tpo: 'daily' }).details.socks > 0);
+  assert.match(sockAdvice(sockItems), /양말:/);
+  // 연출 팁 룩당 1개
+  assert.ok(outfitTips([...base,
+    { category: '상의', subCategory: '옥스포드셔츠', colorName: '화이트', hex: '#f5f5f5' }], 'work').length <= 1);
+});
+
+test('호호시 12: 체형 설문 전 항목이 점수를 바꾼다', async () => {
+  const { SHAPE_SURVEY, shapeItemPoints, normalizeShapeAnswers, hohosiAdjustment } =
+    await import('../engine.js');
+  assert.equal(normalizeShapeAnswers({ build: 'slim', bogus: 'x' }).build, 'slim');
+  const probe = [
+    { category: '아우터', subCategory: '발마칸코트', colorName: '블랙', hex: '#111111' },
+    { category: '상의', subCategory: '터틀넥', colorName: '크림', hex: '#f3ead8' },
+    { category: '상의', subCategory: '브이넥 니트', colorName: '블랙', hex: '#111111' },
+    { category: '하의', subCategory: '와이드 슬랙스', colorName: '크림', hex: '#f3ead8' },
+    { category: '하의', subCategory: '테이퍼드 슬랙스', colorName: '블랙', hex: '#111111' },
+    { category: '아우터', subCategory: '블레이저', colorName: '네이비', hex: '#1d2a4a' },
+  ];
+  for (const q of SHAPE_SURVEY) {
+    const scores = q.options.map(([v]) =>
+      probe.reduce((s, i) => s + shapeItemPoints(i, { [q.key]: v }), 0));
+    assert.ok(new Set(scores).size > 1, `${q.key} 극단값 분기 ${scores}`);
+  }
+  const slim = hohosiAdjustment(probe, null, { shapeAnswers: { build: 'slim', neck: 'long' } });
+  const heavy = hohosiAdjustment(probe, null, { shapeAnswers: { build: 'heavy', neck: 'short' } });
+  assert.notEqual(slim.details.shape, heavy.details.shape);
+});
+
+test('호호시 13: 위시리스트 중심 스타일 70/30 피드 구성', async () => {
+  const { recommendVirtualOutfits, preferredMoodOf, outfitMoodOf } = await import('../engine.js');
+  const wishlist = [
+    { subCategory: '워크자켓', colorName: '카키' }, { subCategory: '퍼티그 팬츠', colorName: '올리브' },
+    { subCategory: '헨리넥', colorName: '크림' }, { subCategory: '워커부츠', colorName: '브라운' },
+  ];
+  assert.equal(preferredMoodOf(wishlist), '빈티지');
+  const { outfits } = recommendVirtualOutfits(
+    { temp: 12, feelsLike: 11, precipProb: 10 },
+    { typeKey: 'autumn-deep', gender: 'male', ageGroup: '30s', tpo: 'daily', wishlist },
+    { limit: 10 });
+  const preferred = outfits.filter((o) => outfitMoodOf(o.items) === '빈티지').length;
+  assert.ok(preferred >= 5 && preferred <= 9, `중심 스타일 ${preferred}/10`);
+  assert.ok(outfits.every((o) => new Set(o.items.filter((i) =>
+    ['버건디', '코랄', '오렌지', '머스타드', '테라코타', '레드', '그린'].includes(i.colorName))
+    .map((i) => i.colorName)).size <= 1), '포인트 1개 원칙 유지');
+});
+
+test('호호시 배선: 체형 설문 UI + 실루엣 템플릿', () => {
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /id="shape-survey"/);
+  assert.match(app, /renderShapeSurvey\(\)/);
+  assert.match(app, /shapeAnswers: normalizeShapeAnswers/);
+  assert.match(app, /wishlist \}/);
 });
