@@ -1,4 +1,4 @@
-const CACHE = 'wardrobe-v51';
+const CACHE = 'wardrobe-v52';
 const ASSETS = [
   './',
   './index.html',

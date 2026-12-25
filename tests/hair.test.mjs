@@ -155,18 +155,20 @@ test('프로필 정규화: 잘못된 값 제거, 유효한 값 유지', () => {
   assert.deepEqual(normalizeHairProfile(null), {});
 });
 
-test('마네킹 이미지: 주요 24종 보유, 카탈로그 id와 일치', async () => {
+test('마네킹 이미지: 전 44종 보유, 카탈로그 id와 일치', async () => {
   const { HAIR_PHOTOS } = await import('../hair-photos.js');
   const ids = Object.keys(HAIR_PHOTOS);
-  assert.equal(ids.length, 24);
+  assert.equal(ids.length, 44);
+  assert.equal(HAIR_STYLES.length, 44);
+  for (const style of HAIR_STYLES) assert.ok(HAIR_PHOTOS[style.id], style.id);
   const catalogIds = new Set(HAIR_STYLES.map((s) => s.id));
   for (const id of ids) {
     assert.ok(catalogIds.has(id), id);
     assert.ok(HAIR_PHOTOS[id].startsWith('data:image/webp;base64,'), id);
   }
-  // 남녀 각각 12종
-  assert.equal(ids.filter((id) => id.startsWith('m-')).length, 12);
-  assert.equal(ids.filter((id) => id.startsWith('f-')).length, 12);
+  // 남녀 각각 22종
+  assert.equal(ids.filter((id) => id.startsWith('m-')).length, 22);
+  assert.equal(ids.filter((id) => id.startsWith('f-')).length, 22);
 });
 
 test('얼굴 사진 비율 분석: 얼굴형 판정과 설문 자동 입력값', async () => {
