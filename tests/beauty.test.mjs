@@ -228,3 +228,51 @@ test('빈칸 보완 스테디셀러 30종과 신규 단계 배치', () => {
     SKINCARE_PRODUCTS.find((p) => p.id === 'cerave-retinol')).length);
   assert.ok(productAvoidMatches(exfoliating, ['exfoliating-acid']).length);
 });
+
+test('기본 단계 관리성향 면제, 트리트먼트만 가점/감점', () => {
+  const byId = Object.fromEntries(SKINCARE_PRODUCTS.map((p) => [p.id, p]));
+  const prof = { ...base, concerns: ['acne', 'scar', 'dullness', 'redness'], budget: 'high', skinType: 'unknown' };
+  // 클렌징·보습·선케어·일반 토너: 관리 성향을 바꿔도 점수·문구 불변
+  for (const id of ['cosrx-lowph', 'drg-red', 'cellfusion-sun', 'anua-heartleaf']) {
+    const scores = ['minimal', 'steady', 'intensive'].map((careStyle) =>
+      scoreProduct(byId[id], { ...prof, careStyle }, app, { humidity: 41, temp: -9 }));
+    assert.equal(new Set(scores.map((s) => s.score)).size, 1, id);
+    for (const s of scores) {
+      assert.ok(!s.reasons.some((r) => r.includes('관리 성향')), id);
+      assert.ok(!s.warnings.some((r) => r.includes('관리 성향')), id);
+    }
+  }
+  // 캡처 조건 재현: 44/68/58/39 -> 49/73/63/44 (세럼 79 유지)
+  const intensive = { ...prof, careStyle: 'intensive' };
+  const weather = { humidity: 41, temp: -9 };
+  assert.equal(scoreProduct(byId['cosrx-lowph'], intensive, app, weather).score, 49);
+  assert.equal(scoreProduct(byId['anua-heartleaf'], intensive, app, weather).score, 73);
+  assert.equal(scoreProduct(byId['skinceuticals-ce'], intensive, app, weather).score, 79);
+  assert.equal(scoreProduct(byId['drg-red'], intensive, app, weather).score, 63);
+  assert.equal(scoreProduct(byId['cellfusion-sun'], intensive, app, weather).score, 44);
+  // 세럼·각질 토너는 기존대로 성향 반영 (85점 각질 토너 유지)
+  assert.ok(scoreProduct(byId['paulas-bha'], { ...prof, careStyle: 'minimal' }, app).score
+    < scoreProduct(byId['paulas-bha'], intensive, app).score);
+  assert.ok(scoreProduct(byId['somebymi-aha-toner'], { ...prof, careStyle: 'minimal' }, app).score
+    < scoreProduct(byId['somebymi-aha-toner'], intensive, app).score);
+});
+
+test('루틴 카드는 점수 대신 이 단계 1순위, 실루엣이 기본 표시', () => {
+  const appJs = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  assert.ok(appJs.includes('이 단계 1순위'));
+  assert.ok(appJs.includes("beautyCardHtml(e, e.order, 'product', { routine: true })"));
+  // 제품 추천·시술 카드는 점수 표시 유지
+  assert.ok(appJs.includes("products.map((e, i) => beautyCardHtml(e, i + 1, 'product'))"));
+  assert.ok(appJs.includes("procedures.map((e, i) => beautyCardHtml(e, i + 1, 'procedure'))"));
+  assert.ok(appJs.includes('let silhouetteMode = true'));
+});
+
+test('PC 드래그 스와이프 감쇠·한 장 제한·부드러운 스냅', () => {
+  const appJs = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  assert.ok(appJs.includes('const DRAG_GAIN = 0.6'));
+  assert.ok(appJs.includes('drag.targetLeft = drag.left - dx * DRAG_GAIN'));
+  assert.ok(appJs.includes('target = finished.startIndex'));
+  assert.ok(appJs.includes('animateScrollTo(cards[target].offsetLeft - 16, 480)'));
+  assert.ok(css.includes('.outfit-carousel.settling { scroll-snap-type: none; }'));
+});

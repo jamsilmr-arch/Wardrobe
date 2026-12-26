@@ -100,6 +100,8 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
 .outfit-carousel.dragging {
   cursor: grabbing; scroll-snap-type: none; user-select: none;
 }
+/* 스냅 애니메이션 중에는 mandatory 스냅이 애니메이션과 싸우지 않게 끈다 */
+.outfit-carousel.settling { scroll-snap-type: none; }
 .outfit-carousel.dragging * { pointer-events: none; }
 .carousel-arrow {
   width: 36px; height: 36px; border-radius: 999px; flex: none;
@@ -570,6 +572,7 @@ button.outfit-item.excludable .name { display: block; }
 .beauty-effect { margin: 6px 0; line-height: 1.55; }
 
 .beauty-routine-title { margin: 18px 0 8px; font-size: 16px; }
+.beauty-routine-badge { flex: none; font-size: 13px; font-weight: 800; color: #ff4d57; white-space: nowrap; }
 
 /* 입은 형태 템플릿 레이어: 전신 캔버스 겹침 + 색상 틴트.
  * 전체 구도를 94%로 줄여 토트백·머플러 등 어느 슬롯도 프레임

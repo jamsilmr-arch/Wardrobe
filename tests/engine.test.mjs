@@ -1697,7 +1697,7 @@ test('실루엣 품목 감사: 62종 전수 매핑 + 신발·패턴·베스트·
   // 스와이프: 이미지 드래그 차단 + 전 카드 공통 실루엣 모드 유지
   assert.match(css, /\.outfit-silhouette \{[^}]*touch-action: pan-x pan-y/);
   assert.match(css, /\.outfit-silhouette svg[^{]*\{[^}]*pointer-events: none/);
-  assert.match(app, /let silhouetteMode = false/);
+  assert.match(app, /let silhouetteMode = true/);
   assert.match(app, /silhouetteMode = !silhouetteMode/);
   assert.match(app, /querySelectorAll\('\.outfit-card'\)\.forEach/);
 });
@@ -1868,11 +1868,11 @@ test('실루엣 v67 감사 7건: 블레이저 미드·백킹·이너 마스킹·
   assert.match(css, /\.outfit-silhouette \.sil-tote \{\s*transform: scale\(0\.80\); transform-origin: 86% 54%;/);
   assert.match(css, /\.sil-acc-scarf \{ left: 1\.5%; bottom: 0\.5%; width: 32%;/);
   assert.ok(!/\.sil-acc-scarf \{ left: -/.test(css));
-  // 버전 일치 v67
-  assert.match(html, /app-version">v67</);
-  assert.match(html, /styles\.css\?v=67/);
-  assert.match(sw, /wardrobe-v67/);
-  assert.match(app, /hair\.js\?v=67/);
+  // 버전 일치 v68
+  assert.match(html, /app-version">v68</);
+  assert.match(html, /styles\.css\?v=68/);
+  assert.match(sw, /wardrobe-v68/);
+  assert.match(app, /hair\.js\?v=68/);
   // 안경·주문법 팁 카드 배선
   assert.match(html, /id="hair-glasses"/);
   assert.match(html, /id="hair-salon-tips"/);

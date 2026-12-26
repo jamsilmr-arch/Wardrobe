@@ -9,7 +9,7 @@ import {
   SHAPE_SURVEY, normalizeShapeAnswers,
   attributeRanking, metalPatternAdvice, worstColors,
   normalizeSecondTypeKey, attributeAxisAdvice, silhouetteVariant,
-} from './engine.js?v=67';
+} from './engine.js?v=68';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=4';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
@@ -17,15 +17,15 @@ import {
   glassesRecommendation, SALON_ORDER_TIPS,
   TEXTURE_LABELS, FINISH_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
-} from './hair.js?v=67';
-import { HAIR_PHOTOS } from './hair-photos.js?v=67';
+} from './hair.js?v=68';
+import { HAIR_PHOTOS } from './hair-photos.js?v=68';
 import {
   BEAUTY_CONCERNS, BEAUTY_SURVEY, BEAUTY_AVOID_INGREDIENTS, INGREDIENT_TAG_LABELS,
   normalizeBeautyProfile, beautyAnsweredCount,
   recommendBeauty, PRICE_RANGES, hospitalSearchLinks, HOSPITAL_CHECKLIST,
-} from './beauty.js?v=67';
-import { mergeSyncData, decideSync } from './sync.js?v=67';
-import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=67';
+} from './beauty.js?v=68';
+import { mergeSyncData, decideSync } from './sync.js?v=68';
+import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=68';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -170,7 +170,7 @@ function tintMatrix(hex) {
   return rows.join(' ');
 }
 let silFilterSeq = 0;
-let silhouetteMode = false; // 전 카드 공통: 스와이프해도 실루엣 보기 유지
+let silhouetteMode = true; // 기본 표시 실루엣, 전 카드 공통: 스와이프해도 보기 모드 유지
 function silPatternDef(pattern, id) {
   const dark = 'rgba(20,16,12,0.38)';
   const light = 'rgba(255,255,255,0.30)';
@@ -578,10 +578,39 @@ function renderRecommendations() {
   }, { passive: true });
   // Web (mouse) controls: arrow buttons move one card; drag-to-scroll with
   // click suppression so dragging never opens the item menu / save button.
+  // PC 드래그는 감쇠(0.6배)+lerp 추종으로 부드럽게, 한 번의 드래그로는
+  // 최대 한 장만 이동하고 스냅은 easeOut 애니메이션으로 정착한다.
+  const DRAG_GAIN = 0.6;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let scrollAnim = 0;
+  const cancelScrollAnim = () => {
+    if (scrollAnim) cancelAnimationFrame(scrollAnim);
+    scrollAnim = 0;
+    carousel.classList.remove('settling');
+  };
+  const animateScrollTo = (left, duration = 480) => {
+    cancelScrollAnim();
+    const from = carousel.scrollLeft;
+    const delta = left - from;
+    if (reducedMotion || duration <= 0 || Math.abs(delta) < 1) {
+      carousel.scrollLeft = left;
+      return;
+    }
+    carousel.classList.add('settling');
+    const start = performance.now();
+    const tick = (now) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - (1 - t) ** 3; // easeOutCubic
+      carousel.scrollLeft = from + delta * eased;
+      if (t < 1) scrollAnim = requestAnimationFrame(tick);
+      else { scrollAnim = 0; carousel.classList.remove('settling'); }
+    };
+    scrollAnim = requestAnimationFrame(tick);
+  };
   const goToCard = (idx) => {
     const cards = carousel.querySelectorAll('.outfit-card');
     const target = Math.max(0, Math.min(cards.length - 1, idx));
-    carousel.scrollTo({ left: cards[target].offsetLeft - 16, behavior: 'smooth' });
+    animateScrollTo(cards[target].offsetLeft - 16, 480);
     outfitCarouselIndex = target;
     syncIndicator();
     maybeAppend();
@@ -593,8 +622,20 @@ function renderRecommendations() {
   let suppressClickUntil = 0;
   carousel.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'mouse' || e.button !== 0) return;
-    drag = { x: e.clientX, left: carousel.scrollLeft, moved: false };
+    cancelScrollAnim();
+    drag = {
+      x: e.clientX, left: carousel.scrollLeft, targetLeft: carousel.scrollLeft,
+      moved: false, startIndex: outfitCarouselIndex,
+      lastTarget: carousel.scrollLeft, lastTime: performance.now(), velocity: 0, raf: 0,
+    };
   });
+  const dragLerp = () => {
+    if (!drag) return;
+    const diff = drag.targetLeft - carousel.scrollLeft;
+    if (Math.abs(diff) < 0.5) { carousel.scrollLeft = drag.targetLeft; drag.raf = 0; return; }
+    carousel.scrollLeft += diff * 0.22;
+    drag.raf = requestAnimationFrame(dragLerp);
+  };
   carousel.addEventListener('pointermove', (e) => {
     if (!drag) return;
     const dx = e.clientX - drag.x;
@@ -602,21 +643,33 @@ function renderRecommendations() {
     drag.moved = true;
     carousel.classList.add('dragging');
     try { carousel.setPointerCapture(e.pointerId); } catch { /* noop */ }
-    carousel.scrollLeft = drag.left - dx;
+    drag.targetLeft = drag.left - dx * DRAG_GAIN;
+    const now = performance.now();
+    const dt = Math.max(1, now - drag.lastTime);
+    const instant = (drag.targetLeft - drag.lastTarget) / dt; // px/ms, +면 다음 카드 방향
+    drag.velocity = drag.velocity * 0.7 + instant * 0.3;
+    drag.lastTarget = drag.targetLeft;
+    drag.lastTime = now;
+    if (!drag.raf) drag.raf = requestAnimationFrame(dragLerp);
   });
   const endDrag = () => {
     if (!drag) return;
-    if (drag.moved) {
+    const finished = drag;
+    drag = null;
+    if (finished.raf) cancelAnimationFrame(finished.raf);
+    if (finished.moved) {
       suppressClickUntil = Date.now() + 250;
       carousel.classList.remove('dragging');
-      // Settle on the nearest card (scroll-snap is off while dragging).
+      // 한 번의 드래그로는 최대 한 장만: 거리/속도가 기준을 넘을 때만 이동.
       const cards = carousel.querySelectorAll('.outfit-card');
-      if (cards.length > 1) {
-        const step = cards[1].offsetLeft - cards[0].offsetLeft;
-        goToCard(Math.round((carousel.scrollLeft + 16 - cards[0].offsetLeft) / step));
-      }
+      const step = cards.length > 1 ? cards[1].offsetLeft - cards[0].offsetLeft : 0;
+      const displacement = finished.targetLeft - finished.left;
+      const threshold = Math.min(90, step * 0.18);
+      let target = finished.startIndex;
+      if (displacement > threshold || finished.velocity > 0.35) target += 1;
+      else if (displacement < -threshold || finished.velocity < -0.35) target -= 1;
+      goToCard(target);
     }
-    drag = null;
   };
   carousel.addEventListener('pointerup', endDrag);
   carousel.addEventListener('pointercancel', endDrag);
@@ -626,10 +679,23 @@ function renderRecommendations() {
   }, true);
   carousel.addEventListener('dragstart', (e) => e.preventDefault());
   // Shift+wheel scrolls horizontally; plain wheel keeps page scrolling.
+  // 휠도 감쇠하고 멈추면 가장 가까운 카드로 부드럽게 스냅한다.
+  let wheelSnapTimer = 0;
   carousel.addEventListener('wheel', (e) => {
     if (!e.shiftKey) return;
     e.preventDefault();
-    carousel.scrollLeft += (e.deltaY || e.deltaX);
+    cancelScrollAnim();
+    carousel.classList.add('settling');
+    carousel.scrollLeft += (e.deltaY || e.deltaX) * 0.35;
+    clearTimeout(wheelSnapTimer);
+    wheelSnapTimer = setTimeout(() => {
+      carousel.classList.remove('settling');
+      const cards = carousel.querySelectorAll('.outfit-card');
+      if (cards.length > 1) {
+        const step = cards[1].offsetLeft - cards[0].offsetLeft;
+        goToCard(Math.round((carousel.scrollLeft + 16 - cards[0].offsetLeft) / step));
+      }
+    }, 140);
   }, { passive: false });
   if (outfitCarouselIndex > 0) {
     const cards = carousel.querySelectorAll('.outfit-card');
@@ -1364,7 +1430,7 @@ $('hair-salon-copy').addEventListener('click', async () => {
 
 /* ---------- 뷰티 탭 ---------- */
 const DOWNTIME_LABELS = ['당일 일상 가능', '며칠 다운타임', '일주일 안팎 다운타임'];
-function beautyCardHtml(entry, rank, kind) {
+function beautyCardHtml(entry, rank, kind, { routine = false } = {}) {
   const it = entry.item;
   const meta = kind === 'procedure'
     ? `<span>${DOWNTIME_LABELS[it.downtime]}</span><span>유지 ${esc(it.cycle)}</span>`
@@ -1377,7 +1443,9 @@ function beautyCardHtml(entry, rank, kind) {
   return `<div class="card beauty-card">
     <div class="hair-card-head">
       <span class="hair-card-name">${rank}. ${esc(title)}</span>
-      <span class="hair-score">${entry.score}<small>점</small></span>
+      ${routine
+        ? '<span class="beauty-routine-badge">이 단계 1순위</span>'
+        : `<span class="hair-score">${entry.score}<small>점</small></span>`}
     </div>
     <div class="beauty-meta">${meta}</div>
     <p class="beauty-effect">${esc(effect)}</p>
@@ -1460,8 +1528,10 @@ function renderBeauty() {
   const weatherNote = weather.loaded
     ? `<p class="muted">현재 날씨 ${weather.temp}℃ · 습도 ${weather.humidity == null ? '--' : `${Math.round(weather.humidity)}%`}를 약하게 반영했습니다. 건조하면 고보습, 덥고 습하면 가벼운 제형에 가점을 줍니다.</p>`
     : '<p class="muted">날씨를 불러오면 습도·기온을 제품 제형 추천에 약하게 반영합니다.</p>';
+  // 루틴 카드는 단계별 1순위 배치라 단계 간 점수 비교가 성립하지 않는다.
+  // 점수는 제품 추천·시술 카드에만 표시하고 루틴은 "이 단계 1순위"로 표시.
   const routineSection = (title, entries) => `<h3 class="beauty-routine-title">${title}</h3>`
-    + entries.map((e) => beautyCardHtml(e, e.order, 'product')).join('');
+    + entries.map((e) => beautyCardHtml(e, e.order, 'product', { routine: true })).join('');
   $('beauty-routine').innerHTML = weatherNote
     + routineSection('아침 루틴', routines.morning)
     + routineSection('저녁 루틴', routines.evening)

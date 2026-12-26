@@ -426,7 +426,14 @@ function commonAdjust(item, p, appProfile, parts) {
     if (diff <= 0) add(3, '투자 성향 범위 안');
     else add(-6 * diff, '투자 성향보다 단계가 높음');
   }
-  if (p.careStyle !== 'unknown') {
+  // 관리 성향 가점/감점은 트리트먼트 단계(세럼·각질 토너)에만 적용한다.
+  // 클렌징·보습·선케어 같은 기본 단계는 강도 대안이 없어, 성향과 무관하게
+  // 감점하면 이유 없는 감점으로 읽히고 단계 간 점수 비교도 왜곡된다.
+  // 시술(step 없음)은 기존대로 적용.
+  const careStyleApplies = !item.step
+    || item.step === '세럼'
+    || (item.tags || []).includes('exfoliating-acid');
+  if (careStyleApplies && p.careStyle !== 'unknown') {
     const diff = Math.abs(item.intensity - CARE_INTENSITY[p.careStyle]);
     if (diff === 0) add(4, '관리 성향과 맞음');
     else if (diff === 2) add(-5, '관리 성향과 강도가 다름');
