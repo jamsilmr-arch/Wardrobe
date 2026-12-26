@@ -1842,7 +1842,7 @@ test('실루엣 v64: 자연 플랫레이 템플릿·신발 크기·버튼 그리
   assert.match(css, /\.outfit-actions \.save-btn \{ grid-column: 1 \/ -1; \}/);
 });
 
-test('실루엣 v66 감사 7건: 블레이저 미드·백킹·이너 마스킹·가디건 소매·디테일 z·토트·목도리', () => {
+test('실루엣 v67 감사 7건: 블레이저 미드·백킹·이너 마스킹·가디건 소매·디테일 z·토트·목도리', () => {
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -1868,13 +1868,86 @@ test('실루엣 v66 감사 7건: 블레이저 미드·백킹·이너 마스킹·
   assert.match(css, /\.outfit-silhouette \.sil-tote \{\s*transform: scale\(0\.80\); transform-origin: 86% 54%;/);
   assert.match(css, /\.sil-acc-scarf \{ left: 1\.5%; bottom: 0\.5%; width: 32%;/);
   assert.ok(!/\.sil-acc-scarf \{ left: -/.test(css));
-  // 버전 일치 v66
-  assert.match(html, /app-version">v66</);
-  assert.match(html, /styles\.css\?v=66/);
-  assert.match(sw, /wardrobe-v66/);
-  assert.match(app, /hair\.js\?v=66/);
+  // 버전 일치 v67
+  assert.match(html, /app-version">v67</);
+  assert.match(html, /styles\.css\?v=67/);
+  assert.match(sw, /wardrobe-v67/);
+  assert.match(app, /hair\.js\?v=67/);
   // 안경·주문법 팁 카드 배선
   assert.match(html, /id="hair-glasses"/);
   assert.match(html, /id="hair-salon-tips"/);
   assert.match(app, /glassesRecommendation\(hairProfile, profile\)/);
+});
+
+test('김원중 규칙 1~16: 포인트 예산·격식·소재·경계·청청·소면적·브릿지', async () => {
+  const { kimwonjungAdjustment, fabricAttrOf, genreOf, shoeAttrOf, fitTipOf } = await import('../engine.js');
+  const it = (category, subCategory, colorName, hex) => ({ category, subCategory, colorName, hex });
+  // 1 포인트 예산: 패턴+질감+가죽+색 = 초과 감점
+  const loud = kimwonjungAdjustment([
+    it('아우터', '가죽자켓', '버건디', '#6e1423'),
+    it('상의', '체크셔츠', '레드', '#d90429'),
+    it('하의', '코듀로이 팬츠', '브라운', '#6b4a2f'),
+  ], { temp: 10, feelsLike: 10 }, {});
+  assert.ok(loud.details.pointBudgetCount >= 3);
+  assert.ok(loud.reasons.join(' ').includes('포인트 예산'));
+  // 2 격식 차 한 단계
+  const step = kimwonjungAdjustment([
+    it('아우터', '발마칸코트', '네이비', '#1d2a4a'),
+    it('상의', '라운드넥 니트', '그레이', '#7d7d7d'),
+    it('하의', '치노팬츠', '베이지', '#c8a97e'),
+  ], { temp: 5, feelsLike: 5 }, {});
+  assert.equal(step.details.formalityStep, 2);
+  // 3 원단 강성: 어깨 좁음 + 단단한 셔츠 > 얇은 티
+  const stiff = kimwonjungAdjustment([it('상의', '옥스포드셔츠', '화이트', '#f5f5f5')],
+    { temp: 20, feelsLike: 20 }, { shapeAnswers: { shoulder: 'narrow' } });
+  const soft = kimwonjungAdjustment([it('상의', '반팔티', '화이트', '#f5f5f5')],
+    { temp: 20, feelsLike: 20 }, { shapeAnswers: { shoulder: 'narrow' } });
+  assert.ok(stiff.details.fabric > soft.details.fabric);
+  assert.equal(fabricAttrOf('린넨셔츠').material, '린넨');
+  assert.equal(genreOf('퍼티그 팬츠'), '밀리터리');
+  assert.equal(shoeAttrOf('워커부츠').ankle, 2);
+  // 4 여름 블랙 린넨 vs 매끈
+  const linenBlack = kimwonjungAdjustment([it('상의', '린넨셔츠', '블랙', '#111111'),
+    it('상의', '반팔티', '화이트', '#f5f5f5')], { temp: 28, feelsLike: 28, humidity: 70 }, {});
+  const teeBlack = kimwonjungAdjustment([it('상의', '반팔티', '블랙', '#111111')],
+    { temp: 28, feelsLike: 28 }, {});
+  assert.ok(linenBlack.details.seasonFabric > teeBlack.details.seasonFabric);
+  // 5·6·7 쇼츠+더비 톤온톤+긴팔
+  const shorts = kimwonjungAdjustment([
+    it('상의', '긴팔티', '화이트', '#f5f5f5'),
+    it('하의', '쇼츠', '베이지', '#c8a97e'),
+    it('신발', '더비슈즈', '베이지', '#c8a97e'),
+  ], { temp: 27, feelsLike: 27 }, {});
+  assert.ok(shorts.details.hemShoe > 0 && shorts.details.shoeAttr > 0 && shorts.details.exposure > 0);
+  // 8 청청 동일 워시 감점 < 간격 가점
+  const sameWash = kimwonjungAdjustment([
+    it('아우터', '청자켓', '중청', '#4a6fa5'), it('하의', '스트레이트 데님', '중청', '#4a6fa5'),
+  ], { temp: 15, feelsLike: 15 }, {});
+  const gapWash = kimwonjungAdjustment([
+    it('아우터', '청자켓', '데님', '#2e4a6b'), it('하의', '스트레이트 데님', '연청', '#9db8d2'),
+  ], { temp: 15, feelsLike: 15 }, {});
+  assert.ok(sameWash.details.denimWash < 0 && gapWash.details.denimWash > 0);
+  // 10 출근 탁한 포인트 > 쨍한 포인트
+  const muted = kimwonjungAdjustment([it('상의', '라운드넥 니트', '버건디', '#6e1423')],
+    { temp: 10, feelsLike: 10 }, { tpo: 'work' });
+  const vivid = kimwonjungAdjustment([it('상의', '라운드넥 니트', '레드', '#d90429')],
+    { temp: 10, feelsLike: 10 }, { tpo: 'work' });
+  assert.ok(muted.details.mutedChroma > vivid.details.mutedChroma);
+  // 11 소면적 포인트 + 12 비 오는 날 채도 + 15 브릿지
+  const small = kimwonjungAdjustment([
+    it('상의', '라운드넥 니트', '그레이', '#7d7d7d'),
+    it('목도리', '체크 머플러', '버건디', '#6e1423'),
+    it('하의', '치노팬츠', '네이비', '#1d2a4a'),
+  ], { temp: 2, feelsLike: 2, precipProb: 70 }, {});
+  assert.ok(small.details.smallPoint > 0 && small.details.rainChroma > 0 && small.details.bridge > 0);
+  // 13 셔츠 아우터 + 14 핏 팁 + 16 액세서리 팁
+  const shirtOuter = kimwonjungAdjustment([
+    it('상의', '체크셔츠', '네이비', '#1d2a4a'), it('상의', '반팔티', '화이트', '#f5f5f5'),
+    it('아우터', '발마칸코트', '차콜', '#3a3a3a'),
+  ], { temp: 18, feelsLike: 18 }, {});
+  assert.ok(shirtOuter.details.shirtOuter > 0);
+  assert.ok(fitTipOf('발마칸코트').includes('반 사이즈'));
+  assert.ok(shirtOuter.details.accessoryTip.includes('한 곳만'));
+  // 캡
+  assert.ok(loud.points >= -12 && step.points <= 6);
 });

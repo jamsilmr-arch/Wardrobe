@@ -2329,7 +2329,12 @@ export function outfitTips(items, tpo = null) {
   const shirt = subs.some((x) => x.includes('셔츠'));
   const knit = subs.some((x) => ['라운드넥 니트', '브이넥 니트', '가디건', '베스트', '니트티'].includes(x));
   if (shirt && knit) return ['팁: 셔츠 칼라 한쪽만 니트 밖으로 노출'];
-  if (shirt && items.filter((i) => i.category === '상의').length >= 2) {
+  const topsOnly = items.filter((i) => i.category === '상의');
+  if (topsOnly.length >= 2
+    && ['체크셔츠', '데님셔츠', '린넨셔츠'].includes(subOf(topsOnly[0]))) {
+    return ['팁: 셔츠 단추를 풀어 아우터처럼, 소매 걷기'];
+  }
+  if (shirt && topsOnly.length >= 2) {
     return ['팁: 셔츠 소매를 걷어 레이어 노출'];
   }
   if (bottom && shoe) {
@@ -2342,7 +2347,10 @@ export function outfitTips(items, tpo = null) {
       return ['팁: 바지 기장은 신발 위로 떨어지게'];
     }
   }
+  const fitTip = items.map((i) => fitTipOf(i)).find(Boolean);
+  if (fitTip) return [`팁: ${fitTip}`];
   if (tpo === 'work') return ['팁: 상의 넣어입기로 단정하게'];
+  if (tpo === 'date') return ['팁: 액세서리는 얇은 목걸이·작은 펜던트 한 곳만'];
   if (tpo === 'daily' || tpo === 'date') return ['팁: 상의 빼입기로 자연스럽게'];
   return [];
 }
@@ -2955,6 +2963,270 @@ export function monqueAdjustment(items, profile = {}) {
   };
 }
 
+
+/* ---------- 김원중 규칙 1~16 ----------
+ * 힘은 한 곳에만(포인트 예산), 격식 차 한 단계, 소재가 계절·체형을 결정,
+ * 비율은 경계 대비로, 포인트는 소면적부터. 총합 캡 -12~+6.
+ * 기능 후보(카탈로그 확장·안경 속성·피드 단계·향수 잔향)는 미승인이라 제외. */
+const FABRIC_OF = { // [강성 0얇음/1보통/2단단함, 드레이프, 비침, 계절소재]
+  '트렌치코트':[2,0,0,'개버딘'],'발마칸코트':[2,0,0,'멜톤'],'싱글코트':[2,0,0,'멜톤'],
+  '더블코트':[2,0,0,'멜톤'],'오버코트':[1,1,0,'멜톤'],'블루종':[1,0,0,'나일론'],
+  '청자켓':[2,0,0,'데님'],'가죽자켓':[2,0,0,'가죽'],'블레이저':[2,0,0,'울'],
+  '워크자켓':[2,0,0,'캔버스'],'해링턴 자켓':[1,0,0,'나일론'],'숏패딩':[1,0,0,'나일론'],
+  '롱패딩':[1,0,0,'나일론'],'바람막이':[0,0,0,'나일론'],'항공점퍼':[1,0,0,'나일론'],
+  '터틀넥':[1,0,0,'니트'],'모크넥':[1,0,0,'니트'],'라운드넥 니트':[1,0,0,'니트'],
+  '브이넥 니트':[1,1,0,'니트'],'가디건':[0,1,0,'니트'],'피케/니트 폴로':[1,0,0,'피케'],
+  '옥스포드셔츠':[2,0,0,'옥스포드'],'데님셔츠':[1,0,0,'데님'],'체크셔츠':[1,0,0,'면'],
+  '반팔셔츠':[0,1,0,'면'],'드레스/솔리드 셔츠':[1,0,0,'면'],'플란넬 셔츠':[1,0,0,'플란넬'],
+  '반팔티':[0,0,0,'면'],'긴팔티':[0,0,0,'면'],'헨리넥':[0,0,0,'면'],
+  '맨투맨':[1,0,0,'스웨트'],'후드티':[1,0,0,'스웨트'],'베스트':[1,0,0,'니트'],
+  '니트티':[0,1,1,'니트'],'스트라이프 셔츠':[1,0,0,'면'],'린넨셔츠':[0,1,1,'린넨'],
+  '와이드 슬랙스':[1,1,0,'울'],'테이퍼드 슬랙스':[1,0,0,'울'],'스트레이트 슬랙스':[1,0,0,'울'],
+  '스트레이트 데님':[2,0,0,'데님'],'와이드 데님':[2,0,0,'데님'],'슬림 데님':[1,0,0,'데님'],
+  '플레어 데님':[1,0,0,'데님'],'치노팬츠':[1,0,0,'치노'],'쇼츠':[0,0,0,'면'],
+  '코듀로이 팬츠':[2,0,0,'코듀로이'],'퍼티그 팬츠':[2,0,0,'캔버스'],
+};
+export function fabricAttrOf(itemOrSub) {
+  const sub = typeof itemOrSub === 'string' ? itemOrSub
+    : normalizeItemCategory(itemOrSub || {}).subCategory;
+  const f = FABRIC_OF[sub] || [1, 0, 0, ''];
+  return { stiffness: f[0], drape: !!f[1], sheer: !!f[2], material: f[3] };
+}
+const GENRE_OF = {
+  '워크자켓':'워크','퍼티그 팬츠':'밀리터리','항공점퍼':'밀리터리','청자켓':'빈티지',
+  '데님셔츠':'빈티지','체크셔츠':'빈티지','플란넬 셔츠':'빈티지','코듀로이 팬츠':'빈티지',
+  '블레이저':'테일러드','싱글코트':'테일러드','더블코트':'테일러드','발마칸코트':'테일러드',
+  '드레스/솔리드 셔츠':'테일러드','테이퍼드 슬랙스':'테일러드','스트레이트 슬랙스':'테일러드',
+  '바람막이':'스포츠','후드티':'스포츠','맨투맨':'스포츠','숏패딩':'스포츠','롱패딩':'스포츠',
+  '러닝화':'스포츠','캔버스 스니커즈':'스포츠','쇼츠':'스포츠',
+};
+export function genreOf(itemOrSub) {
+  const sub = typeof itemOrSub === 'string' ? itemOrSub
+    : normalizeItemCategory(itemOrSub || {}).subCategory;
+  return GENRE_OF[sub] || null;
+}
+const SHOE_ATTR = { // [아웃솔, 볼륨 0~2, 목높이 0~2]
+  '더비슈즈':['고무창',1,0],'로퍼':['고무창',1,0],'첼시부츠':['고무창',1,2],
+  '워커부츠':['고무창',2,2],'레더 스니커즈':['고무창',1,0],'캔버스 스니커즈':['고무창',0,0],
+  '러닝화':['고무창',2,0],'샌들':['고무창',0,0],
+};
+export function shoeAttrOf(itemOrSub) {
+  const sub = typeof itemOrSub === 'string' ? itemOrSub
+    : normalizeItemCategory(itemOrSub || {}).subCategory;
+  const a = SHOE_ATTR[sub];
+  return a ? { sole: a[0], volume: a[1], ankle: a[2] } : null;
+}
+const BRIDGE_SUBS = new Set(['피케/니트 폴로','더비슈즈','발마칸코트','치노팬츠','로퍼','니트티']);
+const FIT_TIPS = {
+  '싱글코트':'코트는 반 사이즈 업 여유로','더블코트':'코트는 반 사이즈 업 여유로',
+  '발마칸코트':'코트는 반 사이즈 업 여유로','오버코트':'코트는 반 사이즈 업 여유로',
+  '트렌치코트':'코트는 반 사이즈 업 여유로',
+  '옥스포드셔츠':'셔츠 목둘레 여유 확인','드레스/솔리드 셔츠':'셔츠 목둘레 여유 확인',
+  '스트라이프 셔츠':'셔츠 목둘레 여유 확인',
+};
+export function fitTipOf(itemOrSub) {
+  const sub = typeof itemOrSub === 'string' ? itemOrSub
+    : normalizeItemCategory(itemOrSub || {}).subCategory;
+  return FIT_TIPS[sub] || null;
+}
+const WARM_NEUTRALS = new Set(['베이지','크림','오트밀','에크루','브라운','다크 브라운']);
+const COOL_NEUTRALS = new Set(['그레이','차콜','네이비','흑청']);
+const MUTED_ACCENTS = new Set(['버건디','테라코타','머스타드','올리브','카키']);
+
+export function kimwonjungAdjustment(items, weather = null, profile = {}) {
+  const list = items.filter(Boolean);
+  const t = weather ? (weather.feelsLike ?? weather.temp) : null;
+  const shape = normalizeShapeAnswers(profile.shapeAnswers);
+  const details = {}; const parts = [];
+  const add = (key, label, pts) => {
+    details[key] = pts;
+    if (pts) parts.push(`${label} ${pts > 0 ? '+' : ''}${pts}`);
+    return pts;
+  };
+  let points = 0;
+  const subOf = (i) => normalizeItemCategory(i).subCategory;
+  const core = list.filter((i) => ['아우터','상의','하의'].includes(i.category));
+  const outer = list.find((i) => i.category === '아우터');
+  const tops = list.filter((i) => i.category === '상의');
+  const top = tops[tops.length - 1] || null;
+  const bottom = list.find((i) => i.category === '하의');
+  const shoe = list.find((i) => i.category === '신발');
+  const accents = list.filter((i) => isAccentItem(i));
+
+  // 1. 포인트 예산: 색·패턴·강한 질감·가죽이 각각 포인트를 소모한다.
+  {
+    const strong = new Set();
+    accents.forEach((i) => strong.add(`색:${i.colorName}`));
+    list.forEach((i) => {
+      if (metadataOf(i, weather).pattern_type !== 'Solid') strong.add(`패턴:${subOf(i)}`);
+      if (textureOf(i) >= 3) strong.add(`질감:${subOf(i)}`);
+      if (subOf(i) === '가죽자켓') strong.add('가죽');
+    });
+    details.pointBudgetCount = strong.size;
+    points += add('pointBudget', strong.size >= 3 ? '포인트 예산 초과' : '포인트 예산',
+      strong.size >= 3 ? -6 : strong.size === 2 ? -3 : strong.size === 1 ? 2 : 0);
+  }
+  // 2. 격식 차 정확히 한 단계 +2, 전부 동일 격식·장르 -2 (2단계 이상은 기존 감점).
+  {
+    const forms = core.map((i) => metadataOf(i, weather).formality_score);
+    const gap = forms.length ? Math.max(...forms) - Math.min(...forms) : 0;
+    const genres = new Set(core.map((i) => genreOf(i)).filter(Boolean));
+    let pts = gap === 1 ? 2 : 0;
+    if (gap === 0 && genres.size <= 1 && core.length >= 3) pts = -2;
+    points += add('formalityStep', pts < 0 ? '격식·장르 단조' : '격식 차 한 단계', pts);
+  }
+  // 3. 원단 강성: 어깨 좁음·상체 얇음이면 단단한 원단 +, 얇은 흐르는 소재 -.
+  //    비침 소재는 이너 동반일 때만.
+  {
+    let pts = 0;
+    const needStructure = shape.shoulder === 'narrow' || shape.upper === 'slim' || shape.build === 'slim';
+    if (needStructure && top) {
+      const f = fabricAttrOf(top);
+      pts += f.stiffness === 2 ? 2 : (f.stiffness === 0 && f.drape) ? -2 : 0;
+    }
+    if (top && fabricAttrOf(top).sheer && tops.length < 2 && !outer) pts -= 2;
+    points += add('fabric', pts < 0 ? '원단 강성' : '원단 구조감', pts);
+  }
+  // 4. 여름 블랙은 린넨·드레이프 소재일 때만, 계절 소재 태그, 습한 날 린넨 +.
+  {
+    let pts = 0;
+    const blackTop = tops.find((i) => i.colorName === '블랙');
+    if (t != null && t >= 24 && blackTop) {
+      const f = fabricAttrOf(blackTop);
+      pts += (f.material === '린넨' || f.drape) ? 2 : -2;
+    }
+    if (t != null && t >= 20 && core.some((i) => ['코듀로이','플란넬','멜톤'].includes(fabricAttrOf(i).material))) pts -= 2;
+    if (t != null && t <= 8 && core.some((i) => fabricAttrOf(i).material === '린넨')) pts -= 2;
+    const humidity = weather?.humidity;
+    if (humidity != null && humidity >= 65 && top && fabricAttrOf(top).material === '린넨') pts += 2;
+    points += add('seasonFabric', pts < 0 ? '계절 소재' : '소재 계절감', pts);
+  }
+  // 5. 밑단-신발 비율·경계 대비. 쇼츠는 톤온톤 +, 경계 명도 차 크면 -.
+  {
+    let pts = 0;
+    if (bottom && shoe) {
+      const wideBottom = ['와이드 슬랙스','와이드 데님','플레어 데님','퍼티그 팬츠'].includes(subOf(bottom));
+      const shoeVol = shoeAttrOf(shoe)?.volume ?? 1;
+      if (wideBottom && shoeVol === 0) pts -= 2;
+      if (subOf(bottom) === '슬림 데님' && shoeVol === 2) pts -= 2;
+      if (subOf(bottom) === '쇼츠') {
+        const bl = hexToHsl(bottom.hex)?.l ?? 0.5;
+        const sl = hexToHsl(shoe.hex)?.l ?? 0.5;
+        pts += Math.abs(bl - sl) <= 0.18 ? 2 : Math.abs(bl - sl) >= 0.55 ? -2 : 0;
+        if ((shoeAttrOf(shoe)?.ankle ?? 0) >= 2) pts -= 2;
+      }
+    }
+    points += add('hemShoe', pts < 0 ? '밑단-신발 비율' : '경계 대비', pts);
+  }
+  // 6. 신발 아웃솔·목높이: 쇼츠+더비 +, 하이부츠+짧은 기장 -.
+  {
+    let pts = 0;
+    if (bottom && shoe) {
+      if (subOf(bottom) === '쇼츠' && subOf(shoe) === '더비슈즈') pts += 2;
+      if (subOf(bottom) === '쇼츠' && (shoeAttrOf(shoe)?.ankle ?? 0) >= 2) pts -= 2;
+    }
+    points += add('shoeAttr', pts < 0 ? '신발 목높이' : '신발 속성 매칭', pts);
+  }
+  // 7. 여름 노출 총량: 긴팔+쇼츠, 자켓+쇼츠 +2. 모두 무겁거나 모두 가벼우면 -2.
+  {
+    let pts = 0;
+    if (t != null && t >= 23 && bottom && subOf(bottom) === '쇼츠') {
+      const longSleeve = tops.some((i) => ['긴팔티','옥스포드셔츠','린넨셔츠','데님셔츠','체크셔츠'].includes(subOf(i)));
+      pts += (longSleeve || outer) ? 2 : -2;
+    }
+    if (t != null && t >= 23 && outer && bottom && subOf(bottom) !== '쇼츠'
+      && ['코듀로이 팬츠','퍼티그 팬츠'].includes(subOf(bottom))) pts -= 2;
+    points += add('exposure', pts < 0 ? '노출 총량' : '노출 밸런스', pts);
+  }
+  // 8. 청청 워시 간격: 동일 워시 -, 2단계 이상 차이 +. 고대비+와이드 -.
+  {
+    let pts = 0;
+    const denimTop = [...tops, outer].filter(Boolean).find((i) => DENIM_SUBS.has(subOf(i)));
+    if (denimTop && bottom && DENIM_SUBS.has(subOf(bottom))) {
+      const a = DENIM_WASH[denimTop.colorName], b = DENIM_WASH[bottom.colorName];
+      if (a != null && b != null) {
+        const diff = Math.abs(a - b);
+        pts += diff === 0 ? -3 : diff >= 2 ? 2 : 0;
+        if (diff >= 3 && subOf(bottom) === '와이드 데님') pts -= 2;
+      }
+    }
+    points += add('denimWash', pts < 0 ? '청청 워시' : '워시 간격', pts);
+  }
+  // 9. 뉴트럴 언더톤 일치, 딥네이비·올리브 블랙 대체 뉴트럴.
+  {
+    let pts = 0;
+    const warm = core.some((i) => WARM_NEUTRALS.has(i.colorName));
+    const cool = core.some((i) => COOL_NEUTRALS.has(i.colorName));
+    if (warm && cool) pts -= 2;
+    if (core.some((i) => ['네이비','올리브'].includes(i.colorName) && !isAccentItem(i))) pts += 1;
+    points += add('undertone', pts < 0 ? '뉴트럴 언더톤 혼합' : '대체 뉴트럴', pts);
+  }
+  // 10. 탁한 유채색: 출근·연령대 높을수록 탁한 버전 +, 쨍한 색은 소면적으로.
+  {
+    let pts = 0;
+    const age = normalizeAgeGroup(profile.ageGroup);
+    const mature = profile.tpo === 'work' || ['30s','40s','50plus'].includes(age);
+    if (mature && accents.length) {
+      const muted = accents.some((i) => MUTED_ACCENTS.has(i.colorName)
+        || (hexToHsl(i.hex)?.s ?? 1) < 0.55);
+      const vividLarge = accents.some((i) => (hexToHsl(i.hex)?.s ?? 0) >= 0.75
+        && ['아우터','상의','하의'].includes(i.category));
+      pts += muted ? 2 : 0;
+      if (vividLarge) pts -= 2;
+    }
+    points += add('mutedChroma', pts < 0 ? '쨍한 포인트' : '탁한 유채색', pts);
+  }
+  // 11. 소면적 포인트 슬롯: 머플러·베스트·신발·토트 포인트 +, 패턴 머플러 에코 +.
+  {
+    let pts = 0;
+    const smallAccent = accents.some((i) => i.category === '목도리' || i.category === '신발'
+      || ['베스트','토트백'].includes(subOf(i)));
+    const largeAccent = accents.some((i) => ['아우터','상의','하의'].includes(i.category)
+      && subOf(i) !== '베스트');
+    if (smallAccent && !largeAccent) pts += 2;
+    const scarf = list.find((i) => subOf(i) === '체크 머플러');
+    if (scarf && patternSecondaryColors(scarf).some((c) => core.some((i) => i.colorName === c))) pts += 1;
+    points += add('smallPoint', '소면적 포인트', pts);
+  }
+  // 12. 비 오는 날 채도 포인트 +2, 일교차 크면 패커블 아우터 +.
+  {
+    let pts = 0;
+    const precip = weather?.precipProb ?? 0;
+    if ((precip >= 40 || (weather?.precipitation ?? 0) > 0)
+      && accents.some((i) => (hexToHsl(i.hex)?.s ?? 0) >= 0.45)) pts += 2;
+    if (weather?.min != null && weather?.max != null && weather.max - weather.min >= 10
+      && outer && ['바람막이','블루종','해링턴 자켓'].includes(subOf(outer))) pts += 1;
+    points += add('rainChroma', '비 오는 날 채도', pts);
+  }
+  // 13. 셔츠 아우터: 체크·데님·린넨 셔츠를 풀어 입고 무지/스트라이프 이너 동반 +.
+  {
+    let pts = 0;
+    if (tops.length >= 2) {
+      const over = tops[0], inner = tops[tops.length - 1];
+      if (['체크셔츠','데님셔츠','린넨셔츠'].includes(subOf(over))
+        && ['반팔티','긴팔티','스트라이프 셔츠','헨리넥'].includes(subOf(inner))) pts += 2;
+    }
+    points += add('shirtOuter', '셔츠 아우터', pts);
+  }
+  // 14. 핏·사이즈 팁 태그 (점수 아님, outfitTips에서 1개만 노출).
+  details.fitTip = list.map((i) => fitTipOf(i)).find(Boolean) || null;
+  // 15. 브릿지 아이템: 포멀↔캐주얼 중간 아이템 기본 가점 (TPO 범위 넓음).
+  {
+    const n = list.filter((i) => BRIDGE_SUBS.has(subOf(i))).length;
+    points += add('bridge', '브릿지 아이템', Math.min(n, 2));
+  }
+  // 16. 액세서리는 얇고 작게 한 곳만 (팁 문구, outfitTips에서 노출).
+  details.accessoryTip = '액세서리는 얇은 목걸이·작은 펜던트 한 곳만, 네크라인 길이에 맞춰';
+  const capped = Math.max(-12, Math.min(6, points));
+  details.rawPoints = points;
+  details.points = capped;
+  return {
+    points: capped,
+    reasons: parts.length ? [`김원중 룰: ${parts.join(' · ')}`] : [],
+    details,
+  };
+}
+
 /**
  * Soft-penalty / bonus adjustment for a finished combination.
  * Nothing is hard-excluded here: formality and season gaps only cost
@@ -3083,6 +3355,13 @@ export function outfitRuleAdjustment(items, weather = null, ageGroup = null, tpo
   details.hohosi = hohosi.details;
   points += hohosi.points;
   reasons.push(...hohosi.reasons);
+  const kim = kimwonjungAdjustment(items, weather, {
+    tpo, ageGroup, shapeAnswers: opts.shapeAnswers,
+  });
+  details.kimwonjungPoints = kim.points;
+  details.kimwonjung = kim.details;
+  points += kim.points;
+  reasons.push(...kim.reasons);
   details.points = points;
   return { points, reasons, details };
 }
