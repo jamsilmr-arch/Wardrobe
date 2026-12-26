@@ -1841,3 +1841,40 @@ test('실루엣 v64: 자연 플랫레이 템플릿·신발 크기·버튼 그리
   assert.match(css, /\.outfit-actions \{\s*display: grid; grid-template-columns: 1fr 1fr;/);
   assert.match(css, /\.outfit-actions \.save-btn \{ grid-column: 1 \/ -1; \}/);
 });
+
+test('실루엣 v66 감사 7건: 블레이저 미드·백킹·이너 마스킹·가디건 소매·디테일 z·토트·목도리', () => {
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  // 1 블레이저 미드레이어: 두 번째 아우터를 미드로 분리 + 패널 확장·디테일
+  assert.match(app, /const outerMid = outers\.length > 1 \? outers\[1\] : null/);
+  assert.match(app, /sil-mid-blazer/);
+  assert.match(app, /sil-cardigan-photo/);
+  assert.match(css, /\.sil-mid\.sil-mid-blazer \{ transform: scale\(1\.07, 0\.97\)/);
+  // 2 토르소 백킹: 좁힌 사다리꼴, 허리선 위 종료, z-index 없음
+  assert.match(css, /\.sil-torso-backing \{\s*position: absolute; left: 39%; top: 5%; width: 22%; height: 30\.5%;/);
+  assert.ok(!/\.sil-torso-backing \{[^}]*z-index/.test(css));
+  // 3 이너 중앙 토르소 마스킹
+  assert.match(app, /sil-inner-clipped/);
+  assert.match(css, /\.sil-inner-clipped \{\s*clip-path: polygon\(35% 0, 65% 0, 66% 40%, 34% 40%\);/);
+  // 4 가디건 단독 소매 베이스 (포켓·칼라 클립 제외)
+  assert.match(app, /cardiganPhoto/);
+  assert.match(css, /\.sil-cardigan-photo \{/);
+  // 5 바지 디테일 선 z순서: z-index 없이 DOM 순서로 코트 아래
+  assert.ok(!/\.sil-bottom-detail \{[^}]*z-index/.test(css));
+  assert.ok(app.indexOf('${bottomDetail()}') < app.indexOf("${layer('outer', outer, 'sil-outer')}"));
+  // 6 토트백 축소·여백·그림자, 7 목도리 축소·우측 이동
+  assert.match(css, /\.outfit-silhouette \.sil-tote \{\s*transform: scale\(0\.80\); transform-origin: 86% 54%;/);
+  assert.match(css, /\.sil-acc-scarf \{ left: 1\.5%; bottom: 0\.5%; width: 32%;/);
+  assert.ok(!/\.sil-acc-scarf \{ left: -/.test(css));
+  // 버전 일치 v66
+  assert.match(html, /app-version">v66</);
+  assert.match(html, /styles\.css\?v=66/);
+  assert.match(sw, /wardrobe-v66/);
+  assert.match(app, /hair\.js\?v=66/);
+  // 안경·주문법 팁 카드 배선
+  assert.match(html, /id="hair-glasses"/);
+  assert.match(html, /id="hair-salon-tips"/);
+  assert.match(app, /glassesRecommendation\(hairProfile, profile\)/);
+});

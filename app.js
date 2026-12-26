@@ -9,22 +9,23 @@ import {
   SHAPE_SURVEY, normalizeShapeAnswers,
   attributeRanking, metalPatternAdvice, worstColors,
   normalizeSecondTypeKey, attributeAxisAdvice, silhouetteVariant,
-} from './engine.js?v=65';
+} from './engine.js?v=66';
 import { GARMENT_PHOTOS } from './garment-photos.js?v=4';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
+  glassesRecommendation, SALON_ORDER_TIPS,
   TEXTURE_LABELS, FINISH_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
-} from './hair.js?v=65';
-import { HAIR_PHOTOS } from './hair-photos.js?v=65';
+} from './hair.js?v=66';
+import { HAIR_PHOTOS } from './hair-photos.js?v=66';
 import {
   BEAUTY_CONCERNS, BEAUTY_SURVEY, BEAUTY_AVOID_INGREDIENTS, INGREDIENT_TAG_LABELS,
   normalizeBeautyProfile, beautyAnsweredCount,
   recommendBeauty, PRICE_RANGES, hospitalSearchLinks, HOSPITAL_CHECKLIST,
-} from './beauty.js?v=65';
-import { mergeSyncData, decideSync } from './sync.js?v=65';
-import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=65';
+} from './beauty.js?v=66';
+import { mergeSyncData, decideSync } from './sync.js?v=66';
+import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=66';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -187,7 +188,8 @@ function silPatternDef(pattern, id) {
 }
 function silhouetteHtml(items) {
   const byCat = (cat) => items.filter((i) => i.category === cat);
-  const outer = byCat('아우터')[0];
+  const outers = byCat('아우터');
+  const outer = outers[0];
   const tops = byCat('상의');
   const bottom = byCat('하의')[0];
   const scarf = byCat('목도리')[0];
@@ -195,8 +197,11 @@ function silhouetteHtml(items) {
   const acc = byCat('액세서리');
   // 벨트·양말은 추천·실루엣에서 제외 (옛 저장 조합에 있어도 표시하지 않음)
   const tote = acc.find((i) => i.subCategory === '토트백');
+  // 블레이저 미드레이어는 카테고리가 '아우터'라 두 번째 아우터로 들어온다.
+  // 첫 아우터만 그리면 코트 속 블레이저가 통째로 누락되므로 미드로 분리한다.
+  const outerMid = outers.length > 1 ? outers[1] : null;
   // 가디건·베스트 단독 상의는 미드레이어로 취급해 소매/패널 형태를 살린다.
-  let mid = tops.length > 1 ? tops[0] : null;
+  let mid = outerMid || (tops.length > 1 ? tops[0] : null);
   let inner = tops.length > 1 ? tops[1] : tops[0];
   if (!mid && inner && ['가디건', '베스트'].includes(inner.subCategory)) {
     mid = inner; inner = null;
@@ -247,14 +252,29 @@ function silhouetteHtml(items) {
     if (sub.includes('슬랙스')) return `<svg class="sil-bottom-detail" viewBox="0 0 100 100" aria-hidden="true" draggable="false"><path d="M28 4V96M72 4V96" stroke="rgba(255,255,255,0.28)" stroke-width="2"/></svg>`;
     return '';
   };
+  // 가디건이 최외곽일 때(아우터 없음)는 미드 패널만으로는 소매가 없다.
+  // 가디건 실사 대표 사진을 토르소 베이스로 깔아 소매·어깨를 연결한다.
+  // 중앙은 이너·미드 패널이 덮어 닫힌 사진의 단추선이 드러나지 않는다.
+  const cardiganPhoto = () => {
+    if (outer || !mid || mid.subCategory !== '가디건') return '';
+    const photo = garmentPhotoSvg(mid, mid.hex, GARMENT_PHOTOS[profile.gender]);
+    return photo ? `<div class="sil-cardigan-photo" aria-hidden="true">${photo}</div>` : '';
+  };
   // 미드레이어가 없으면 미드 패널을 채우지 않고 이너를 넓혀 빈틈을 없앤다.
   // (패널 채움은 브이넥 니트가 집업처럼 보이는 원인이었다.)
-  const midItem = mid;
-  const innerItem = inner || mid;
-  const innerCls = (outer || mid) ? (mid ? 'sil-inner' : 'sil-inner sil-inner-wide') : 'sil-top';
+  // 단독 가디건은 실사 사진만으로 표시한다 (미드 패널을 겹치면 단추가 이중으로 보임)
+  const soloCardigan = !outer && mid && mid.subCategory === '가디건' && !inner;
+  const midItem = soloCardigan ? null : mid;
+  const innerItem = soloCardigan ? null : (inner || mid);
+  // 이너 레이어는 중앙 토르소로 마스킹한다: 자켓·패딩 템플릿 이너의
+  // 왼쪽 허리 색 조각 잔상이 외곽에 남는 것을 막는다.
+  const innerCls = (outer || mid)
+    ? (mid ? 'sil-inner sil-inner-clipped' : 'sil-inner sil-inner-wide sil-inner-clipped')
+    : 'sil-top';
+  const midCls = mid && mid.subCategory === '블레이저' ? 'sil-mid sil-mid-blazer' : 'sil-mid';
   // 토르소 백킹: 좁은 이너·미드 스트립 사이로 크림 배경이 비쳐
   // 가디건 흰 테두리처럼 붕뜨던 틈을 이너 색상으로 메운다.
-  const torso = innerItem && (outer || mid)
+  const torso = innerItem && mid
     ? `<div class="sil-torso-backing" style="background:${esc(innerItem.hex)}" aria-hidden="true"></div>` : '';
   // 목도리는 체크 패턴 오버레이를 버리고 실사 대표 사진 슬롯으로:
   // 체크 무늬가 사진 자체에 있어 세로 줄무늬로 뭉개지지 않는다.
@@ -263,9 +283,10 @@ function silhouetteHtml(items) {
   return `<div class="outfit-silhouette${outer ? ' has-outer' : ''}${shorts ? ' has-shorts' : ''}" role="img" aria-label="조합 전체 실루엣">
     ${layer('bottom', bottom, 'sil-bottom')}
     ${torso}
+    ${cardiganPhoto()}
     ${layer('inner', innerItem, innerCls)}
     ${bottomDetail()}
-    ${layer('mid', midItem, 'sil-mid')}
+    ${layer('mid', midItem, midCls)}
     ${layer('outer', outer, 'sil-outer')}
     ${neckline()}
     ${accPhoto(scarf, scarfCls)}
@@ -1299,6 +1320,18 @@ function renderHair() {
        <div class="btn-row"><button id="hair-dye-goto" class="btn ghost" type="button">퍼스널 컬러 탭에서 타입 정하기</button></div>`;
   const goto = $('hair-dye-goto');
   if (goto) goto.addEventListener('click', () => switchView('color'));
+
+  const glasses = glassesRecommendation(hairProfile, profile);
+  $('hair-glasses').innerHTML = `
+    <p><strong>${esc(glasses.emphasis)}</strong> 추천입니다.</p>
+    <div class="hair-meta">
+      <span>테 ${esc(glasses.frame)}</span><span>모양 ${esc(glasses.shape)}</span>
+      <span>${esc(glasses.bridge)}</span><span>색상 ${esc(glasses.color)}</span>
+      <span>${esc(glasses.length)}</span>
+    </div>
+    ${glasses.notes.map((n) => `<p class="muted">${esc(n)}</p>`).join('')}`;
+  $('hair-salon-tips').innerHTML = `<ul class="hair-tips">${SALON_ORDER_TIPS
+    .map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
 }
 
 $('hair-profile-reset').addEventListener('click', () => {

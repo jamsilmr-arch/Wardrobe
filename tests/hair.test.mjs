@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   HAIR_STYLES, HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount,
   scoreHairStyle, recommendHair, salonScript, referenceLinks, dyeRecommendation,
+  downPermVerdict, glassesRecommendation, SALON_ORDER_TIPS, stylingTips,
 } from '../hair.js';
 
 const FACES = ['oval', 'round', 'long', 'square', 'heart', 'diamond', 'peanut', 'hexagon', 'inverted'];
@@ -71,6 +72,16 @@ test('설문 모든 항목이 극단값에서 실제로 점수를 바꾼다', ()
     browStrength: ['weak', 'strong'],
     browEyeGap: ['close', 'far'],
     pigment: ['light', 'dark'],
+    purpose: ['daily', 'interview'],
+    headFaceRatio: ['faceLarge', 'headLarge'],
+    sideArea: ['narrow', 'wide'],
+    glabella: ['narrow', 'wide'],
+    strengthArea: ['browTzone', 'eyes'],
+    boneProminence: ['weak', 'strong'],
+    sideburn: ['none', 'normal'],
+    occiput: ['flat', 'round'],
+    glassesWear: ['yes', 'no'],
+    hairThickness: ['thin', 'thick'],
   };
   // 설문에 있는 항목과 테스트 항목이 정확히 일치해야 한다 (연결 안 된 항목 방지)
   assert.deepEqual(Object.keys(extremes).sort(), HAIR_SURVEY.map((f) => f.key).sort());
@@ -79,6 +90,12 @@ test('설문 모든 항목이 극단값에서 실제로 점수를 바꾼다', ()
       // 색소는 점수가 아니라 염색 추천 분기에 연결된다
       assert.notDeepEqual(dyeRecommendation('spring-light', a).notes,
         dyeRecommendation('spring-light', b).notes);
+      continue;
+    }
+    if (['glabella', 'boneProminence', 'glassesWear'].includes(key)) {
+      // 안경 추천 분기에 연결된다
+      assert.notDeepEqual(glassesRecommendation({ [key]: a }),
+        glassesRecommendation({ [key]: b }), `${key} 항목이 안경 추천에 연결되지 않음`);
       continue;
     }
     if (key === 'longSubtype') {
@@ -314,4 +331,97 @@ test('다슈 규칙 1~7: 볼륨 방향·시스루 선호·턱선 드러내기·�
   assert.ok(scoreHairStyle(byId('m-garema'), {}).tips.some((t) => t.includes('미간')));
   assert.ok(scoreHairStyle(byId('m-hippie'), {}).tips.some((t) => t.includes('컬크림')));
   assert.ok(scoreHairStyle(byId('m-longhair'), {}).tips.some((t) => t.includes('폴리쉬 오일')));
+});
+
+test('다슈 델타 1~9: 얇은 모발·볼륨 존·구레나루·가르마 폭·곱슬·펌·염색·주문법·면접', () => {
+  const byId = (id) => HAIR_STYLES.find((x) => x.id === id);
+  // 1 얇은 모발 M자: 드롭컷 가점, 장발 감점, 파우더 팁
+  const thinM = { hairThickness: 'thin', hairline: 'strong' };
+  assert.ok(scoreHairStyle(byId('m-drop'), thinM).score
+    > scoreHairStyle(byId('m-drop'), { hairThickness: 'thick', hairline: 'strong' }).score);
+  assert.ok(scoreHairStyle(byId('m-longhair'), thinM).score
+    < scoreHairStyle(byId('m-longhair'), { hairThickness: 'thick', hairline: 'strong' }).score);
+  assert.ok(stylingTips(byId('m-drop'), thinM).some((t) => t.includes('파우더')));
+  assert.ok(salonScript(byId('m-drop'), thinM).includes('짧게 잘라 밀도로'));
+  // 2 볼륨 존: 스퀘어 라인 가점, 정수리+옆 동시 볼륨 감점
+  assert.ok(scoreHairStyle(byId('m-dandy'), { faceShape: 'oval' }).reasons
+    .some((r) => r.includes('스퀘어 라인')));
+  assert.ok(scoreHairStyle(byId('m-shadow'), { faceShape: 'oval' }).warnings
+    .some((r) => r.includes('정수리와 옆 볼륨')));
+  // 3 구레나루 기준선·목 두께
+  assert.ok(salonScript(byId('m-dandy'), {}).includes('귓볼과 코끝'));
+  assert.ok(scoreHairStyle(byId('m-leaf'), { neckLength: 'long', build: 'slim' }).score
+    > scoreHairStyle(byId('m-leaf'), { neckLength: 'short', build: 'broad' }).score);
+  // 4 가르마 폭 × 얼굴 가로폭
+  assert.ok(scoreHairStyle(byId('m-garema'), { faceShape: 'round' }).reasons
+    .some((r) => r.includes('5:5 가르마가 슬림')));
+  assert.ok(scoreHairStyle(byId('m-ads'), { faceShape: 'long' }).reasons
+    .some((r) => r.includes('6:4 가르마')));
+  // 5 곱슬 다운펌 단독 금지
+  assert.ok(scoreHairStyle(byId('m-dandy'), { hairTexture: 'curly' }).score
+    < scoreHairStyle(byId('m-dandy'), { hairTexture: 'straight' }).score);
+  assert.ok(salonScript(byId('m-dandy'), { hairTexture: 'curly' }).includes('볼륨매직을 병행'));
+  // 6 펌 × 얼굴형
+  assert.ok(scoreHairStyle(byId('m-semileaf'), { faceShape: 'long' }).warnings
+    .some((r) => r.includes('세미리프')));
+  assert.ok(scoreHairStyle(byId('m-hippie'), { faceShape: 'long' }).reasons
+    .some((r) => r.includes('옆볼륨 컬')));
+  // 7 염색 × 피부톤·눈썹
+  assert.ok(dyeRecommendation('spring-light', 'dark').notes
+    .some((n) => n.includes('밀크브라운') && n.includes('눈썹 염색')));
+  assert.ok(dyeRecommendation('autumn-true').notes.some((n) => n.includes('유지력')));
+  // 8 주문법 팁 카드
+  assert.ok(SALON_ORDER_TIPS.length >= 4);
+  assert.ok(SALON_ORDER_TIPS.some((t) => t.includes('사진 3장')));
+  // 9 면접 TPO
+  assert.ok(scoreHairStyle(byId('m-ads'), { purpose: 'interview' }).score
+    > scoreHairStyle(byId('m-ads'), { purpose: 'daily' }).score);
+  assert.ok(scoreHairStyle(byId('m-hippie'), { purpose: 'interview' }).score
+    < scoreHairStyle(byId('m-hippie'), { purpose: 'daily' }).score);
+  assert.ok(salonScript(byId('m-ads'), { purpose: 'interview' }).includes('면접용'));
+});
+
+test('소이지 권고: 다운펌 재설계·머리통 대비 얼굴·강점 노출·얇은 모발·안경·설문', () => {
+  const byId = (id) => HAIR_STYLES.find((x) => x.id === id);
+  // 규칙 1: 둥근 얼굴 다운펌 강한 감점 + 주문 문장에서 제거, 예외는 가점
+  assert.equal(downPermVerdict({ faceShape: 'round' }).status, 'avoid');
+  assert.equal(downPermVerdict({ faceShape: 'round', sideburn: 'none' }).status, 'exception');
+  assert.equal(downPermVerdict({ faceShape: 'oval' }).status, 'neutral');
+  assert.ok(!salonScript(byId('m-dandy'), { faceShape: 'round' }).includes('다운펌으로 눌러'));
+  assert.ok(salonScript(byId('m-dandy'), { faceShape: 'round' }).includes('커트로 부피를 컨트롤'));
+  assert.ok(scoreHairStyle(byId('m-dandy'), { faceShape: 'round', sideburn: 'whorl' }).score
+    > scoreHairStyle(byId('m-dandy'), { faceShape: 'round' }).score);
+  // 규칙 3: 얼굴이 크면 짧은 머리 강한 감점, 볼륨 가점
+  assert.ok(scoreHairStyle(byId('m-crop'), { headFaceRatio: 'faceLarge' }).score
+    < scoreHairStyle(byId('m-crop'), { headFaceRatio: 'headLarge' }).score);
+  assert.ok(scoreHairStyle(byId('m-shadow'), { headFaceRatio: 'faceLarge' }).reasons
+    .some((r) => r.includes('머리통 비율')));
+  // 규칙 5: 강점 노출 우선
+  assert.ok(scoreHairStyle(byId('m-baby'), { strengthArea: 'browTzone' }).score
+    < scoreHairStyle(byId('m-baby'), { strengthArea: 'eyes' }).score);
+  assert.ok(scoreHairStyle(byId('m-pomade'), { strengthArea: 'browTzone' }).reasons
+    .some((r) => r.includes('T존 강점')));
+  // 규칙 9: 얇은 모발 가르마 감점, 시스루·섀도우펌 가점, 리프 감점
+  const thinWide = { hairThickness: 'thin', faceShape: 'round' };
+  assert.ok(scoreHairStyle(byId('m-garema'), thinWide).warnings
+    .some((r) => r.includes('가르마를 타면')));
+  assert.ok(scoreHairStyle(byId('m-shadow'), { hairThickness: 'thin' }).reasons
+    .some((r) => r.includes('얇은 모발에 볼륨')));
+  assert.ok(scoreHairStyle(byId('m-leaf'), { hairVolume: 'thin' }).score
+    < scoreHairStyle(byId('m-leaf'), { hairVolume: 'thick' }).score);
+  assert.ok(salonScript(byId('m-seethrough'), { hairThickness: 'thin' }).includes('층은 많이 내지 말고'));
+  // 기능 1: 안경 추천 분기
+  assert.equal(glassesRecommendation({ faceShape: 'round' }).shape, '스퀘어');
+  assert.equal(glassesRecommendation({ faceShape: 'square' }).shape, '라운드');
+  assert.equal(glassesRecommendation({ eyeSpacing: 'wide' }).bridge, '긴 브릿지');
+  assert.ok(glassesRecommendation({ eyeSize: 'small' }).frame.includes('두꺼운'));
+  assert.ok(glassesRecommendation({ featureScale: 'large' }).frame.includes('얇은 금속'));
+  assert.ok(glassesRecommendation({ browStrength: 'strong', browEyeGap: 'close' }).notes
+    .some((n) => n.includes('검정 뿔테는 피하')));
+  // 기능 5: 설문 항목 추가 (27 -> 37)
+  assert.equal(HAIR_SURVEY.length, 37);
+  for (const key of ['headFaceRatio', 'sideArea', 'glabella', 'strengthArea',
+    'boneProminence', 'sideburn', 'occiput', 'glassesWear']) {
+    assert.ok(HAIR_SURVEY.some((f) => f.key === key), key);
+  }
 });

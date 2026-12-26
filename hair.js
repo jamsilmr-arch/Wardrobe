@@ -11,7 +11,11 @@
 //   nose length/width, lips, neck length: each rule -8..+8 (see scoreHairStyle)
 //   hair volume thin/thick: -5..+5, care level over allowance: -6 per step
 //   age group: soft adjustment -5..+4
-//   video rules 1-15 subtotal capped -14..+10 (down-perm strength, long-face
+//   down-perm verdict redesigned (소이지): avoid -8 / exception +4, no face bonus
+//   다슈 델타 1-9 + 소이지 1/3/5/9 subtotal capped -10..+8 (thin hair, volume
+//   zones, sideburn/neck, part width, curly down-perm, perm x face, head-face
+//   ratio, strength exposure, interview TPO)
+//   video rules 1-15 subtotal capped -14..+10 (long-face
 //   subtype, asymmetry/part ratio, feature scale, fullness/build, new face
 //   shapes, brow, texture/finish, body-type weight, safe +2)
 // Every survey field feeds at least one rule; 'unknown'/'normal' answers
@@ -102,6 +106,36 @@ export const HAIR_SURVEY = [
   { key: 'careLevel', label: '관리 난이도 허용', options: [
     ['low', '간편하게'], ['medium', '보통'], ['high', '손질 가능'], ['unknown', '상관없음'],
   ] },
+  { key: 'purpose', label: '주된 목적', options: [
+    ['daily', '일상'], ['interview', '면접'], ['unknown', '상관없음'],
+  ] },
+  { key: 'headFaceRatio', label: '머리통 대비 얼굴 크기', options: [
+    ['faceLarge', '얼굴이 큰 편'], ['normal', '보통'], ['headLarge', '머리통이 큰 편'],
+  ] },
+  { key: 'sideArea', label: '옆면적·귀-턱 길이', options: [
+    ['narrow', '좁고 짧은 편'], ['normal', '보통'], ['wide', '넓고 긴 편'],
+  ] },
+  { key: 'glabella', label: '미간 너비', options: [
+    ['narrow', '좁은 편'], ['normal', '보통'], ['wide', '넓은 편'],
+  ] },
+  { key: 'strengthArea', label: '강점 부위', options: [
+    ['browTzone', '눈썹·T존'], ['eyes', '눈'], ['noseMouth', '코·입'], ['none', '뚜렷하지 않음'],
+  ] },
+  { key: 'boneProminence', label: '골격 부각 정도', options: [
+    ['weak', '약한 편'], ['normal', '보통'], ['strong', '강한 편'],
+  ] },
+  { key: 'sideburn', label: '구레나루 유무·방향', options: [
+    ['none', '거의 없음'], ['vertical', '수직으로 뻗침'], ['whorl', '제비추리'], ['normal', '보통'],
+  ] },
+  { key: 'occiput', label: '뒤통수', options: [
+    ['flat', '납작한 편'], ['normal', '보통'], ['round', '둥근 편'],
+  ] },
+  { key: 'glassesWear', label: '안경 착용', options: [
+    ['yes', '자주 씀'], ['sometimes', '가끔 씀'], ['no', '안 씀'],
+  ] },
+  { key: 'hairThickness', label: '모발 굵기', options: [
+    ['thin', '얇은 편'], ['normal', '보통'], ['thick', '굵은 편'],
+  ] },
 ];
 
 const SURVEY_KEYS = new Set(HAIR_SURVEY.map((f) => f.key));
@@ -120,6 +154,28 @@ export function normalizeHairProfile(p) {
 export function hairProfileAnsweredCount(profile) {
   const p = normalizeHairProfile(profile);
   return Object.values(p).filter((v) => v !== 'unknown').length;
+}
+
+/* 소이지 규칙 1: 다운펌 판정 재설계. 얼굴형 가점은 폐기하고, 둥근·각진·
+ * 긴 얼굴/역광대/관자 꺼짐/옆두상 돌출/머리통 대비 얼굴 큼이면 강한
+ * 감점(-8)이며 주문 문장에서도 다운펌을 뺀다. 구레나루 없음·수직 모류·
+ * 제비추리 같은 소수 예외만 +4로 우선한다. 하드 금지는 아니다. */
+export function downPermVerdict(profile) {
+  const p = normalizeHairProfile(profile);
+  const avoid = [];
+  if (['round', 'square', 'long', 'peanut'].includes(p.faceShape)) {
+    avoid.push('이 얼굴형은 다운펌으로 눌리면 비율이 무너짐');
+  }
+  if (p.cheekbones === 'prominent' && (p.jawline === 'soft' || ['diamond', 'peanut'].includes(p.faceShape))) {
+    avoid.push('역광대는 다운펌으로 더 도드라짐');
+  }
+  if (p.temple === 'hollow') avoid.push('꺼진 관자는 다운펌으로 더 도드라짐');
+  if (p.sideArea === 'wide') avoid.push('옆두상이 돌출돼 다운펌보다 커트로 컨트롤하는 쪽이 나음');
+  if (p.headFaceRatio === 'faceLarge') avoid.push('머리통보다 얼굴이 커서 다운펌으로 누르면 얼굴만 남음');
+  const exception = ['none', 'vertical', 'whorl'].includes(p.sideburn);
+  if (exception) return { status: 'exception', avoid };
+  if (avoid.length) return { status: 'avoid', avoid };
+  return { status: 'neutral', avoid };
 }
 
 // Style metadata:
@@ -366,7 +422,7 @@ export function scoreHairStyle(style, profile, appProfile = {}) {
     if (style.length === 'long') add(-5, '긴 머리가 적은 모량을 더 가늘어 보이게 함');
     if (style.topVolume === 2 && style.perm === 'none') add(-3, '펌 없이 윗볼륨을 세우기 어려움');
   } else if (p.hairVolume === 'thick') {
-    if (style.downPerm) add(4, '다운펌으로 많은 모량을 눌러 정리하기 좋음');
+    // 소이지 규칙 1: 모량이 많다고 다운펌 가점을 주지 않는다 (예외 판정만 가점)
     if (style.sideVolume === 2) add(-5, '옆 볼륨까지 더해지면 머리가 커 보임');
     if (style.perm === 'required') add(-4, '많은 모량에 펌까지 하면 부풀어 오름');
   }
@@ -402,14 +458,13 @@ export function scoreHairStyle(style, profile, appProfile = {}) {
   const videoStart = parts.length;
   const strongCurl = style.textureTag === 'wave';
   const heavy = strongCurl || (style.length === 'long' && style.sideVolume >= 1);
-  // 1. 다운펌 얼굴형별 강도
+  // 소이지 규칙 1. 다운펌 판정 재설계: 가점 폐기, 강한 감점+예외 우선
   if (style.downPerm) {
-    if (['round', 'square', 'heart'].includes(p.faceShape)) add(4, '다운펌이 옆 부피를 눌러 얼굴형이 정리됨');
-    else if (p.faceShape === 'long') add(-2, '긴 얼굴은 다운펌을 강하게 누르면 더 길어 보여 선택적으로');
-    else if (p.faceShape === 'peanut') add(-6, '땅콩형은 다운펌으로 관자가 더 꺼져 보임');
+    const verdict = downPermVerdict(p);
+    if (verdict.status === 'avoid') add(-8, `다운펌 비추천 조건: ${verdict.avoid[0]}`);
+    else if (verdict.status === 'exception') add(4, '구레나루·모류 예외라 다운펌이 오히려 정리됨');
   }
   if (p.temple === 'hollow') {
-    if (style.downPerm) add(-6, '꺼진 관자는 다운펌으로 더 도드라짐');
     if (style.layers || style.sideVolume >= 1) add(4, '옆머리 볼륨이 꺼진 관자를 채워줌');
   }
   // 충돌 처리: 각진 얼굴 감싸기(부드러운 분위기) vs 드러내기(시크)
@@ -519,6 +574,126 @@ export function scoreHairStyle(style, profile, appProfile = {}) {
   if (capped !== videoSum) videoParts.push({ points: capped - videoSum, text: null });
   parts.push(...videoParts);
 
+  /* ---- 다슈 델타 1~9 + 소이지 권고 1/3/5/9 (부분합 캡 -10~+8) ---- */
+  const deltaStart = parts.length;
+  const thinStrand = p.hairThickness === 'thin';
+  const thinVolume = p.hairVolume === 'thin';
+  const faceWide = p.faceShape === 'round' || p.cheekbones === 'prominent' || p.sideArea === 'wide';
+  // 다슈 1 + 소이지 9. 얇은 모발: M자는 짧게 밀도로, 가르마는 피하고 시스루·섀도우펌
+  if (thinStrand || thinVolume) {
+    if (p.hairline === 'strong' || p.hairline === 'slight') {
+      if (style.length === 'short' && fringeDown) add(6, '얇은 모발 M자는 짧게 잘라 밀도로 덮는 쪽이 비어 보이지 않음');
+      if (style.length === 'long' || style.fringe === 'full') add(-6, '얇은 모발을 길게 길러 가리면 처져서 M자가 더 비어 보임');
+    }
+    if (thinStrand && faceWide && style.part !== 'none') add(-5, '얇은 모발에 가르마를 타면 가로 너비가 더 드러남');
+    if (thinStrand && ['m-seethrough', 'm-shadow', 'f-bonnie'].includes(style.id)) {
+      add(6, '시스루·섀도우펌 결감이 얇은 모발에 볼륨을 만들어 줌');
+    }
+    if (thinVolume && ['m-leaf', 'm-longhair', 'm-semileaf', 'f-leaf'].includes(style.id)) {
+      add(-6, '얇고 숱이 적으면 리프·장발이 힘없이 처짐');
+    }
+    if (thinStrand && p.hairVolume === 'thick' && style.length === 'long') {
+      add(2, '얇아도 숱이 많으면 장발을 받쳐줄 수 있음');
+    }
+  }
+  // 다슈 2. 볼륨 존 분리: 앞머리 뿌리·뒷머리는 살리고 정수리·옆은 죽이는 스퀘어 라인
+  if ((p.faceShape && p.faceShape !== 'unknown') || p.faceFullness || p.occiput) {
+    if (style.sideVolume === 0 && style.topVolume === 1 && style.length !== 'long') {
+      add(3, '옆을 죽이고 앞 볼륨만 살리는 스퀘어 라인');
+    }
+    if (style.topVolume === 2 && style.sideVolume >= 1
+        && p.faceShape !== 'long' && p.faceFullness !== 'full') {
+      add(-3, '정수리와 옆 볼륨이 같이 살면 머리가 커 보임');
+    }
+  }
+  if (p.occiput === 'flat') {
+    if (style.layers || style.length === 'long') add(3, '뒷머리 볼륨이 납작한 뒤통수를 보완');
+    if (tightSides) add(-3, '짧게 붙이면 납작한 뒤통수가 그대로 드러남');
+  }
+  // 다슈 3. 구레나루 기준선·목 두께 (기장 방향은 주문 문장·팁에도 반영)
+  if (p.neckLength === 'long' && p.build === 'slim') {
+    if (style.layers || style.length === 'long') add(4, '목이 길고 얇으면 뒷머리 길이·두께를 남기는 쪽이 균형이 맞음');
+    if (tightSides) add(-4, '뒷머리를 바짝 치면 길고 얇은 목이 더 도드라짐');
+  }
+  if (p.neckLength === 'short' || p.build === 'broad') {
+    if (style.length === 'short' && (style.sharp || style.vibes.includes('neat'))) {
+      add(3, '목이 짧거나 두꺼우면 샤프하게 정리하는 쪽이 시원해 보임');
+    }
+  }
+  if (p.sideArea === 'wide' && (style.layers || style.sideVolume >= 1)) {
+    add(2, '옆면적이 넓으면 옆 기장을 남겨 구레나루 기준선을 맞추기 좋음');
+  }
+  if (p.sideArea === 'narrow' && tightSides) add(2, '옆면적이 좁으면 짧게 정리해도 비율이 무너지지 않음');
+  // 다슈 4. 가르마 폭 × 얼굴 가로폭 (비대칭이면 기존 6:4 규칙 우선)
+  if (p.asymmetry !== 'asymmetric') {
+    if ((p.faceShape === 'round' || p.cheekbones === 'prominent') && style.part === 'center') {
+      add(4, '가로로 넓은 얼굴은 5:5 가르마가 슬림해 보임');
+    }
+    if ((p.faceShape === 'round' || p.cheekbones === 'prominent') && style.part === 'deep') {
+      add(-3, '깊은 가르마가 넓은 얼굴의 가로폭을 강조');
+    }
+    if (p.faceShape === 'long' && style.part === 'side') add(4, '긴 얼굴은 6:4 가르마가 비율을 끊어줌');
+    if (p.faceShape === 'long' && style.part === 'center') add(-2, '긴 얼굴에 5:5 가르마는 세로선이 길어짐');
+    if (p.faceShape === 'heart' && (style.part === 'side' || style.part === 'deep')) {
+      add(3, '하트형은 좁은 가르마가 넓은 이마를 분산');
+    }
+    if (p.faceShape === 'heart' && style.part === 'center') add(-2, '하트형에 5:5 가르마는 이마 너비를 강조');
+  }
+  // 다슈 5. 악성 곱슬 다운펌 단독 금지 (볼륨매직 병행은 주문 문장·팁)
+  if (p.hairTexture === 'curly' && style.downPerm) {
+    add(-6, '곱슬은 다운펌만 하면 뿌리만 눌리고 끝이 지글거림');
+  }
+  // 다슈 6. 펌 × 얼굴형 세부
+  if (style.id === 'm-semileaf' && p.faceShape === 'long') {
+    add(-5, '세미리프의 정수리 볼륨이 긴 얼굴을 더 길어 보이게 함');
+  }
+  if (p.faceShape === 'round'
+      && ['m-crop', 'm-shortgail', 'm-gail', 'm-mohican', 'm-regent'].includes(style.id)) {
+    add(-4, '뾰족한 텍스처가 둥근 얼굴과 대비돼 거칠어 보임');
+  }
+  if (p.faceShape === 'long' && ['m-hippie', 'f-hippie'].includes(style.id)) {
+    add(4, '옆볼륨 컬이 긴 얼굴의 가로 비율을 채워줌');
+  }
+  if (strongCurl && (p.faceShape === 'round' || p.cheekbones === 'prominent')) {
+    add(-4, '컬이 많은 펌이 넓은 얼굴을 더 부해 보이게 함');
+  }
+  // 소이지 3. 머리통 대비 얼굴 크기: 짧은 머리·다운펌 강한 감점, 볼륨 필수
+  if (p.headFaceRatio === 'faceLarge') {
+    if (style.length === 'short') add(-8, '머리통보다 얼굴이 크면 짧은 머리가 얼굴만 남김');
+    if (style.topVolume >= 1 || style.sideVolume >= 1) add(5, '볼륨이 큰 얼굴 대비 머리통 비율을 맞춰줌');
+  } else if (p.headFaceRatio === 'headLarge' && style.length === 'short') {
+    add(3, '머리통이 크면 짧은 머리로 비율을 줄이기 좋음');
+  }
+  // 소이지 5. 강점 노출 우선
+  const strength = p.strengthArea
+    || (p.browStrength === 'strong' && p.eyeSize === 'small' ? 'browTzone' : null);
+  if (strength === 'browTzone') {
+    if (style.fringe === 'full') add(-8, '눈썹·T존이 강점인데 풀뱅으로 덮으면 매력이 사라짐');
+    else if (style.fringe === 'down') add(-5, '눈썹을 덮는 앞머리가 T존 강점을 가림');
+    if (foreheadExposed || style.fringe === 'side') add(6, '눈썹·T존 강점을 드러내는 쪽이 인상이 살아남');
+  } else if (strength === 'noseMouth') {
+    if (style.fringe === 'full' || (style.fringe === 'down' && style.topVolume === 2)) {
+      add(-6, '눈이 약하고 코·입이 강하면 무거운 앞머리가 시선을 아래로 쏠리게 함');
+    }
+    if (foreheadExposed) add(5, '이마를 드러내면 코·입 강점과 균형이 맞음');
+  } else if (strength === 'eyes' && fringeDown) {
+    add(5, '눈이 강점이면 앞머리 아래에서 더 강조됨');
+  }
+  // 다슈 9. 면접 TPO: 눈썹 보이기, 대각선 가르마, 쏟아지지 않는 고정
+  if (p.purpose === 'interview') {
+    if (foreheadExposed || style.fringe === 'side') add(5, '면접에서는 눈썹이 보이는 쪽이 신뢰감을 줌');
+    if (style.part === 'side' || style.part === 'deep') add(3, '대각선 가르마가 면접 인상을 단정하게 만듦');
+    if (style.vibes.includes('neat')) add(3, '단정한 분위기가 면접 TPO에 맞음');
+    if (style.bold || style.length === 'long' || style.fringe === 'full') {
+      add(-6, '면접에서는 과한 길이·앞머리가 인사를 할 때 쏟아져 보일 수 있음');
+    }
+  }
+  const deltaParts = parts.splice(deltaStart);
+  const deltaSum = deltaParts.reduce((sum, x) => sum + x.points, 0);
+  const deltaCapped = Math.max(-10, Math.min(8, deltaSum));
+  if (deltaCapped !== deltaSum) deltaParts.push({ points: deltaCapped - deltaSum, text: null });
+  parts.push(...deltaParts);
+
   // 0.75 dampening keeps a full profile from saturating every top style at 100.
   const delta = parts.reduce((sum, x) => sum + x.points, 0);
   const score = Math.max(0, Math.min(100, Math.round(50 + delta * 0.75)));
@@ -541,11 +716,22 @@ export function recommendHair(profile, appProfile = {}) {
 export function stylingTips(style, profile = {}) {
   const p = normalizeHairProfile(profile);
   const tips = [];
+  // 다슈 1·5 + 소이지 1·9: 조건부 실행 팁을 앞에 둔다
+  if ((p.hairThickness === 'thin' || p.hairVolume === 'thin')
+      && (p.hairline === 'strong' || p.hairline === 'slight')) {
+    tips.push('얇은 모발 M자는 오일을 바르면 처져서 더 비어 보입니다. 볼륨 파우더로 뿌리만 살리세요.');
+  }
+  if (p.hairTexture === 'curly' && style.downPerm) {
+    tips.push('곱슬은 다운펌 단독으로 끝내지 말고 볼륨매직을 병행하세요. 숱치기를 과하게 하면 끝이 지글거리고, 마무리는 폴리쉬 오일 소량으로 정리하세요.');
+  }
+  if (style.downPerm && downPermVerdict(p).status === 'avoid') {
+    tips.push('이 조건에서는 다운펌 대신 커트로 옆 부피를 컨트롤하는 쪽이 낫습니다.');
+  }
   if (style.part === 'center' || style.part === 'side' || style.part === 'deep') {
     tips.push(`가르마는 ${style.partRatio || '6:4'}로 타고, 젖은 상태에서 원하는 방향 반대로 말린 뒤 볼륨을 살려 고정하세요.`);
   }
-  if (style.downPerm) {
-    tips.push('다운펌은 월 1회 주기가 적당하고, 셀프 다운펌은 피하세요. 구레나루는 광대 아래까지 길이를 남기면 얼굴이 좁아 보입니다.');
+  if (style.downPerm && downPermVerdict(p).status !== 'avoid') {
+    tips.push('다운펌은 월 1회 주기가 적당하고, 셀프 다운펌은 피하세요.');
   }
   if (style.layers && style.sideVolume >= 1) {
     tips.push('옆머리 흐름은 드라이로 뒤쪽으로 말리거나 고데기로 살짝 C컬을 주면 자연스럽습니다.');
@@ -564,9 +750,23 @@ export function stylingTips(style, profile = {}) {
   if (p.asymmetry === 'asymmetric' && style.part === 'center') {
     tips.push('비대칭이 있다면 5:5보다 6:4로 옮겨 타는 쪽이 안전합니다.');
   }
+  if (style.topVolume >= 1) {
+    tips.push('볼륨은 앞머리 뿌리와 뒷머리만 살리고 정수리와 옆머리는 죽여 스퀘어 라인을 만드세요.');
+  }
+  if (style.gender === 'male') {
+    tips.push('구레나루 끝은 귓볼과 코끝을 잇는 선에 맞추세요. 너무 짧으면 하관이 길어 보입니다.');
+  }
   if (!tips.length) tips.push('제품은 소량을 손바닥에 펴서 끝부분부터 바르면 뭉치지 않습니다.');
-  return tips.slice(0, 5);
+  return tips.slice(0, 6);
 }
+
+/* 다슈 8. 미용실 주문법 팁 카드 (점수가 아닌 실행 팁) */
+export const SALON_ORDER_TIPS = [
+  '원하는 스타일 사진 3장을 준비하세요. 정면·옆·뒤가 있으면 전달이 정확합니다.',
+  '길이는 숫자보다 느낌으로 말하세요. 예: 눈썹이 살짝 보이는 길이, 귀를 덮지 않는 길이.',
+  '싫었던 경험과 콤플렉스를 먼저 말하세요. 예: 옆이 부풀면 얼굴이 커 보여요.',
+  '앞머리 뿌리에 공간감을 달라고 하세요. 납작하게 붙으면 비율이 무너집니다.',
+];
 
 export function salonScript(style, profile) {
   const p = normalizeHairProfile(profile);
@@ -575,7 +775,14 @@ export function salonScript(style, profile) {
     `${style.topLen}, ${style.sideLen}.`,
     `${style.fringeText}, ${style.permText}.`,
   ];
-  if (style.downPerm) lines.push('옆머리는 다운펌으로 눌러주세요.');
+  const verdict = downPermVerdict(p);
+  if (style.downPerm && verdict.status !== 'avoid') {
+    lines.push(p.hairTexture === 'curly'
+      ? '옆머리는 다운펌만 하지 말고 볼륨매직을 병행해주세요. 숱치기는 과하게 하지 말아주세요.'
+      : '옆머리는 다운펌으로 눌러주세요.');
+  } else if (style.downPerm && verdict.status === 'avoid') {
+    lines.push('옆머리는 다운펌 대신 커트로 부피를 컨트롤해주세요.');
+  }
   if (style.partRatio) lines.push(`가르마는 ${style.partRatio} 비율로 타주세요.`);
   lines.push(style.textureTag === 'wave' ? '질감은 웨이브 결이 살아나게 해주세요.'
     : '질감은 가닥이 살아나는 매트한 느낌으로 해주세요.');
@@ -585,7 +792,27 @@ export function salonScript(style, profile) {
     lines.push('M자 헤어라인이 드러나지 않게 앞머리로 가려주세요.');
   }
   if (p.hairVolume === 'thick' && !style.downPerm) {
-    lines.push('모량이 많아서 옆머리는 최대한 눌러주세요.');
+    lines.push(verdict.status === 'avoid'
+      ? '모량이 많아서 옆 부피는 커트로 컨트롤해주세요.'
+      : '모량이 많아서 옆머리는 최대한 눌러주세요.');
+  }
+  if ((p.hairThickness === 'thin' || p.hairVolume === 'thin')
+      && (p.hairline === 'strong' || p.hairline === 'slight')) {
+    lines.push('M자는 길게 가리지 말고 짧게 잘라 밀도로 덮어주세요.');
+  } else if (p.hairThickness === 'thin') {
+    lines.push('모발이 얇아서 층은 많이 내지 말고 앞머리는 눈을 덮을 길이로 남겨주세요.');
+  }
+  if (style.gender === 'male') {
+    lines.push('구레나루 끝은 귓볼과 코끝을 잇는 선에 맞춰주세요.');
+  }
+  if (p.neckLength === 'long' && p.build === 'slim') {
+    lines.push('목이 길고 얇아서 뒷머리 길이와 두께를 남겨주세요.');
+  } else if (p.neckLength === 'short' || p.build === 'broad') {
+    lines.push('뒷머리는 샤프하게 정리해주세요.');
+  }
+  if (p.strengthArea === 'browTzone') lines.push('눈썹이 드러나게 해주세요.');
+  if (p.purpose === 'interview') {
+    lines.push('면접용이라 눈썹이 보이게 하고, 가르마는 대각선으로 타며, 인사해도 쏟아지지 않게 고정해주세요.');
   }
   if (p.hairVolume === 'thin') {
     lines.push('모량이 적은 편이라 볼륨이 살아나게 해주세요.');
@@ -649,7 +876,65 @@ export function dyeRecommendation(typeKey, pigment = null) {
   if (typeKey.startsWith('summer') || typeKey.startsWith('winter') || typeKey === 'cool-neutral') {
     notes.push('쿨톤 염색은 물빠짐으로 웜하게 변하니 보색(보라) 샴푸를 쓰거나, 자연모를 유지하는 선택지도 좋습니다.');
   }
+  // 다슈 7. 염색 × 피부톤·눈썹
+  const names = good.map((c) => c.name);
+  if (names.some((n) => n.includes('밀크'))) {
+    notes.push(pigment === 'dark'
+      ? '밀크브라운은 노란·어두운 피부에서는 칙칙해 보일 수 있습니다. 하려면 눈썹 염색을 병행하세요.'
+      : '밀크브라운을 할 때는 눈썹 염색을 병행하면 얼굴과 머리 색이 따로 놀지 않습니다.');
+  }
+  if (names.some((n) => n.includes('레드 브라운'))) {
+    notes.push('레드브라운은 물빠짐이 느려 유지력이 높은 편입니다.');
+  }
+  if (names.some((n) => n.includes('애쉬 베이지') || n.includes('그레이지') || n.includes('밀크티'))) {
+    notes.push('애쉬 베이지 계열은 물빠짐이 빨라 관리 난이도가 높습니다. 보색 샴푸를 준비하세요.');
+  }
   return { good, avoid: [...entry.avoid], notes };
+}
+
+/* 소이지 기능 1. 안경 추천: 설문 기반 테 두께·모양·색상·브릿지·길이.
+ * 코 높이는 설문에 없어 코 길이·너비로, 피부 밝기는 신체 색소로 근사한다. */
+export function glassesRecommendation(profile, appProfile = {}) {
+  const p = normalizeHairProfile(profile);
+  const notes = [];
+  let frame = '얇은 금속테';
+  if (p.eyeSize === 'small' || p.browStrength === 'weak'
+      || p.noseLength === 'short' || p.noseWidth === 'narrow') {
+    frame = '두꺼운 테·하금테';
+    notes.push('눈이 작거나 눈썹이 약하면 두꺼운 테가 인상을 보완합니다.');
+  }
+  if (p.featureScale === 'large' && p.eyeSize !== 'small') {
+    frame = '얇은 금속테';
+    notes.push('이목구비가 뚜렷하면 얇은 금속테가 얼굴을 가리지 않습니다.');
+  }
+  if (p.boneProminence === 'strong') {
+    notes.push('골격이 강하면 테 선이 골격과 경쟁하지 않게 얇은 쪽이 낫습니다.');
+    if (frame === '두꺼운 테·하금테') frame = '하금테';
+  } else if (p.boneProminence === 'weak') {
+    notes.push('골격이 약하면 테가 인상의 각을 만들어 줍니다.');
+  }
+  if (p.browStrength === 'strong' && p.browEyeGap === 'close') {
+    notes.push('눈썹이 진하고 눈-눈썹 간격이 좁으면 검정 뿔테는 피하세요.');
+    if (frame === '두꺼운 테·하금테') frame = '하금테';
+  }
+  const shape = p.faceShape === 'round' ? '스퀘어'
+    : p.faceShape === 'square' ? '라운드' : '스퀘어·라운드 모두 가능';
+  const bridge = (p.eyeSpacing === 'wide' || p.glabella === 'wide') ? '긴 브릿지'
+    : (p.eyeSpacing === 'close' || p.glabella === 'narrow') ? '짧은 브릿지' : '보통 브릿지';
+  if (bridge === '긴 브릿지') notes.push('눈 간격·미간이 넓으면 긴 브릿지가 시선을 모아줍니다.');
+  const color = '실버·그레이·브라운';
+  notes.push('검정 테는 피부가 하얗고 흑발일 때만 어울립니다.');
+  const length = p.sideArea === 'wide' ? '얼굴 너비와 일치하는 긴 전체 길이'
+    : p.sideArea === 'narrow' ? '얼굴 너비와 일치하는 짧은 전체 길이'
+    : '전체 길이는 얼굴 너비와 일치';
+  if ((p.faceShape === 'long' && p.longSubtype === 'lower') || p.cheekbones === 'prominent') {
+    notes.push('중안부가 길거나 광대가 크면 안경이 얼굴 비율을 끊어줘 가점입니다.');
+  }
+  notes.push('고도수라면 작은 렌즈에 두꺼운 테가 렌즈 두께를 가려줍니다.');
+  const emphasis = p.glassesWear === 'yes' ? '자주 쓰는 기준'
+    : p.glassesWear === 'sometimes' ? '가끔 쓰는 기준'
+    : p.glassesWear === 'no' ? '안경을 쓴다면' : '안경 착용 기준';
+  return { frame, shape, bridge, color, length, notes, emphasis };
 }
 
 /* ---------- 얼굴 사진 랜드마크 분석 (순수 로직) ----------

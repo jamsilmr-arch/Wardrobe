@@ -598,6 +598,25 @@ button.outfit-item.excludable .name { display: block; }
 .outfit-silhouette .sil-var-sheen { filter: contrast(1.18) saturate(1.1); }
 /* 베스트: 미드레이어 소매를 잘라 소매 없는 패널만 남긴다 */
 .outfit-silhouette .sil-mid.sil-var-vest { clip-path: inset(0 33% 0 33%); }
+/* 코트 속 블레이저 미드레이어: 가로 110%로 넓혀 코트 개구부 안에 패널이 보이게 */
+.outfit-silhouette .sil-mid.sil-mid-blazer { transform: scale(1.07, 0.97); transform-origin: 50% 1%; }
+/* 이너 중앙 토르소 마스킹: 자켓·패딩 이너 왼쪽 허리 색 조각 잔상 제거 */
+.outfit-silhouette .sil-inner-clipped {
+  clip-path: polygon(35% 0, 65% 0, 66% 40%, 34% 40%);
+}
+/* 가디건 최외곽: 실사 사진 토르소 베이스로 소매·어깨 연결 */
+.outfit-silhouette .sil-cardigan-photo {
+  position: absolute; left: 21.5%; top: 1.5%; width: 57%; aspect-ratio: 0.97;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 5px rgba(60, 48, 32, 0.25));
+}
+.outfit-silhouette .sil-cardigan-photo svg { width: 100%; height: 100%; display: block; }
+/* 토트백: 템플릿 알파가 오른쪽 프레임에 닿아 잘리므로 82%로 줄이고
+ * 토트 중심을 축으로 왼쪽 여백을 확보한다. 접지 그림자 추가. */
+.outfit-silhouette .sil-tote {
+  transform: scale(0.80); transform-origin: 86% 54%;
+  filter: drop-shadow(0 5px 6px rgba(60, 48, 32, 0.30));
+}
 /* 목선 오버레이: 이너 목 중심 */
 .outfit-silhouette .sil-neckline {
   position: absolute; left: 40.5%; top: 4%; width: 13%; z-index: 6;
@@ -614,8 +633,9 @@ button.outfit-item.excludable .name { display: block; }
  * 레터박스 없이 꽉 차게 표시한다. */
 /* 목도리 실사 사진: 왼쪽 하단 공란에 세로로 길게 분리 배치.
  * 사진 캔버스가 정사각이라 박스도 정사각으로 잡아야 프린지가 안 잘린다. */
-.sil-acc-scarf { left: -4%; bottom: -1%; width: 36%; aspect-ratio: 1; transform: rotate(-3deg); }
-.sil-acc-scarf.sil-scarf-wool { left: -2%; bottom: 1%; width: 34%; transform: rotate(-2deg); }
+/* 목도리 왼쪽 잘림 해소: 88%로 줄이고 오른쪽으로 이동해 프린지까지 프레임 안으로 */
+.sil-acc-scarf { left: 1.5%; bottom: 0.5%; width: 32%; aspect-ratio: 1; transform: rotate(-3deg); }
+.sil-acc-scarf.sil-scarf-wool { left: 0.5%; bottom: 1.5%; width: 30%; transform: rotate(-2deg); }
 .sil-acc-shoes { right: -1%; bottom: 0.5%; width: 38%; aspect-ratio: 1.35; transform: rotate(-4deg); }
 /* 신발 접지 그림자: 배경에서 떠 보이지 않게 발밑 타원 그림자 */
 .sil-acc-shoes::after {
@@ -623,16 +643,21 @@ button.outfit-item.excludable .name { display: block; }
   background: radial-gradient(ellipse at center, rgba(60,48,32,0.35), rgba(60,48,32,0) 70%);
   z-index: -1;
 }
-/* 토르소 백킹: 이너·미드 사이 배경 비침(흰 테두리) 제거 */
+/* 토르소 백킹: 이너·미드 사이 배경 비침(흰 테두리) 제거.
+ * 이너 폭으로 좁힌 사다리꼴을 허리선 위에서 끝내 바지 허리띠를 덮는
+ * 평면 패널로 보이지 않게 한다. z-index를 올리면 미드·아우터 위에
+ * 얹히므로 DOM 순서대로만 쌓는다. */
 .outfit-silhouette .sil-torso-backing {
-  position: absolute; left: 34.5%; top: 4.5%; width: 26%; height: 40%;
-  z-index: 2; pointer-events: none;
-  clip-path: polygon(18% 0, 82% 0, 100% 100%, 0 100%);
+  position: absolute; left: 39%; top: 5%; width: 22%; height: 30.5%;
+  pointer-events: none;
+  clip-path: polygon(24% 0, 76% 0, 94% 100%, 6% 100%);
   filter: brightness(0.92);
 }
 
 .outfit-silhouette .sil-inner-wide { transform: scale(1.55, 0.97); transform-origin: 47% 1%; }
+/* 바지 디테일 선: z-index를 올리면 코트 위에 그려지므로 DOM 순서
+ * (바지 뒤, 미드·아우터 앞)대로 쌓고, 바지 폭 안으로 좁힌다. */
 .outfit-silhouette .sil-bottom-detail {
-  position: absolute; left: 26%; top: 40%; width: 42%; height: 42%;
-  z-index: 5; pointer-events: none;
+  position: absolute; left: 29.5%; top: 38.5%; width: 36%; height: 40%;
+  pointer-events: none; opacity: 0.75;
 }
