@@ -9,23 +9,23 @@ import {
   SHAPE_SURVEY, normalizeShapeAnswers,
   attributeRanking, metalPatternAdvice, worstColors,
   normalizeSecondTypeKey, attributeAxisAdvice, silhouetteVariant,
-} from './engine.js?v=69';
-import { GARMENT_PHOTOS } from './garment-photos.js?v=69';
+} from './engine.js?v=71';
+import { GARMENT_PHOTOS } from './garment-photos.js?v=71';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
   glassesRecommendation, SALON_ORDER_TIPS,
   TEXTURE_LABELS, FINISH_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
-} from './hair.js?v=69';
-import { HAIR_PHOTOS } from './hair-photos.js?v=69';
+} from './hair.js?v=71';
+import { HAIR_PHOTOS } from './hair-photos.js?v=71';
 import {
   BEAUTY_CONCERNS, BEAUTY_SURVEY, BEAUTY_AVOID_INGREDIENTS, INGREDIENT_TAG_LABELS,
   normalizeBeautyProfile, beautyAnsweredCount,
   recommendBeauty, PRICE_RANGES, hospitalSearchLinks, HOSPITAL_CHECKLIST,
-} from './beauty.js?v=69';
-import { mergeSyncData, decideSync } from './sync.js?v=69';
-import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=69';
+} from './beauty.js?v=71';
+import { mergeSyncData, decideSync } from './sync.js?v=71';
+import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=71';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -1841,34 +1841,19 @@ function renderAll() {
 renderAll();
 initSync();
 loadWeather();
-const APP_VERSION = 70;
+const APP_VERSION = 71;
 let swRegistration = null;
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').then((r) => { swRegistration = r; }).catch(() => {});
 }
-const updateBtn = document.getElementById('update-check-btn');
-const updateStatus = document.getElementById('update-status');
-let latestVersion = null;
 async function checkForUpdate() {
-  updateStatus.textContent = '확인 중…';
   try {
     const res = await fetch('version.json?ts=' + Date.now(), { cache: 'no-store' });
     const data = await res.json();
-    latestVersion = Number(data.version);
-    if (latestVersion > APP_VERSION) {
-      updateStatus.textContent = '새 버전 v' + latestVersion + ' 적용 중…';
-      updateBtn.textContent = '바로 업데이트';
-      scheduleForcedUpdate();
-    } else {
-      updateStatus.textContent = '최신 버전입니다 (v' + APP_VERSION + ').';
-      updateBtn.textContent = '업데이트 확인';
-    }
-  } catch (e) {
-    updateStatus.textContent = '확인에 실패했습니다. 네트워크를 확인해주세요.';
-  }
+    if (Number(data.version) > APP_VERSION) scheduleForcedUpdate();
+  } catch (e) {}
 }
 async function applyUpdate() {
-  updateStatus.textContent = '업데이트 중…';
   let reloaded = false;
   const reloadOnce = () => { if (!reloaded) { reloaded = true; location.reload(); } };
   if ('serviceWorker' in navigator) {
@@ -1905,9 +1890,3 @@ checkForUpdate();
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') checkForUpdate();
 });
-if (updateBtn) {
-  updateBtn.addEventListener('click', () => {
-    if (latestVersion && latestVersion > APP_VERSION) applyUpdate();
-    else checkForUpdate();
-  });
-}
