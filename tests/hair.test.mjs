@@ -196,6 +196,7 @@ test('얼굴 사진 비율 분석: 얼굴형 판정과 설문 자동 입력값',
     cheekL: { x: 0.2, y: 0.45 }, cheekR: { x: 0.8, y: 0.45 },
     jawL: { x: 0.28, y: 0.72 }, jawR: { x: 0.72, y: 0.72 }, chin: { x: 0.5, y: 0.85 },
     browL: { x: 0.38, y: 0.3 }, browR: { x: 0.62, y: 0.3 },
+    browInnerL: { x: 0.455, y: 0.3 }, browInnerR: { x: 0.545, y: 0.3 },
     eyeInnerL: { x: 0.44, y: 0.35 }, eyeOuterL: { x: 0.32, y: 0.35 },
     eyeInnerR: { x: 0.56, y: 0.35 }, eyeOuterR: { x: 0.68, y: 0.35 },
     noseTip: { x: 0.5, y: 0.52 }, noseBottom: { x: 0.5, y: 0.55 },
@@ -229,6 +230,16 @@ test('얼굴 사진 비율 분석: 얼굴형 판정과 설문 자동 입력값',
     const field = HAIR_SURVEY.find((f) => f.key === key);
     assert.ok(field && field.options.some(([v]) => v === value), `${key}=${value}`);
   }
+  // 미간·눈썹-눈 거리 자동판정 + 측정값
+  const measured = analyzeFacePoints(base());
+  assert.ok(measured.ratios.glabellaRatio > 0 && measured.ratios.browEyeGapRatio > 0);
+  assert.ok(['narrow', 'normal', 'wide'].includes(measured.suggestion.glabella));
+  assert.ok(['close', 'normal', 'far'].includes(measured.suggestion.browEyeGap));
+  const wideGlabella = base();
+  wideGlabella.browInnerL = { x: 0.42, y: 0.3 }; wideGlabella.browInnerR = { x: 0.58, y: 0.3 };
+  assert.equal(analyzeFacePoints(wideGlabella).suggestion.glabella, 'wide');
+  // 설문 전 항목 한 줄 기준 설명
+  assert.ok(HAIR_SURVEY.every((f) => typeof f.hint === 'string' && f.hint.length > 5));
   assert.equal(analyzeFacePoints({}), null);
   assert.equal(analyzeFacePoints(null), null);
 });

@@ -1,6 +1,6 @@
 import {
   PERSONAL_TYPES, recommendVirtualOutfits, serializeOutfit, deserializeSavedOutfit,
-  classifyPersonalColor, rgbToHex, silhouetteSvg, garmentPhotoSvg,
+  classifyPersonalColor, rgbToHex, garmentPhotoSvg,
   normalizeGender, genderLabel, recommendPerfume, PERFUME_TPO, normalizeExclusions, normalizeWishlist,
   PERSONAL_QUIZ, inferPersonalType, normalizeAgeGroup, ageGroupLabel,
   normalizeBrightness, brightnessLabel, adjustedPalette,
@@ -9,23 +9,23 @@ import {
   SHAPE_SURVEY, normalizeShapeAnswers,
   attributeRanking, metalPatternAdvice, worstColors,
   normalizeSecondTypeKey, attributeAxisAdvice, silhouetteVariant,
-} from './engine.js?v=68';
-import { GARMENT_PHOTOS } from './garment-photos.js?v=4';
+} from './engine.js?v=69';
+import { GARMENT_PHOTOS } from './garment-photos.js?v=69';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
   glassesRecommendation, SALON_ORDER_TIPS,
   TEXTURE_LABELS, FINISH_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
-} from './hair.js?v=68';
-import { HAIR_PHOTOS } from './hair-photos.js?v=68';
+} from './hair.js?v=69';
+import { HAIR_PHOTOS } from './hair-photos.js?v=69';
 import {
   BEAUTY_CONCERNS, BEAUTY_SURVEY, BEAUTY_AVOID_INGREDIENTS, INGREDIENT_TAG_LABELS,
   normalizeBeautyProfile, beautyAnsweredCount,
   recommendBeauty, PRICE_RANGES, hospitalSearchLinks, HOSPITAL_CHECKLIST,
-} from './beauty.js?v=68';
-import { mergeSyncData, decideSync } from './sync.js?v=68';
-import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=68';
+} from './beauty.js?v=69';
+import { mergeSyncData, decideSync } from './sync.js?v=69';
+import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=69';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -128,6 +128,8 @@ function monqueInfoHtml(typeKey) {
       ? `<p class="muted palette-adjust-note">이 타입은 명도가 1순위 속성이라 밝기 보정(${brightnessLabel(profile.brightness)})의 효과가 큽니다.</p>`
       : `<p class="muted palette-adjust-note">밝기 보정(${brightnessLabel(profile.brightness)})은 명도 축의 미세 조정이라 속성 순위와 충돌하지 않습니다.</p>`;
   return `
+    <details class="fold-info">
+      <summary>속성 순위·금속/패턴·워스트 컬러 보기</summary>
     <div class="monque-info">
       <p><strong>속성 순위</strong> ${ranking.map((a, i) => `${i + 1}. ${a.name}(${a.dir})`).join(' · ')}</p>
     ${(() => { const ax = attributeAxisAdvice(typeKey, profile.secondTypeKey); return ax ? `<p class="muted">축 허용폭: ${esc(ax.strictAxis)} 축은 엄격하게, ${esc(ax.flexibleAxis)} 축은 유연하게 봐도 됩니다.${ax.secondTypeKey ? ` 2순위 ${esc(PERSONAL_TYPES[ax.secondTypeKey].label)}와 겹치는 축(${ax.sharedAxes.map(esc).join('·') || '없음'})은 걸치는 축으로 부분 인정됩니다.` : ''}</p>` : ''; })()}
@@ -140,8 +142,7 @@ function monqueInfoHtml(typeKey) {
     </div>`;
 }
 function visualHtml(item) {
-  const visual = garmentPhotoSvg(item, item.hex, GARMENT_PHOTOS[profile.gender])
-    || silhouetteSvg(item);
+  const visual = garmentPhotoSvg(item, item.hex, GARMENT_PHOTOS[profile.gender]) || '';
   return `<div class="visual silhouette-wrap">${visual}</div>`;
 }
 function outfitItemsHtml(items, excludable = false) {
@@ -195,7 +196,6 @@ function silhouetteHtml(items) {
   const scarf = byCat('목도리')[0];
   const shoes = byCat('신발')[0];
   const acc = byCat('액세서리');
-  // 벨트·양말은 추천·실루엣에서 제외 (옛 저장 조합에 있어도 표시하지 않음)
   const tote = acc.find((i) => i.subCategory === '토트백');
   // 블레이저 미드레이어는 카테고리가 '아우터'라 두 번째 아우터로 들어온다.
   // 첫 아우터만 그리면 코트 속 블레이저가 통째로 누락되므로 미드로 분리한다.
@@ -223,7 +223,7 @@ function silhouetteHtml(items) {
     return `<svg class="sil-tpl-layer ${cls}${variantCls}" viewBox="0 0 ${tpl.width} ${tpl.height}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" draggable="false"><defs><filter id="${id}" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%"><feColorMatrix type="matrix" values="${tintMatrix(item.hex)}"/></filter>${pattern}<mask id="${maskId}" mask-type="alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="${tpl.width}" height="${tpl.height}"><image href="${src}" width="${tpl.width}" height="${tpl.height}"/></mask></defs><image href="${src}" width="${tpl.width}" height="${tpl.height}" filter="url(#${id})" draggable="false"/>${pattern ? `<rect width="${tpl.width}" height="${tpl.height}" fill="url(#${patId})" mask="url(#${maskId})"/>` : ''}</svg>`;
   };
   // 액세서리·신발·머플러는 실사 대표 사진으로 교체: 워커부츠/첼시,
-  // 체크 머플러, 벨트 형태가 아이템 보기와 같은 형태로 보인다.
+  // 체크 머플러 형태가 아이템 보기와 같은 형태로 보인다.
   const accPhoto = (item, cls) => {
     if (!item) return '';
     const photo = garmentPhotoSvg(item, item.hex, GARMENT_PHOTOS[profile.gender]);
@@ -1340,6 +1340,7 @@ function renderHair() {
   $('hair-survey').innerHTML = HAIR_SURVEY.map((field) => `
     <div class="hair-field">
       <div class="hair-field-label">${esc(field.label)}</div>
+      ${field.hint ? `<p class="muted hair-field-hint">${esc(field.hint)}</p>` : ''}
       <div class="hair-options" role="group" aria-label="${esc(field.label)}">
         ${field.options.map(([value, label]) => `<button class="chip-btn hair-opt ${hairProfile[field.key] === value ? 'active' : ''}" data-hair-key="${field.key}" data-hair-value="${value}" type="button" aria-pressed="${hairProfile[field.key] === value}">${esc(label)}</button>`).join('')}
       </div>
@@ -1485,6 +1486,7 @@ function renderBeauty() {
   $('beauty-survey').innerHTML = concernField + BEAUTY_SURVEY.map((field) => `
     <div class="hair-field">
       <div class="hair-field-label">${esc(field.label)}</div>
+      ${field.hint ? `<p class="muted hair-field-hint">${esc(field.hint)}</p>` : ''}
       <div class="hair-options" role="group" aria-label="${esc(field.label)}">
         ${field.options.map(([value, label]) => `<button class="chip-btn beauty-opt ${beautyProfile[field.key] === value ? 'active' : ''}" data-beauty-key="${field.key}" data-beauty-value="${value}" type="button" aria-pressed="${beautyProfile[field.key] === value}">${esc(label)}</button>`).join('')}
       </div>
@@ -1619,6 +1621,7 @@ function updateHairPhotoSummary() {
   $('hair-photo-summary').innerHTML = `
     <p><strong>${esc(FACE_SHAPE_LABELS[result.suggestion.faceShape])}</strong>으로 추정됩니다.
     얼굴 세로:가로 ${r.lengthWidth.toFixed(2)} · 상/중/하안부 ${pct(r.upperRatio)}/${pct(r.middleRatio)}/${pct(r.lowerRatio)}</p>
+    <p class="muted">측정값: 미간 ${r.glabellaRatio.toFixed(2)}(눈 너비 대비) · 눈썹-눈 거리 ${pct(r.browEyeGapRatio)}(얼굴 세로 대비) · 눈 간격 ${r.eyeGapRatio.toFixed(2)}(눈 너비 대비) · 이마/광대 ${pct(r.foreheadCheek)} · 턱/광대 ${pct(r.jawCheek)}</p>
     <p class="muted">자동 입력 후보: ${Object.entries(result.suggestion)
       .map(([k, v]) => `${esc(HAIR_SURVEY.find((f) => f.key === k).label)} ${esc(surveyLabel(k, v))}`).join(' · ')}</p>
     <p class="muted">점이 어긋나면 드래그해서 고친 뒤 적용하세요. 이미 고른 설문 항목은 '빈 항목만 적용'에서 그대로 유지됩니다.</p>`;

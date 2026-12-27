@@ -22,118 +22,118 @@
 // contribute 0 for that field.
 
 export const HAIR_SURVEY = [
-  { key: 'faceShape', label: '얼굴형', options: [
+  { key: 'faceShape', label: '얼굴형', hint: '사진 자동판정 가능. 모르겠으면 사진 분석이나 모르겠음 선택', options: [
     ['oval', '계란형'], ['round', '둥근형'], ['long', '긴형'],
     ['square', '각진형'], ['heart', '하트형'], ['diamond', '다이아몬드형'],
     ['peanut', '땅콩형(관자 꺼짐)'], ['hexagon', '육각형'], ['inverted', '역삼각형'],
     ['unknown', '모르겠음'],
   ] },
-  { key: 'longSubtype', label: '긴 얼굴 하위유형 (긴형일 때)', options: [
+  { key: 'longSubtype', label: '긴 얼굴 하위유형 (긴형일 때)', hint: '긴형일 때만. 이마가 길면 상안부형, 코·턱 쪽이 길면 중·하안부형', options: [
     ['upper', '상안부형(이마 김)'], ['lower', '중·하안부형'], ['unknown', '모르겠음'],
   ] },
-  { key: 'asymmetry', label: '얼굴 비대칭', options: [
+  { key: 'asymmetry', label: '얼굴 비대칭', hint: '정면 사진에서 좌우 광대·눈 위치 차이로 판단', options: [
     ['symmetric', '대칭에 가까움'], ['asymmetric', '비대칭이 눈에 띔'], ['unknown', '모르겠음'],
   ] },
-  { key: 'featureScale', label: '이목구비 크기·여백', options: [
+  { key: 'featureScale', label: '이목구비 크기·여백', hint: '눈·코·입이 얼굴에서 차지하는 비중. 크면 여백 적음', options: [
     ['large', '크고 뚜렷함'], ['normal', '보통'], ['small', '작고 여백 많음'],
   ] },
-  { key: 'faceFullness', label: '하관 살집', options: [
+  { key: 'faceFullness', label: '하관 살집', hint: '볼·턱 아래 살집 정도', options: [
     ['slim', '없는 편'], ['normal', '보통'], ['full', '있는 편'],
   ] },
-  { key: 'build', label: '체형·목 두께', options: [
+  { key: 'build', label: '체형·목 두께', hint: '어깨 너비와 목 굵기를 함께 봄', options: [
     ['slim', '마른 편'], ['normal', '보통'], ['broad', '풍채 있고 목 굵음'],
   ] },
-  { key: 'temple', label: '관자(옆 이마)', options: [
+  { key: 'temple', label: '관자(옆 이마)', hint: '이마 양옆이 움푹 들어갔는지', options: [
     ['normal', '보통'], ['hollow', '꺼진 편'],
   ] },
-  { key: 'browStrength', label: '눈썹 진하기', options: [
+  { key: 'browStrength', label: '눈썹 진하기', hint: '눈썹 숱과 색이 진한 정도', options: [
     ['weak', '연한 편'], ['normal', '보통'], ['strong', '진한 편'],
   ] },
-  { key: 'browEyeGap', label: '눈썹-눈 거리', options: [
+  { key: 'browEyeGap', label: '눈썹-눈 거리', hint: '눈썹 아래선과 눈 사이 간격. 사진 자동판정 가능', options: [
     ['close', '가까운 편'], ['normal', '보통'], ['far', '먼 편'],
   ] },
-  { key: 'pigment', label: '신체 색소 밝기 (피부·눈동자·모발)', options: [
+  { key: 'pigment', label: '신체 색소 밝기 (피부·눈동자·모발)', hint: '피부·눈동자·모발이 전체적으로 밝은지 어두운지', options: [
     ['light', '밝은 편'], ['normal', '보통'], ['dark', '어두운 편'],
   ] },
-  { key: 'foreheadWidth', label: '이마 넓이', options: [
+  { key: 'foreheadWidth', label: '이마 넓이', hint: '관자 사이 너비를 광대 너비와 비교', options: [
     ['narrow', '좁은 편'], ['normal', '보통'], ['wide', '넓은 편'],
   ] },
-  { key: 'foreheadHeight', label: '이마 높이', options: [
+  { key: 'foreheadHeight', label: '이마 높이', hint: '헤어라인에서 눈썹까지 길이', options: [
     ['low', '낮은 편'], ['normal', '보통'], ['high', '높은 편'],
   ] },
-  { key: 'cheekbones', label: '광대', options: [
+  { key: 'cheekbones', label: '광대', hint: '광대가 얼굴 옆선에서 도드라지는 정도', options: [
     ['flat', '평평한 편'], ['normal', '보통'], ['prominent', '도드라진 편'],
   ] },
-  { key: 'jawline', label: '턱선', options: [
+  { key: 'jawline', label: '턱선', hint: '턱각이 또렷한지 부드러운지', options: [
     ['soft', '부드러운 편'], ['normal', '보통'], ['angular', '각진 편'],
   ] },
-  { key: 'eyeSize', label: '눈 크기', options: [
+  { key: 'eyeSize', label: '눈 크기', hint: '얼굴 너비 대비 눈 가로 길이', options: [
     ['small', '작은 편'], ['normal', '보통'], ['large', '큰 편'],
   ] },
-  { key: 'eyeSpacing', label: '눈 간격', options: [
+  { key: 'eyeSpacing', label: '눈 간격', hint: '두 눈 사이 간격을 눈 한쪽 너비와 비교', options: [
     ['close', '좁은 편'], ['normal', '보통'], ['wide', '넓은 편'],
   ] },
-  { key: 'eyeTail', label: '눈꼬리 방향', options: [
+  { key: 'eyeTail', label: '눈꼬리 방향', hint: '눈 바깥쪽이 안쪽보다 올라갔는지 처졌는지', options: [
     ['down', '처진 편'], ['straight', '일자'], ['up', '올라간 편'],
   ] },
-  { key: 'noseLength', label: '코 길이', options: [
+  { key: 'noseLength', label: '코 길이', hint: '눈썹에서 코 아래까지 길이', options: [
     ['short', '짧은 편'], ['normal', '보통'], ['long', '긴 편'],
   ] },
-  { key: 'noseWidth', label: '코 너비', options: [
+  { key: 'noseWidth', label: '코 너비', hint: '콧방울 사이 너비를 얼굴 너비와 비교', options: [
     ['narrow', '좁은 편'], ['normal', '보통'], ['wide', '넓은 편'],
   ] },
-  { key: 'lipThickness', label: '입술 두께', options: [
+  { key: 'lipThickness', label: '입술 두께', hint: '입술 전체 두께', options: [
     ['thin', '얇은 편'], ['normal', '보통'], ['thick', '두꺼운 편'],
   ] },
-  { key: 'neckLength', label: '목 길이', options: [
+  { key: 'neckLength', label: '목 길이', hint: '턱 아래에서 어깨까지 길이', options: [
     ['short', '짧은 편'], ['normal', '보통'], ['long', '긴 편'],
   ] },
-  { key: 'hairline', label: '헤어라인 (M자)', options: [
+  { key: 'hairline', label: '헤어라인 (M자)', hint: '이마 양쪽 모서리가 파인 정도', options: [
     ['none', '없음'], ['slight', '약간 있음'], ['strong', '뚜렷함'], ['unknown', '모르겠음'],
   ] },
-  { key: 'hairTexture', label: '모질', options: [
+  { key: 'hairTexture', label: '모질', hint: '물 없이 말렸을 때 결이 곧은지 굽는지', options: [
     ['straight', '직모'], ['wavy', '반곱슬'], ['curly', '곱슬'], ['unknown', '모르겠음'],
   ] },
-  { key: 'hairVolume', label: '모량', options: [
+  { key: 'hairVolume', label: '모량', hint: '두피가 비치는 정도와 전체 숱', options: [
     ['thin', '적은 편'], ['normal', '보통'], ['thick', '많은 편'],
   ] },
-  { key: 'desiredLength', label: '원하는 길이', options: [
+  { key: 'desiredLength', label: '원하는 길이', hint: '지금 원하는 기장. 모르겠으면 상관없음', options: [
     ['short', '짧게'], ['medium', '중간'], ['long', '길게'], ['unknown', '상관없음'],
   ] },
-  { key: 'vibe', label: '원하는 분위기', options: [
+  { key: 'vibe', label: '원하는 분위기', hint: '주고 싶은 인상', options: [
     ['neat', '단정'], ['soft', '부드러운'], ['chic', '시크'], ['lively', '발랄'], ['unknown', '상관없음'],
   ] },
-  { key: 'careLevel', label: '관리 난이도 허용', options: [
+  { key: 'careLevel', label: '관리 난이도 허용', hint: '아침 손질에 쓸 수 있는 시간과 의지', options: [
     ['low', '간편하게'], ['medium', '보통'], ['high', '손질 가능'], ['unknown', '상관없음'],
   ] },
-  { key: 'purpose', label: '주된 목적', options: [
+  { key: 'purpose', label: '주된 목적', hint: '면접이 가까우면 면접 선택', options: [
     ['daily', '일상'], ['interview', '면접'], ['unknown', '상관없음'],
   ] },
-  { key: 'headFaceRatio', label: '머리통 대비 얼굴 크기', options: [
+  { key: 'headFaceRatio', label: '머리통 대비 얼굴 크기', hint: '머리 전체 크기 대비 얼굴이 차지하는 비중', options: [
     ['faceLarge', '얼굴이 큰 편'], ['normal', '보통'], ['headLarge', '머리통이 큰 편'],
   ] },
-  { key: 'sideArea', label: '옆면적·귀-턱 길이', options: [
+  { key: 'sideArea', label: '옆면적·귀-턱 길이', hint: '귀에서 턱까지 옆면이 넓고 긴지', options: [
     ['narrow', '좁고 짧은 편'], ['normal', '보통'], ['wide', '넓고 긴 편'],
   ] },
-  { key: 'glabella', label: '미간 너비', options: [
+  { key: 'glabella', label: '미간 너비', hint: '양쪽 눈썹 안쪽 끝 사이 간격. 사진 자동판정 가능', options: [
     ['narrow', '좁은 편'], ['normal', '보통'], ['wide', '넓은 편'],
   ] },
-  { key: 'strengthArea', label: '강점 부위', options: [
+  { key: 'strengthArea', label: '강점 부위', hint: '가장 자신 있는 부위. 드러내는 방향으로 추천', options: [
     ['browTzone', '눈썹·T존'], ['eyes', '눈'], ['noseMouth', '코·입'], ['none', '뚜렷하지 않음'],
   ] },
-  { key: 'boneProminence', label: '골격 부각 정도', options: [
+  { key: 'boneProminence', label: '골격 부각 정도', hint: '광대·턱뼈 등 골격이 드러나는 정도', options: [
     ['weak', '약한 편'], ['normal', '보통'], ['strong', '강한 편'],
   ] },
-  { key: 'sideburn', label: '구레나루 유무·방향', options: [
+  { key: 'sideburn', label: '구레나루 유무·방향', hint: '구레나루 숱과 자라는 방향', options: [
     ['none', '거의 없음'], ['vertical', '수직으로 뻗침'], ['whorl', '제비추리'], ['normal', '보통'],
   ] },
-  { key: 'occiput', label: '뒤통수', options: [
+  { key: 'occiput', label: '뒤통수', hint: '옆에서 봤을 때 뒤통수 볼륨', options: [
     ['flat', '납작한 편'], ['normal', '보통'], ['round', '둥근 편'],
   ] },
-  { key: 'glassesWear', label: '안경 착용', options: [
+  { key: 'glassesWear', label: '안경 착용', hint: '평소 안경을 쓰는 빈도', options: [
     ['yes', '자주 씀'], ['sometimes', '가끔 씀'], ['no', '안 씀'],
   ] },
-  { key: 'hairThickness', label: '모발 굵기', options: [
+  { key: 'hairThickness', label: '모발 굵기', hint: '한 가닥이 얇은지 굵은지. 볼륨 유지와 직결', options: [
     ['thin', '얇은 편'], ['normal', '보통'], ['thick', '굵은 편'],
   ] },
 ];
@@ -953,6 +953,8 @@ export const FACE_KEY_POINTS = [
   { id: 'chin', index: 152, label: '턱끝' },
   { id: 'browL', index: 105, label: '왼쪽 눈썹' },
   { id: 'browR', index: 334, label: '오른쪽 눈썹' },
+  { id: 'browInnerL', index: 107, label: '왼쪽 눈썹 안쪽' },
+  { id: 'browInnerR', index: 336, label: '오른쪽 눈썹 안쪽' },
   { id: 'eyeInnerL', index: 133, label: '왼쪽 눈 안쪽' },
   { id: 'eyeOuterL', index: 33, label: '왼쪽 눈 바깥' },
   { id: 'eyeInnerR', index: 362, label: '오른쪽 눈 안쪽' },
@@ -987,6 +989,9 @@ export function analyzeFacePoints(points, aspect = 1) {
   const middle = P.noseBottom.y - browY;
   const lower = P.chin.y - P.noseBottom.y;
   const eyeW = (dist('eyeInnerL', 'eyeOuterL') + dist('eyeInnerR', 'eyeOuterR')) / 2;
+  const glabellaW = dist('browInnerL', 'browInnerR');
+  const eyeY = (P.eyeInnerL.y + P.eyeOuterL.y + P.eyeInnerR.y + P.eyeOuterR.y) / 4;
+  const browEyeGap = eyeY - browY;
   const eyeGap = dist('eyeInnerL', 'eyeInnerR');
   const noseW = dist('noseWingL', 'noseWingR');
   const lipH = Math.abs(P.lipBottom.y - P.lipTop.y);
@@ -1006,6 +1011,8 @@ export function analyzeFacePoints(points, aspect = 1) {
     lowerRatio: lower / faceH,
     eyeWidthRatio: eyeW / cheekW,
     eyeGapRatio: eyeGap / eyeW,
+    glabellaRatio: glabellaW / eyeW,
+    browEyeGapRatio: browEyeGap / faceH,
     noseWidthRatio: noseW / cheekW,
     lipRatio: lipH / faceH,
     tailRise,
@@ -1030,6 +1037,8 @@ export function analyzeFacePoints(points, aspect = 1) {
     jawline: pick3(ratios.jawCheek, 0.7, 0.86, ['soft', 'normal', 'angular']),
     eyeSize: pick3(ratios.eyeWidthRatio, 0.16, 0.21, ['small', 'normal', 'large']),
     eyeSpacing: pick3(ratios.eyeGapRatio, 0.85, 1.2, ['close', 'normal', 'wide']),
+    glabella: pick3(ratios.glabellaRatio, 0.55, 0.95, ['narrow', 'normal', 'wide']),
+    browEyeGap: pick3(ratios.browEyeGapRatio, 0.04, 0.085, ['close', 'normal', 'far']),
     eyeTail: pick3(ratios.tailRise, -0.012, 0.012, ['down', 'straight', 'up']),
     noseLength: pick3(ratios.middleRatio, 0.28, 0.38, ['short', 'normal', 'long']),
     noseWidth: pick3(ratios.noseWidthRatio, 0.24, 0.32, ['narrow', 'normal', 'wide']),

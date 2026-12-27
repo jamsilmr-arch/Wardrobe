@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   recommendedColorOf, tempBand,
-  recommendOutfits, recommendOutfitPage, outfitKey, rgbToLab, classifyPersonalColor,
+  outfitKey, rgbToLab, classifyPersonalColor,
   PERSONAL_TYPES, paletteColorOf, scoreOutfit,
 } from '../engine.js';
 
@@ -29,56 +29,6 @@ test('기온 구간 경계', () => {
   assert.equal(tempBand(19).key, 'mild');
   assert.equal(tempBand(20).key, 'warm');
   assert.equal(tempBand(20).outer, 'none');
-});
-
-const wardrobe = () => [
-  item({ id: 'coat', category: '아우터', subtype: '발마칸 코트', colorName: '블랙', hex: '#111111', warmth: 5 }),
-  item({ id: 'blouson', category: '아우터', subtype: '블루종', colorName: '다크 브라운', hex: '#3b2416', warmth: 3 }),
-  item({ id: 'turtle', category: '상의', subtype: '터틀넥', colorName: '버건디', hex: '#6e1423', warmth: 4 }),
-  item({ id: 'cream-top', category: '상의', subtype: '모크넥 니트', colorName: '크림', hex: '#f3ead8', warmth: 4 }),
-  item({ id: 'pants', category: '하의', subtype: '슬랙스', colorName: '블랙', hex: '#111111', warmth: 2, fit: '투턱' }),
-  item({ id: 'jeans', category: '하의', subtype: '데님 팬츠', colorName: '데님', hex: '#2e4a6b', warmth: 2, fit: '논플리츠' }),
-  item({ id: 'scarf', category: '목도리', subtype: '목도리', colorName: '버건디', hex: '#6e1423', warmth: 2 }),
-  item({ id: 'laundry', category: '상의', subtype: '터틀넥', colorName: '블랙', hex: '#111111', warmth: 4, status: '세탁 중' }),
-];
-
-test('추천: 세탁 중 아이템은 포함되지 않음', () => {
-  const { outfits } = recommendOutfits(wardrobe(), { temp: -2, feelsLike: -4 });
-  assert.ok(outfits.length >= 1 && outfits.length <= 3);
-  for (const o of outfits) {
-    assert.ok(!o.items.some((i) => i.id === 'laundry'));
-  }
-});
-
-test('추천: 한파에는 코트+목도리 조합이 상위에 오고 점수 분해 합이 총점과 일치', () => {
-  const { outfits } = recommendOutfits(wardrobe(), { temp: -2, feelsLike: -4 });
-  const top = outfits[0];
-  assert.ok(top.items.some((i) => i.subtype === '발마칸 코트'));
-  const sum = Object.values(top.breakdown).reduce((s, v) => s + v, 0);
-  assert.equal(sum, top.total);
-  assert.ok(top.total <= 100);
-});
-
-test('추천: 20℃ 이상이면 아우터 제외', () => {
-  const { outfits } = recommendOutfits(wardrobe(), { temp: 24, feelsLike: 24 });
-  assert.ok(outfits.length >= 1);
-  for (const o of outfits) assert.ok(!o.items.some((i) => i.category === '아우터'));
-});
-
-test('추천: 상의가 없으면 missing 보고', () => {
-  const only = wardrobe().filter((i) => i.category !== '상의');
-  const { outfits, missing } = recommendOutfits(only, { temp: 5, feelsLike: 5 });
-  assert.equal(outfits.length, 0);
-  assert.deepEqual(missing, ['상의']);
-});
-
-test('최근 착용한 조합은 recency 점수가 낮음', () => {
-  const now = Date.now();
-  const fresh = wardrobe();
-  const worn = wardrobe().map((i) => ({ ...i, lastWornAt: new Date(now - 3600e3).toISOString() }));
-  const a = recommendOutfits(fresh, { temp: 5, feelsLike: 5 }, {}, { now }).outfits[0];
-  const b = recommendOutfits(worn, { temp: 5, feelsLike: 5 }, {}, { now }).outfits[0];
-  assert.ok(a.breakdown.recency > b.breakdown.recency);
 });
 
 test('LAB 변환: 흰색/검정 극값', () => {
@@ -114,12 +64,12 @@ test('퍼스널 컬러: 필수 샘플 없으면 null', () => {
 });
 
 import {
-  TAXONOMY, normalizeItemCategory, categoryPath, silhouetteSvg, shadeHex,
+  TAXONOMY, normalizeItemCategory, categoryPath,
 } from '../engine.js';
 
-test('분류: 대분류 6개 (액세서리·신발 포함), 소분류 62종', () => {
+test('분류: 대분류 6개 (액세서리·신발 포함), 소분류 59종', () => {
   assert.deepEqual(Object.keys(TAXONOMY), ['아우터', '상의', '하의', '목도리', '액세서리', '신발']);
-  assert.equal(Object.values(TAXONOMY).flatMap((m) => Object.values(m)).flat().length, 62);
+  assert.equal(Object.values(TAXONOMY).flatMap((m) => Object.values(m)).flat().length, 59);
   assert.ok(TAXONOMY['아우터']['코트'].includes('트렌치코트'));
   assert.deepEqual(TAXONOMY['신발'], {
     '구두': ['더비슈즈', '로퍼'],
@@ -128,7 +78,7 @@ test('분류: 대분류 6개 (액세서리·신발 포함), 소분류 62종', ()
     '샌들': ['샌들'],
   });
   assert.deepEqual(TAXONOMY['액세서리'], {
-    '벨트': ['가죽벨트', '스웨이드벨트'], '가방': ['토트백'], '양말': ['양말'],
+    '가방': ['토트백'],
   });
   for (const sub of ['피케/니트 폴로', '드레스/솔리드 셔츠', '플란넬 셔츠', '플레어 데님', '해링턴 자켓']) {
     assert.ok(Object.values(TAXONOMY).flatMap((m) => Object.values(m)).flat().includes(sub), sub);
@@ -169,51 +119,9 @@ test('분류 매핑: 매핑 안 되면 첫 중/소분류 폴백 + 원래 subtype
   assert.equal(n.subtype, '내가 만든 바지');
 });
 
-test('실루엣: 소분류별 SVG에 아이템 색상이 본체로 들어감', () => {
-  const trench = silhouetteSvg({ category: '아우터', midCategory: '코트', subCategory: '트렌치코트', hex: '#3b2416' });
-  assert.ok(trench.startsWith('<svg'));
-  assert.ok(trench.includes('data-sub="트렌치코트"'));
-  assert.ok(trench.includes('#3b2416'));
-  // 벨트 + 더블 버튼(좌우 2열) 존재
-  assert.ok((trench.match(/<circle/g) || []).length >= 8);
-  const blouson = silhouetteSvg('블루종', '#111111');
-  assert.ok(blouson.includes('#111111'));
-  assert.notEqual(trench.replaceAll('#3b2416', 'X'), blouson.replaceAll('#111111', 'X'));
-});
-
-test('실루엣: 모든 소분류가 서로 다른 SVG를 만들고 검은 옷도 윤곽선 존재', () => {
-  const seen = new Set();
-  for (const [cat, mids] of Object.entries(TAXONOMY)) {
-    for (const [mid, subs] of Object.entries(mids)) {
-      for (const sub of subs) {
-        const svg = silhouetteSvg({ category: cat, midCategory: mid, subCategory: sub, hex: '#111111' });
-        assert.ok(svg.includes('#111111'), sub);
-        assert.ok(svg.includes('#9a9a9a'), `${sub} 검은 옷 윤곽선`);
-        seen.add(svg.replace(`data-sub="${sub}"`, '').replace(`aria-label="${sub} 표준 실루엣"`, ''));
-      }
-    }
-  }
-  const total = Object.values(TAXONOMY).flatMap((m) => Object.values(m)).flat().length;
-  assert.equal(seen.size, total);
-});
-
-test('실루엣 색상 명암 변형', () => {
-  assert.equal(shadeHex('#000000', 0.5), '#000000');
-  assert.ok(shadeHex('#6e1423', 1.45) !== '#6e1423');
-  assert.ok(shadeHex('#6e1423', 0.5) < '#6e1423');
-});
-
 test('트렌치코트: 9~14℃와 15~19℃ 구간 적합 아우터', () => {
   assert.ok(tempBand(12).outerTypes.includes('트렌치코트'));
   assert.ok(tempBand(17).outerTypes.includes('트렌치코트'));
-  const items = [
-    item({ id: 'trench', category: '아우터', midCategory: '코트', subCategory: '트렌치코트', subtype: '트렌치코트', colorName: '다크 브라운', hex: '#3b2416', warmth: 3 }),
-    item({ id: 'top', category: '상의', subtype: '모크넥', colorName: '블랙', hex: '#111111', warmth: 3 }),
-    item({ id: 'bottom', category: '하의', subtype: '와이드 슬랙스', colorName: '블랙', hex: '#111111', warmth: 2, fit: '투턱' }),
-  ];
-  const { outfits } = recommendOutfits(items, { temp: 12, feelsLike: 12 });
-  assert.ok(outfits[0].items.some((i) => i.id === 'trench'));
-  assert.ok(outfits[0].reasons.some((r) => r.includes('트렌치코트')));
 });
 
 test('퍼스널 컬러 타입: 16타입+뉴트럴+공통, 팔레트 존재', () => {
@@ -242,48 +150,19 @@ test('타입 팔레트가 퍼스널 점수에 반영됨', () => {
   assert.equal(paletteColorOf(coralTop, 'spring-light')?.label, '코랄');
 });
 
-test('금지 컬러 없음: 크림·하늘색도 추천 후보에 포함', () => {
-  const items = [
-    item({ id: 'cream-top', category: '상의', subCategory: '라운드넥 니트', colorName: '크림', hex: '#f3ead8', warmth: 2 }),
-    item({ id: 'sky-top', category: '상의', subCategory: '반팔티', colorName: '하늘색', hex: '#a8c8e8', warmth: 1 }),
-    item({ id: 'slacks', category: '하의', subCategory: '테이퍼드 슬랙스', colorName: '블랙', hex: '#111111', warmth: 2, fit: '투턱' }),
-  ];
-  const { outfits } = recommendOutfits(items, { temp: 22, feelsLike: 22 }, { typeKey: 'spring-light' });
-  assert.ok(outfits.length >= 1);
-  assert.ok(outfits.some((o) => o.items.some((i) => i.id === 'cream-top')));
-});
-
-test('실루엣: 색상별 그라데이션 id와 바닥 그림자', () => {
-  const a = silhouetteSvg('트렌치코트', '#6e1423');
-  const b = silhouetteSvg('트렌치코트', '#2e4a6b');
-  assert.ok(a.includes('id="sil-6e1423"') && a.includes('url(#sil-6e1423)'));
-  assert.ok(b.includes('id="sil-2e4a6b"') && b.includes('url(#sil-2e4a6b)'));
-  assert.ok(a.includes('<ellipse'), '바닥 그림자');
-  assert.ok(a.includes('<linearGradient'));
-});
-
-test('실루엣: 원단 질감 패턴과 문구 없음 (플랫레이 가이드)', () => {
-  const knit = silhouetteSvg('가디건', '#161616');
-  const denim = silhouetteSvg('와이드 데님', '#3d4a57');
-  const wool = silhouetteSvg('더블코트', '#5a3a22');
-  for (const svg of [knit, denim, wool]) {
-    assert.ok(svg.includes('<pattern'), '원단 질감 패턴');
-    assert.ok(svg.includes('url(#sil-'), '패턴/그라데이션 참조');
-    assert.ok(!svg.includes('<text'), '옷 이미지 안 문구 없음');
-    assert.ok(svg.includes('id="sil-shadow"'), '부드러운 바닥 그림자');
-  }
-  // 원단별 패턴은 서로 다르다
-  const pat = (svg) => svg.match(/<pattern[\s\S]*?<\/pattern>/)[0].replace(/sil-[0-9a-f]+/g, 'X');
-  assert.notEqual(pat(knit), pat(denim));
-  assert.notEqual(pat(denim), pat(wool));
+test('금지 컬러 없음: 크림·하늘색도 추천 후보에 포함', async () => {
+  const { virtualCandidates } = await import('../engine.js');
+  const { slots } = virtualCandidates({ temp: 22, feelsLike: 22 }, { typeKey: 'spring-light' });
+  const topColors = new Set(slots['상의'].map((i) => i.colorName));
+  assert.ok(topColors.has('크림'));
 });
 
 import { garmentPhotoSvg, colorizeMatrix, normalizeGender } from '../engine.js';
 import { GARMENT_PHOTOS } from '../garment-photos.js';
 
-test('대표 사진: 남성/여성 모두 전 소분류 62종 보유, 서로 다른 사진', () => {
+test('대표 사진: 남성/여성 모두 전 소분류 59종 보유, 서로 다른 사진', () => {
   const subs = Object.values(TAXONOMY).flatMap((m) => Object.values(m)).flat();
-  assert.equal(subs.length, 62);
+  assert.equal(subs.length, 59);
   for (const gender of ['male', 'female']) {
     assert.deepEqual(Object.keys(GARMENT_PHOTOS[gender]).sort(), [...subs].sort(), gender);
     for (const sub of subs) {
@@ -345,25 +224,6 @@ test('성별: 기본값 male, female만 여성으로 인정', () => {
 });
 
 import { recommendPerfume, pickShoe, scoreShoe } from '../engine.js';
-
-test('신발: 후보가 있으면 코디에 붙고, 없으면 기존 코디 그대로', () => {
-  const base = wardrobe();
-  const noShoe = recommendOutfits(base, { temp: 5, feelsLike: 5, precipProb: 0 });
-  assert.ok(noShoe.outfits.every((o) => o.shoe === null));
-  assert.ok(noShoe.outfits.every((o) => !o.items.some((i) => i.category === '신발')));
-  const withShoes = [...base,
-    item({ id: 'derby', category: '신발', midCategory: '구두', subCategory: '더비슈즈', subtype: '더비슈즈', colorName: '블랙', hex: '#111111', warmth: 2 }),
-    item({ id: 'runner', category: '신발', midCategory: '스니커즈', subCategory: '러닝화', subtype: '러닝화', colorName: '화이트', hex: '#f5f5f5', warmth: 1 }),
-  ];
-  const { outfits } = recommendOutfits(withShoes, { temp: 5, feelsLike: 5, precipProb: 0 });
-  assert.ok(outfits.length >= 1);
-  for (const o of outfits) {
-    assert.ok(o.shoe && o.items.some((i) => i.id === o.shoe.item.id), '신발 슬롯 포함');
-    // 100점 분해는 신발과 무관하게 유지
-    assert.equal(Object.values(o.breakdown).reduce((a, b) => a + b, 0), o.total);
-    assert.ok(o.reasons.some((r) => r.startsWith('신발:')));
-  }
-});
 
 test('신발: 비 오는 날 부츠가 러닝화보다 우선', () => {
   const outfit = [item({ category: '상의', subtype: '터틀넥' }),
@@ -517,69 +377,12 @@ test('향수 제품: 추천 결과에 계열 제품 3개 포함, 성별 우선 �
 });
 
 /* ---------- 새로고침: 누적 제외 / 소진 순환 / 조합 부족 ---------- */
-const manyCombos = () => [
-  ...['t1', 't2', 't3'].map((id) => item({ id, category: '상의', subtype: '반팔티', warmth: 1 })),
-  ...['b1', 'b2', 'b3'].map((id) => item({ id, category: '하의', subtype: '쇼츠', warmth: 1, fit: '논플리츠' })),
-];
-const warmWeather = { temp: 26, feelsLike: 26, precipProb: 0 };
-const pageKeys = (page) => page.outfits.map((o) => o.key);
-
-test('새로고침: 이전에 본 조합은 누적 제외되고 다음 순위가 나온다', () => {
-  const items = manyCombos(); // 상의 3 × 하의 3 = 9조합
-  const p1 = recommendOutfitPage(items, warmWeather);
-  assert.equal(p1.totalCombos, 9);
-  assert.equal(p1.outfits.length, 3);
-  assert.equal(p1.reset, false);
-  const p2 = recommendOutfitPage(items, warmWeather, {}, { state: p1.state });
-  assert.equal(p2.outfits.length, 3);
-  for (const k of pageKeys(p2)) assert.ok(!pageKeys(p1).includes(k), `반복 조합 ${k}`);
-  const p3 = recommendOutfitPage(items, warmWeather, {}, { state: p2.state });
-  const seen = [...pageKeys(p1), ...pageKeys(p2), ...pageKeys(p3)];
-  assert.equal(new Set(seen).size, 9); // 9조합 전부 한 번씩
-});
-
-test('새로고침: 소진되면 처음부터 순환하되 직전 페이지와 겹치지 않는다', () => {
-  const items = manyCombos();
-  let page = recommendOutfitPage(items, warmWeather);
-  page = recommendOutfitPage(items, warmWeather, {}, { state: page.state });
-  page = recommendOutfitPage(items, warmWeather, {}, { state: page.state });
-  const lastKeys = pageKeys(page);
-  const wrapped = recommendOutfitPage(items, warmWeather, {}, { state: page.state });
-  assert.equal(wrapped.reset, true);
-  assert.equal(wrapped.outfits.length, 3);
-  for (const k of pageKeys(wrapped)) assert.ok(!lastKeys.includes(k), `직전 조합 반복 ${k}`);
-  // 순환 후에도 누적 제외가 다시 동작한다
-  const next = recommendOutfitPage(items, warmWeather, {}, { state: wrapped.state });
-  for (const k of pageKeys(next)) assert.ok(!pageKeys(wrapped).includes(k));
-});
-
-test('새로고침: 조합이 3개 이하이면 insufficient로 같은 조합만 반환', () => {
-  const items = [
-    item({ id: 't1', category: '상의', subtype: '반팔티', warmth: 1 }),
-    item({ id: 'b1', category: '하의', subtype: '쇼츠', warmth: 1, fit: '논플리츠' }),
-    item({ id: 'b2', category: '하의', subtype: '쇼츠', warmth: 1, fit: '논플리츠' }),
-  ]; // 2조합
-  const p1 = recommendOutfitPage(items, warmWeather);
-  assert.equal(p1.totalCombos, 2);
-  assert.equal(p1.insufficient, true);
-  assert.equal(p1.outfits.length, 2);
-  const p2 = recommendOutfitPage(items, warmWeather, {}, { state: p1.state });
-  assert.equal(p2.insufficient, true);
-  assert.deepEqual(pageKeys(p2), pageKeys(p1));
-});
-
 test('새로고침: 신발만 다른 조합은 같은 조합으로 본다', () => {
   const top = item({ id: 't1', category: '상의' });
   const bottom = item({ id: 'b1', category: '하의' });
   const shoeA = item({ id: 's1', category: '신발', subtype: '더비슈즈' });
   const shoeB = item({ id: 's2', category: '신발', subtype: '로퍼' });
   assert.equal(outfitKey([top, bottom, shoeA]), outfitKey([top, bottom, shoeB]));
-  // excludeKeys로 직접 제외도 동작한다
-  const items = manyCombos();
-  const all = recommendOutfits(items, warmWeather, {}, { limit: 9 });
-  const excluded = recommendOutfits(items, warmWeather, {}, { limit: 9, excludeKeys: pageKeys(all).slice(0, 4) });
-  assert.equal(excluded.availableCombos, 5);
-  assert.equal(excluded.outfits.length, 5);
 });
 
 import {
@@ -587,10 +390,10 @@ import {
   serializeOutfit, deserializeSavedOutfit, VIRTUAL_COLORS,
 } from '../engine.js';
 
-test('가상 옷장: 소분류 62종 x 색상 전체가 가상 아이템으로 생성됨', () => {
+test('가상 옷장: 소분류 59종 x 색상 전체가 가상 아이템으로 생성됨', () => {
   const items = virtualItems();
-  assert.equal(items.length, 62 * VIRTUAL_COLORS.length);
-  assert.equal(new Set(items.map((i) => i.subCategory)).size, 62);
+  assert.equal(items.length, 59 * VIRTUAL_COLORS.length);
+  assert.equal(new Set(items.map((i) => i.subCategory)).size, 59);
   assert.ok(items.every((i) => i.virtual && i.status === '착용 가능'));
   const burgundyTurtle = items.find((i) => i.id === 'v:터틀넥:버건디');
   assert.equal(burgundyTurtle.name, '버건디 터틀넥');
@@ -644,7 +447,7 @@ test('가상 추천: 베이스+포인트 구조 (포인트 1개, 퍼스널 20점
     assert.ok(o.pointColors.length <= 1,
       `포인트 ${o.pointColors}: ${o.items.map((i) => i.name).join(',')}`);
     assert.ok(o.reasons[0].includes('베이스'), o.reasons[0]);
-    // 하의·신발·벨트는 뉴트럴 베이스 (버건디 구두/벨트 에코만 예외)
+    // 하의는 뉴트럴 베이스
     for (const i of o.items.filter((x) => x.category === '하의')) {
       assert.ok(!['버건디', '테라코타', '머스타드', '코랄', '오렌지', '레드'].includes(i.colorName),
         `하의 포인트 색상: ${i.name}`);
@@ -750,8 +553,8 @@ test('제외: 색상만 제외/종류 전부 제외가 모든 슬롯에 적용�
         o.items.map((i) => i.name).join(','));
     }
   }
-  // 이 종류 전부 제외 (신발·벨트·목도리 포함)
-  const exSubs = { subs: ['첼시부츠', '가죽벨트', '울 머플러', target.subCategory], items: [] };
+  // 이 종류 전부 제외 (신발·목도리 포함)
+  const exSubs = { subs: ['첼시부츠', '울 머플러', target.subCategory], items: [] };
   const page = recommendVirtualOutfits(weather, profile, { exclusions: exSubs });
   assert.ok(page.outfits.length > 0);
   for (const o of page.outfits) {
@@ -766,8 +569,8 @@ test('제외: 색상만 제외/종류 전부 제외가 모든 슬롯에 적용�
   assert.equal(none.insufficient, true);
   // 잘못된 제외 데이터는 정규화
   assert.deepEqual(normalizeExclusions(null), { subs: [], items: [] });
-  assert.deepEqual(normalizeExclusions({ subs: ['코트', '코트', 3], items: ['x', 'a|b'] }),
-    { subs: ['코트'], items: ['a|b'] });
+  assert.deepEqual(normalizeExclusions({ subs: ['터틀넥', '터틀넥', 3], items: ['x', '터틀넥|블랙'] }),
+    { subs: ['터틀넥'], items: ['터틀넥|블랙'] });
 });
 
 test('위시리스트: 중복 방지와 잘못된 데이터 정규화', () => {
@@ -788,7 +591,7 @@ const vItem = (subCategory, colorName, hex, category) => item({
   category, subCategory, subtype: subCategory, colorName, hex,
 });
 
-test('메타데이터: 62종 전부 layer/formality/season/pattern 매핑', () => {
+test('메타데이터: 59종 전부 layer/formality/season/pattern 매핑', () => {
   const subs = Object.values(TAXONOMY).flatMap((m) => Object.values(m)).flat();
   assert.deepEqual(Object.keys(SUB_METADATA).sort(), [...subs].sort());
   for (const sub of subs) {
@@ -817,8 +620,6 @@ test('컬러셋: 데님은 워시 컬러만, 버건디 데님 불가', () => {
     [true, true, true, false]);
   assert.equal(colorAllowedFor('더비슈즈', '버건디'), true);
   assert.equal(colorAllowedFor('로퍼', '화이트'), false);
-  assert.equal(colorAllowedFor('스웨이드벨트', '베이지'), true);
-  assert.equal(colorAllowedFor('가죽벨트', '베이지'), false);
 });
 
 test('Soft Penalty: 포멀리티 격차는 감점일 뿐 제외가 아님 (싱글코트+레더 스니커즈)', () => {
@@ -865,10 +666,9 @@ test('Soft Penalty: 샌드위치 톤 일치 가산 + 체크 중복 감점', () =
     vItem('터틀넥', '블랙', '#111111', '상의'),
     vItem('와이드 슬랙스', '그레이', '#7d7d7d', '하의'),
     vItem('더비슈즈', '다크 브라운', '#3b2416', '신발'),
-    vItem('가죽벨트', '다크 브라운', '#3b2416', '액세서리'),
   ], { feelsLike: 0 });
-  assert.equal(sandwich.details.sandwich, 5);
-  assert.ok(sandwich.reasons.some((r) => r.includes('샌드위치 톤 일치 +5')));
+  assert.equal(sandwich.details.sandwich, 3);
+  assert.ok(sandwich.reasons.some((r) => r.includes('샌드위치 톤 일치 +3')));
   const checks = outfitRuleAdjustment([
     vItem('블루종', '블랙', '#111111', '아우터'),
     vItem('플란넬 셔츠', '브라운', '#6b4a2f', '상의'),
@@ -879,16 +679,15 @@ test('Soft Penalty: 샌드위치 톤 일치 가산 + 체크 중복 감점', () =
   assert.ok(checks.reasons.some((r) => r.includes('체크 패턴 중복 감점 -5')));
 });
 
-test('가상 추천: 벨트·양말은 추천에서 제외 (사용자 결정)', () => {
-  for (const weather of [{ temp: 0, feelsLike: -2, precipProb: 10 },
-    { temp: 32, feelsLike: 34, precipProb: 10 }]) {
-    const { outfits } = recommendVirtualOutfits(weather, { typeKey: 'autumn-deep' });
-    for (const o of outfits) {
-      assert.ok(!o.items.some((i) => ['가죽벨트', '스웨이드벨트', '양말'].includes(i.subCategory)),
-        o.items.map((i) => i.name).join(','));
-      assert.ok(!o.reasons.some((r) => r.startsWith('벨트:') || r.startsWith('양말:')));
-    }
-  }
+test('삭제 소분류: 분류·후보에 없고 옛 저장 조합은 나머지로 로딩', () => {
+  const subs = Object.values(TAXONOMY).flatMap((m) => Object.values(m)).flat();
+  for (const gone of ['가죽벨트', '스웨이드벨트', '양말']) assert.ok(!subs.includes(gone), gone);
+  const restored = deserializeSavedOutfit({ items: [
+    { category: '상의', subCategory: '터틀넥', colorName: '블랙', hex: '#111111' },
+    { category: '액세서리', subCategory: '가죽벨트', colorName: '블랙', hex: '#111111' },
+    { category: '액세서리', subCategory: '양말', colorName: '화이트', hex: '#f5f5f5' },
+  ] });
+  assert.deepEqual(restored.items.map((i) => i.subCategory), ['터틀넥']);
 });
 
 test('가상 추천: 추운 날 3중 레이어드 (아우터+미드+이너)', () => {
@@ -1054,12 +853,11 @@ test('코디 목적 추천: 같은 조건에서 일상/출근/데이트/운동 1
     for (const o of r.outfits) assert.ok(Number.isInteger(o.total));
   }
   assert.equal(new Set(Object.values(tops)).size, 4, JSON.stringify(tops));
-  // 운동: 코트/블레이저/구두/머플러/벨트 없음, 러닝화·캔버스 중심
+  // 운동: 코트/블레이저/구두/머플러 없음, 러닝화·캔버스 중심
   const workout = recommendVirtualTpo(weather, { ...profile, tpo: 'workout' });
   const workoutSubs = workout.outfits.flatMap((o) => o.items.map((i) => i.subCategory));
   for (const banned of ['발마칸코트', '싱글코트', '더블코트', '오버코트', '트렌치코트',
-    '블레이저', '더비슈즈', '로퍼', '니트 머플러', '울 머플러', '체크 머플러',
-    '가죽벨트', '스웨이드벨트']) {
+    '블레이저', '더비슈즈', '로퍼', '니트 머플러', '울 머플러', '체크 머플러']) {
     assert.ok(!workoutSubs.includes(banned), banned);
   }
   assert.ok(workoutSubs.some((s) => s === '러닝화' || s === '캔버스 스니커즈'));
@@ -1179,7 +977,6 @@ test('비 민감 소재 감점 / 비에 강한 소재 가점 방향', () => {
   const rain = { precipProb: 90 };
   const mk = (category, subCategory, colorName = '블랙') => ({ category, subCategory, colorName, hex: '#111111' });
   assert.ok(rainItemPoints(mk('아우터', '가죽자켓'), rain) <= -14);
-  assert.ok(rainItemPoints(mk('액세서리', '스웨이드벨트'), rain) < -10);
   assert.ok(rainItemPoints(mk('신발', '캔버스 스니커즈', '화이트'), rain) < -15);
   assert.ok(rainItemPoints(mk('신발', '로퍼'), rain) < 0);
   assert.ok(rainItemPoints(mk('하의', '와이드 슬랙스', '크림'), rain) < 0);
@@ -1196,7 +993,7 @@ test('강수 90%: 비 약한 아이템이 상위 12개에서 사라지고 후보
     const { outfits } = recommendVirtualOutfits(
       { temp: feelsLike + 1, feelsLike, precipProb: 90, humidity: 60 }, profile, { limit: 12 });
     const subs = outfits.flatMap((o) => o.items.map((i) => i.subCategory));
-    for (const weak of ['가죽자켓', '청자켓', '캔버스 스니커즈', '스웨이드벨트', '로퍼']) {
+    for (const weak of ['가죽자켓', '청자켓', '캔버스 스니커즈', '로퍼']) {
       assert.ok(!subs.includes(weak), `${feelsLike}℃ ${weak} 출현`);
     }
     assert.ok(!outfits.some((o) => o.items.some((i) => i.category === '하의' && bright.includes(i.colorName))));
@@ -1204,7 +1001,7 @@ test('강수 90%: 비 약한 아이템이 상위 12개에서 사라지고 후보
   }
   const { slots } = virtualCandidates({ temp: 12, feelsLike: 11, precipProb: 90 }, profile);
   const candSubs = Object.values(slots).flat().map((i) => i.subCategory);
-  for (const weak of ['가죽자켓', '청자켓', '캔버스 스니커즈', '스웨이드벨트']) {
+  for (const weak of ['가죽자켓', '청자켓', '캔버스 스니커즈']) {
     assert.ok(!candSubs.includes(weak), `후보 풀 ${weak}`);
   }
 });
@@ -1396,7 +1193,7 @@ test('색 구조 추천: 포인트 1개 원칙 유지 + 이유 문구 표시', (
 
 import { oatduckAdjustment, textureOf, moodOf, outfitTips } from '../engine.js';
 
-test('옷덕 1~10: 질감/색쌍/순블랙/볼륨/결/신발-바지/양말/여름/계열/뮤트 방향', () => {
+test('옷덕 1~10: 질감/색쌍/순블랙/볼륨/결/신발-바지/여름/계열/뮤트 방향', () => {
   const mk = (category, subCategory, colorName, hex) => ({ category, subCategory, colorName, hex });
   const mild = { temp: 12, feelsLike: 11 };
   // 1 질감: 질감 1개 가점, 전부 매끈 감점
@@ -1449,22 +1246,6 @@ test('옷덕 1~10: 질감/색쌍/순블랙/볼륨/결/신발-바지/양말/여�
   assert.ok(outfitTips([
     mk('하의', '퍼티그 팬츠', '올리브', '#6b6b3a'),
     mk('신발', '워커부츠', '브라운', '#6b4a2f')]).some((t) => t.includes('롤업')));
-  // 7 양말: 아우터 톤 매칭 가점, 새 포인트 감점, 연회색 후보 없음
-  const sockMatch = oatduckAdjustment([
-    mk('아우터', '발마칸코트', '베이지', '#c8a97e'),
-    mk('상의', '모크넥', '버건디', '#6e1423'),
-    mk('하의', '와이드 슬랙스', '블랙', '#111111'),
-    mk('액세서리', '양말', '크림', '#f3ead8')], { temp: 0, feelsLike: -2 }, {});
-  assert.equal(sockMatch.details.socks, 1);
-  const sockPoint = oatduckAdjustment([
-    mk('상의', '모크넥', '버건디', '#6e1423'),
-    mk('하의', '와이드 슬랙스', '블랙', '#111111'),
-    mk('액세서리', '양말', '레드', '#d90429')], mild, {});
-  assert.equal(sockPoint.details.socks, -3);
-  const cand = virtualCandidates(mild, { typeKey: 'autumn-deep' });
-  assert.ok(cand.slots['양말'].length > 0);
-  assert.ok(!cand.slots['양말'].some((i) => i.colorName === '그레이'));
-  assert.ok(cand.slots['가방'].some((i) => i.subCategory === '토트백'));
   // 8 여름: 무지티 단독 감점, 니트티 가점
   assert.equal(blackSummer.details.summer, -2);
   assert.equal(ecru.details.summer, 2);
@@ -1492,14 +1273,13 @@ test('옷덕 1~10: 질감/색쌍/순블랙/볼륨/결/신발-바지/양말/여�
   assert.equal(moodOf('퍼티그 팬츠'), '빈티지');
 });
 
-test('옷덕 추천: 신규 소분류·토트백 포함, 양말 제외, 포인트 1개 유지', () => {
+test('옷덕 추천: 신규 소분류·토트백 포함, 포인트 1개 유지', () => {
   const { outfits } = recommendVirtualOutfits(
     { temp: 12, feelsLike: 11, precipProb: 10, humidity: 40 },
     { typeKey: 'autumn-deep', gender: 'male', ageGroup: '30s' }, { limit: 12 });
   for (const o of outfits) {
     const accents = new Set(o.items.filter((i) => isAccentItem(i)).map((i) => i.colorName));
     assert.ok(accents.size <= 1, `accents ${[...accents]}`);
-    assert.ok(!o.items.some((i) => i.subCategory === '양말'));
     assert.ok(o.items.some((i) => i.subCategory === '토트백'));
     assert.ok(o.items.some((i) => textureOf(i) >= 2), 'texture present');
   }
@@ -1662,15 +1442,15 @@ test('실루엣: 라벨·지시선 없음 (아이템명/색상은 아이템 보�
   assert.ok(!css.includes('.label-'));
 });
 
-test('실루엣 품목 감사: 62종 전수 매핑 + 신발·패턴·베스트·라벨·스와이프', async () => {
+test('실루엣 품목 감사: 59종 전수 매핑 + 신발·패턴·베스트·라벨·스와이프', async () => {
   const { TAXONOMY, silhouetteVariant, SILHOUETTE_AUDIT_SUBS } = await import('../engine.js');
   const allSubs = Object.values(TAXONOMY).flatMap((m) => Object.values(m).flat());
-  assert.equal(allSubs.length, 62);
+  assert.equal(allSubs.length, 59);
   assert.deepEqual([...SILHOUETTE_AUDIT_SUBS].sort(), [...allSubs].sort());
-  // 신발 8종·머플러 3종·벨트 2종·토트·양말은 실사 사진 교체로 형태 정확
+  // 신발 8종·머플러 3종·토트는 실사 사진 교체로 형태 정확
   for (const sub of ['더비슈즈','로퍼','레더 스니커즈','캔버스 스니커즈','러닝화',
     '첼시부츠','워커부츠','샌들','니트 머플러','울 머플러','체크 머플러',
-    '가죽벨트','스웨이드벨트','토트백','양말']) {
+    '토트백']) {
     assert.equal(silhouetteVariant(sub).photo, true, sub);
   }
   // 패턴 품목
@@ -1711,7 +1491,7 @@ test('호호시 1: 유채색 계열 수 제한 + 작은 슬롯 신규 계열 차
     { category: '하의', subCategory: '치노팬츠', colorName: '블랙', hex: '#111111' },
     { category: '목도리', subCategory: '니트 머플러', colorName: '네이비', hex: '#1d2a4a' },
     { category: '신발', subCategory: '첼시부츠', colorName: '그레이', hex: '#7d7d7d' },
-    { category: '액세서리', subCategory: '양말', colorName: '카키', hex: '#7a7a52' },
+    { category: '액세서리', subCategory: '토트백', colorName: '카키', hex: '#7a7a52' },
   ];
   assert.equal(chromaticFamilies(alrok).size, 4);
   const bad = hohosiAdjustment(alrok, { feelsLike: -2 }, { tpo: 'daily' });
@@ -1723,8 +1503,8 @@ test('호호시 1: 유채색 계열 수 제한 + 작은 슬롯 신규 계열 차
   assert.ok(clean.points > bad.points + 8, `${clean.points} > ${bad.points}`);
 });
 
-test('호호시 2~9·11·14: 끝점/패턴에코/톤인톤/믹스/레이어/넥라인/데님/여름/양말/공식', async () => {
-  const { hohosiAdjustment, sockAdvice, outerFormulaOf, outfitTips } = await import('../engine.js');
+test('호호시 2~9·14: 끝점/패턴에코/톤인톤/믹스/레이어/넥라인/데님/여름/공식', async () => {
+  const { hohosiAdjustment, outerFormulaOf, outfitTips } = await import('../engine.js');
   const base = [
     { category: '아우터', subCategory: '발마칸코트', colorName: '브라운', hex: '#6b4a2f' },
     { category: '상의', subCategory: '모크넥', colorName: '크림', hex: '#f3ead8' },
@@ -1771,11 +1551,6 @@ test('호호시 2~9·11·14: 끝점/패턴에코/톤인톤/믹스/레이어/넥�
     { category: '하의', subCategory: '테이퍼드 슬랙스', colorName: '블랙', hex: '#111111' },
   ], { feelsLike: 29 }, { tpo: 'daily' });
   assert.ok(summerVar.details.summerVariation > summerPlain.details.summerVariation);
-  // 양말 톤온톤 + 안내
-  const sockItems = [...base,
-    { category: '액세서리', subCategory: '양말', colorName: '블랙', hex: '#111111' }];
-  assert.ok(hohosiAdjustment(sockItems, { feelsLike: 0 }, { tpo: 'daily' }).details.socks > 0);
-  assert.match(sockAdvice(sockItems), /양말:/);
   // 연출 팁 룩당 1개
   assert.ok(outfitTips([...base,
     { category: '상의', subCategory: '옥스포드셔츠', colorName: '화이트', hex: '#f5f5f5' }], 'work').length <= 1);
@@ -1868,11 +1643,11 @@ test('실루엣 v67 감사 7건: 블레이저 미드·백킹·이너 마스킹·
   assert.match(css, /\.outfit-silhouette \.sil-tote \{\s*transform: scale\(0\.80\); transform-origin: 86% 54%;/);
   assert.match(css, /\.sil-acc-scarf \{ left: 1\.5%; bottom: 0\.5%; width: 32%;/);
   assert.ok(!/\.sil-acc-scarf \{ left: -/.test(css));
-  // 버전 일치 v68
-  assert.match(html, /app-version">v68</);
-  assert.match(html, /styles\.css\?v=68/);
-  assert.match(sw, /wardrobe-v68/);
-  assert.match(app, /hair\.js\?v=68/);
+  // 버전 일치 v69
+  assert.match(html, /app-version">v69</);
+  assert.match(html, /styles\.css\?v=69/);
+  assert.match(sw, /wardrobe-v69/);
+  assert.match(app, /hair\.js\?v=69/);
   // 안경·주문법 팁 카드 배선
   assert.match(html, /id="hair-glasses"/);
   assert.match(html, /id="hair-salon-tips"/);
