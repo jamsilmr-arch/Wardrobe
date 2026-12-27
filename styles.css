@@ -668,6 +668,20 @@ button.outfit-item.excludable .name { display: block; }
 .fold-summary::-webkit-details-marker { display: none; }
 .fold-summary::after { content: ' ▸'; color: var(--muted, #999); font-size: 0.85em; }
 .fold-section[open] .fold-summary::after { content: ' ▾'; }
+/* 향수 접기 C안: 레드 포인트 바 + 큰 셰브론, 56px 전체 너비 행 */
+#perfume-fold { margin-top: 22px; }
+#perfume-fold .fold-summary {
+  display: flex; align-items: center; min-height: 56px;
+  margin: 0 0 12px; padding: 0 16px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-left: 4px solid #e50914; border-radius: 12px;
+}
+#perfume-fold .fold-summary::after {
+  content: '›'; margin-left: auto; padding-left: 12px;
+  color: #e50914; font-size: 32px; font-weight: 700; line-height: 1;
+  transition: transform 0.2s ease;
+}
+#perfume-fold[open] .fold-summary::after { content: '›'; transform: rotate(90deg); }
 .fold-info { margin-top: 10px; }
 .fold-info summary { cursor: pointer; font-weight: 700; font-size: 14px; }
 .hair-field-hint { margin: -4px 0 8px; font-size: 12.5px; }

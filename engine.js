@@ -660,7 +660,20 @@ export function outfitTpoLabel(tpo) {
 // obviously unsuitable pieces (coat/blazer/dress shoes/scarf, handled
 // in virtualCandidates); work/date just nudge the look.
 const TPO_SUB_POINTS = {
-  daily: {},
+  // 일상 정체성: 캐주얼 축(데님·스웻·스니커즈)을 우대하고 격식 축을 눌러
+  // 출근/데이트와 실루엣이 겹치지 않게 한다. 코트는 겨울 일상에도 입으므로 중립.
+  daily: {
+    '청자켓': 2.5, '워크자켓': 2, '항공점퍼': 1.5, '블루종': 1.5, '해링턴 자켓': 1, '가죽자켓': 1,
+    '맨투맨': 1.5, '후드티': 1, '체크셔츠': 2, '플란넬 셔츠': 2, '데님셔츠': 2,
+    '반팔티': 2, '긴팔티': 1.5, '헨리넥': 1.5, '가디건': 0.5,
+    '스트레이트 데님': 2.5, '와이드 데님': 2.5, '슬림 데님': 2, '플레어 데님': 2,
+    '치노팬츠': 2, '퍼티그 팬츠': 2.5, '코듀로이 팬츠': 2, '쇼츠': 2,
+    '캔버스 스니커즈': 3, '레더 스니커즈': 2.5, '워커부츠': 2, '러닝화': 1,
+    '체크 머플러': 1,
+    '블레이저': -2.5, '드레스/솔리드 셔츠': -2.5, '더비슈즈': -2.5, '로퍼': -1,
+    '와이드 슬랙스': -1.5, '테이퍼드 슬랙스': -1.5, '스트레이트 슬랙스': -1.5,
+    '터틀넥': -0.5, '모크넥': -0.5, '베스트': -1,
+  },
   work: {
     '발마칸코트': 2, '싱글코트': 2.5, '더블코트': 2.5, '오버코트': 2, '트렌치코트': 2,
     '블레이저': 3, '드레스/솔리드 셔츠': 3, '옥스포드셔츠': 2.5, '데님셔츠': 0.5,
@@ -713,10 +726,28 @@ export const WORKOUT_EXCLUDED_SUBS = new Set([
 '베스트', '토트백', '샌들',
 ]);
 
+// 목적 시그니처 슬롯 강제: 코어(아우터·상의·하의)에 목적을 대표하는
+// 아이템이 최소 1개 있어야 한다. 풀 단계에서 큰 가감점으로 강제하고,
+// 최종 점수에도 반영한다. 계절상 후보가 없을 때만 사실상 완화된다.
+export const TPO_SIGNATURE_SUBS = {
+  daily: new Set(['청자켓', '워크자켓', '맨투맨', '후드티', '체크셔츠', '플란넬 셔츠',
+    '데님셔츠', '반팔티', '긴팔티', '헨리넥', '스트레이트 데님', '와이드 데님',
+    '슬림 데님', '플레어 데님', '치노팬츠', '퍼티그 팬츠', '코듀로이 팬츠', '쇼츠']),
+  work: new Set(['블레이저', '드레스/솔리드 셔츠', '옥스포드셔츠', '스트라이프 셔츠',
+    '피케/니트 폴로', '니트티', '반팔셔츠', '모크넥', '더비슈즈', '로퍼']),
+  date: new Set(['가디건', '터틀넥', '모크넥', '베스트', '니트티', '린넨셔츠',
+    '피케/니트 폴로', '첼시부츠']),
+  workout: new Set(['후드티', '맨투맨', '반팔티', '쇼츠', '러닝화', '바람막이']),
+};
+export function hasTpoSignature(items, tpo) {
+  const set = TPO_SIGNATURE_SUBS[normalizeOutfitTpo(tpo)];
+  return items.some((i) => i && set.has(normalizeItemCategory(i).subCategory));
+}
+
 /** Purpose points for one item (sub-category + point-color treatment). */
 export function tpoItemPoints(item, tpo) {
   const key = normalizeOutfitTpo(tpo);
-  if (key === 'daily' || !item) return 0;
+  if (!item) return 0;
   const sub = normalizeItemCategory(item).subCategory;
   let pts = TPO_SUB_POINTS[key][sub] || 0;
   if (isAccentItem(item)) {
@@ -725,6 +756,8 @@ export function tpoItemPoints(item, tpo) {
       + (item.category === '아우터' ? -2.5 : 0);
     // 데이트: 버건디 포인트는 특히 가점 (존재 자체 가점은 tpoAdjustment).
     if (key === 'date' && item.colorName === '버건디') pts += 1.5;
+    // 일상: 포인트 색 자유롭게.
+    if (key === 'daily') pts += 0.5;
   }
   return pts;
 }
@@ -732,14 +765,15 @@ export function tpoItemPoints(item, tpo) {
 /** Total purpose adjustment for a combination, capped so it stays a nudge. */
 export function tpoAdjustment(items, tpo) {
   const key = normalizeOutfitTpo(tpo);
-  if (key === 'daily') return { points: 0, reasons: [] };
   let raw = items.reduce((sum, i) => sum + tpoItemPoints(i, key), 0);
+  // 시그니처 슬롯: 목적 대표 아이템이 있으면 가점, 없으면 큰 감점.
+  raw += hasTpoSignature(items, key) ? 4 : -8;
   // 데이트: 포인트 색상이 정확히 하나 있는 룩 가점.
   if (key === 'date') {
     const accentColors = new Set(items.filter((i) => isAccentItem(i)).map((i) => i.colorName));
     if (accentColors.size === 1) raw += 3;
   }
-  const points = Math.round(Math.max(-10, Math.min(10, raw)));
+  const points = Math.round(Math.max(-12, Math.min(14, raw)));
   const reasons = points
     ? [`${outfitTpoLabel(key)} 룩 가중치 ${points > 0 ? '+' : ''}${points}`] : [];
   return { points, reasons };
@@ -3320,7 +3354,9 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
           + Math.max(-6, Math.min(6, coreWraps.reduce((sum, w) => sum + w.genderPts, 0))) * 2.2
           + Math.max(-4, Math.min(4, coreWraps.reduce((sum, w) => sum + w.brightPts, 0))) * 2.2
           + Math.max(-10, Math.min(10, coreWraps.reduce((sum, w) => sum + w.tpoPts, 0)
-            + (tpo === 'date' && accentColorSet.size === 1 ? 3 : 0))) * 2.2;
+            + (tpo === 'date' && accentColorSet.size === 1 ? 3 : 0))) * 2.2
+          // 시그니처 슬롯 강제: 코어에 목적 대표 아이템이 없으면 풀에서 밀려난다.
+          + (coreWraps.some((w) => TPO_SIGNATURE_SUBS[tpo].has(w.item.subCategory)) ? 16 : -16);
         adjusted += coreWraps.reduce((sum, w) => sum + w.rainPts, 0) * 1.2;
         // Color structure (명도/톤/색상각/채도/한난/면적/다크계조) from pool stage.
         const sKey = (((outer?.colorIdx ?? 31) * 32) + top.colorIdx) * 32 + bottom.colorIdx;

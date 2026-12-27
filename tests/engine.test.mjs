@@ -802,7 +802,7 @@ test('나이대 추천: 같은 조건에서 10대와 50대 조합이 달라진�
 });
 
 import {
-  OUTFIT_TPO, normalizeOutfitTpo, outfitTpoLabel, tpoItemPoints, tpoAdjustment,
+  OUTFIT_TPO, normalizeOutfitTpo, outfitTpoLabel, tpoItemPoints, tpoAdjustment, hasTpoSignature,
   recommendVirtualOutfits as recommendVirtualTpo,
 } from '../engine.js';
 
@@ -830,16 +830,22 @@ test('코디 목적 가중치: 출근/데이트/운동 방향', () => {
   assert.ok(tpoItemPoints(hoodie, 'date') < 0);
   assert.ok(tpoItemPoints(hoodie, 'workout') > 0);
   assert.ok(tpoItemPoints(runner, 'workout') > 0);
-  assert.equal(tpoItemPoints(hoodie, 'daily'), 0);
+  assert.ok(tpoItemPoints(hoodie, 'daily') > 0); // 일상 정체성: 캐주얼 우대
+  assert.ok(tpoItemPoints(blazer, 'daily') < 0);
+  assert.ok(tpoItemPoints(derby, 'daily') < 0);
   // 데이트: 포인트 1개 존재 가점, 버건디 포인트 추가 가점
   const withPoint = tpoAdjustment([burgundyTop, chelsea], 'date');
   const noPoint = tpoAdjustment([{ ...burgundyTop, colorName: '블랙', hex: '#111111' }, chelsea], 'date');
   assert.ok(withPoint.points > noPoint.points);
   assert.ok(withPoint.reasons.some((r) => r.includes('데이트 룩 가중치')));
-  assert.equal(tpoAdjustment([hoodie], 'daily').points, 0);
+  assert.ok(tpoAdjustment([hoodie], 'daily').points > 0);
+  // 시그니처 슬롯: 대표 아이템 유무가 점수를 가른다
+  assert.ok(hasTpoSignature([hoodie], 'daily'));
+  assert.ok(!hasTpoSignature([blazer, derby], 'daily'));
+  assert.ok(tpoAdjustment([hoodie], 'daily').points > tpoAdjustment([blazer, derby], 'daily').points);
   // 총합 캡
-  assert.ok(tpoAdjustment(Array(10).fill(hoodie), 'workout').points <= 10);
-  assert.ok(tpoAdjustment(Array(10).fill(hoodie), 'work').points >= -10);
+  assert.ok(tpoAdjustment(Array(10).fill(hoodie), 'workout').points <= 14);
+  assert.ok(tpoAdjustment(Array(10).fill(hoodie), 'work').points >= -12);
 });
 
 test('코디 목적 추천: 같은 조건에서 일상/출근/데이트/운동 1위가 달라진다', () => {
@@ -1643,11 +1649,11 @@ test('실루엣 v67 감사 7건: 블레이저 미드·백킹·이너 마스킹·
   assert.match(css, /\.outfit-silhouette \.sil-tote \{\s*transform: scale\(0\.80\); transform-origin: 86% 54%;/);
   assert.match(css, /\.sil-acc-scarf \{ left: 1\.5%; bottom: 0\.5%; width: 32%;/);
   assert.ok(!/\.sil-acc-scarf \{ left: -/.test(css));
-  // 버전 일치 v69
-  assert.match(html, /app-version">v69</);
-  assert.match(html, /styles\.css\?v=69/);
-  assert.match(sw, /wardrobe-v69/);
-  assert.match(app, /hair\.js\?v=69/);
+  // 버전 일치 v72
+  assert.match(html, /app-version">v72</);
+  assert.match(html, /styles\.css\?v=72/);
+  assert.match(sw, /wardrobe-v72/);
+  assert.match(app, /hair\.js\?v=72/);
   // 안경·주문법 팁 카드 배선
   assert.match(html, /id="hair-glasses"/);
   assert.match(html, /id="hair-salon-tips"/);

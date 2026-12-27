@@ -9,23 +9,23 @@ import {
   SHAPE_SURVEY, normalizeShapeAnswers,
   attributeRanking, metalPatternAdvice, worstColors,
   normalizeSecondTypeKey, attributeAxisAdvice, silhouetteVariant,
-} from './engine.js?v=71';
-import { GARMENT_PHOTOS } from './garment-photos.js?v=71';
+} from './engine.js?v=72';
+import { GARMENT_PHOTOS } from './garment-photos.js?v=72';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
   glassesRecommendation, SALON_ORDER_TIPS,
   TEXTURE_LABELS, FINISH_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
-} from './hair.js?v=71';
-import { HAIR_PHOTOS } from './hair-photos.js?v=71';
+} from './hair.js?v=72';
+import { HAIR_PHOTOS } from './hair-photos.js?v=72';
 import {
   BEAUTY_CONCERNS, BEAUTY_SURVEY, BEAUTY_AVOID_INGREDIENTS, INGREDIENT_TAG_LABELS,
   normalizeBeautyProfile, beautyAnsweredCount,
   recommendBeauty, PRICE_RANGES, hospitalSearchLinks, HOSPITAL_CHECKLIST,
-} from './beauty.js?v=71';
-import { mergeSyncData, decideSync } from './sync.js?v=71';
-import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=71';
+} from './beauty.js?v=72';
+import { mergeSyncData, decideSync } from './sync.js?v=72';
+import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=72';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -1841,7 +1841,7 @@ function renderAll() {
 renderAll();
 initSync();
 loadWeather();
-const APP_VERSION = 71;
+const APP_VERSION = 72;
 let swRegistration = null;
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').then((r) => { swRegistration = r; }).catch(() => {});
