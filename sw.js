@@ -1,4 +1,4 @@
-const CACHE = 'wardrobe-v69';
+const CACHE = 'wardrobe-v70';
 const ASSETS = [
   './',
   './index.html',
@@ -47,6 +47,8 @@ self.addEventListener('fetch', (e) => {
     );
     return;
   }
+  // Version check: always network so a stale client can see the newest build.
+  if (url.pathname.endsWith('/version.json')) return;
   // Weather API: always network, never cache.
   if (url.origin !== self.location.origin) return;
   e.respondWith(

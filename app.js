@@ -1841,6 +1841,73 @@ function renderAll() {
 renderAll();
 initSync();
 loadWeather();
+const APP_VERSION = 70;
+let swRegistration = null;
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.register('sw.js').then((r) => { swRegistration = r; }).catch(() => {});
+}
+const updateBtn = document.getElementById('update-check-btn');
+const updateStatus = document.getElementById('update-status');
+let latestVersion = null;
+async function checkForUpdate() {
+  updateStatus.textContent = '확인 중…';
+  try {
+    const res = await fetch('version.json?ts=' + Date.now(), { cache: 'no-store' });
+    const data = await res.json();
+    latestVersion = Number(data.version);
+    if (latestVersion > APP_VERSION) {
+      updateStatus.textContent = '새 버전 v' + latestVersion + ' 적용 중…';
+      updateBtn.textContent = '바로 업데이트';
+      scheduleForcedUpdate();
+    } else {
+      updateStatus.textContent = '최신 버전입니다 (v' + APP_VERSION + ').';
+      updateBtn.textContent = '업데이트 확인';
+    }
+  } catch (e) {
+    updateStatus.textContent = '확인에 실패했습니다. 네트워크를 확인해주세요.';
+  }
+}
+async function applyUpdate() {
+  updateStatus.textContent = '업데이트 중…';
+  let reloaded = false;
+  const reloadOnce = () => { if (!reloaded) { reloaded = true; location.reload(); } };
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('controllerchange', reloadOnce);
+    try {
+      const reg = swRegistration || await navigator.serviceWorker.getRegistration();
+      if (reg) await reg.update();
+    } catch (e) {}
+    setTimeout(reloadOnce, 3000);
+  } else {
+    reloadOnce();
+  }
+}
+function isEditingInput() {
+  const el = document.activeElement;
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+}
+let forcedUpdateTimer = null;
+function scheduleForcedUpdate() {
+  // Safety: never reload while the user is typing; retry until input ends.
+  // App data is saved to localStorage synchronously on every change, so
+  // once no input is focused there is nothing unsaved to lose.
+  if (forcedUpdateTimer) return;
+  const attempt = () => {
+    if (isEditingInput()) { forcedUpdateTimer = setTimeout(attempt, 2000); return; }
+    forcedUpdateTimer = null;
+    applyUpdate();
+  };
+  forcedUpdateTimer = setTimeout(attempt, 800);
+}
+checkForUpdate();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') checkForUpdate();
+});
+if (updateBtn) {
+  updateBtn.addEventListener('click', () => {
+    if (latestVersion && latestVersion > APP_VERSION) applyUpdate();
+    else checkForUpdate();
+  });
 }
