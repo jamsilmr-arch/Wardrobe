@@ -112,9 +112,9 @@ test('뷰티 탭 배선과 앱 이름', () => {
   assert.ok(appJs.includes("querySelectorAll('.beauty-concern')"));
   assert.ok(appJs.includes("querySelectorAll('.beauty-opt')"));
   assert.ok(html.includes('의료 진단·처방이 아니며'));
-  assert.ok(html.includes('<title>JHP All In One Style</title>'));
-  assert.ok(manifest.includes('"name": "JHP All In One Style"'));
-  assert.ok(manifest.includes('"short_name": "JHP All In One Style"'));
+  assert.ok(html.includes('<title>All In One Style</title>'));
+  assert.ok(manifest.includes('"name": "All In One Style"'));
+  assert.ok(manifest.includes('"short_name": "All In One Style"'));
   assert.ok(!html.includes('JHP 팔레트') && !manifest.includes('JHP 팔레트') && !appJs.includes('JHP 팔레트'));
 });
 

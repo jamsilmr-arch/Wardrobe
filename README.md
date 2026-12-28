@@ -1,4 +1,4 @@
-# JHP All In One Style
+# All In One Style
 
 서버 비용 0원의 정적 PWA입니다. HTML/CSS/JavaScript만으로 동작하고, GitHub Pages에 그대로 올릴 수 있습니다.
 

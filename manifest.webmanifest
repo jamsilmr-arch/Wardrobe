@@ -11,9 +11,9 @@
     }
   ],
   "lang": "ko",
-  "name": "JHP All In One Style",
+  "name": "All In One Style",
   "scope": "./",
-  "short_name": "JHP All In One Style",
+  "short_name": "All In One Style",
   "start_url": "./index.html",
   "theme_color": "#FAF5EC"
 }
