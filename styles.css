@@ -690,3 +690,42 @@ button.outfit-item.excludable .name { display: block; }
 .fold-info summary { cursor: pointer; font-weight: 700; font-size: 14px; }
 .hair-field-hint { margin: -4px 0 8px; font-size: 12.5px; }
 
+
+/* 여성 전용 품목 실루엣: 스커트·원피스 사진 오버레이 + 가방 사진 슬롯.
+ * 좌표는 여성 템플릿 기준: 토르소·하의 중심축 48.5%, 허리선 약 35%.
+ * 2026-12-28 샘플 피드백 반영: 원피스를 코트 개구부에 맞게 넓히고
+ * (폭 55→66%, 높이는 비율로 유지), 스커트 중심축을 상의와 맞추고
+ * 허리선을 상의 밑단까지 올려 빈틈 없이 연결한다. */
+.outfit-silhouette .sil-var-crop { transform: scale(0.97, 0.72); transform-origin: 50% 1%; }
+.outfit-silhouette .sil-mid.sil-var-crop-cardigan { transform: scale(0.97, 0.78); transform-origin: 50% 1%; }
+.outfit-silhouette .sil-skirt-photo {
+  position: absolute; left: 17.5%; top: 30.5%; width: 62%; aspect-ratio: 0.66; z-index: 1;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 5px rgba(60, 48, 32, 0.25));
+}
+.outfit-silhouette .sil-skirt-photo svg { width: 100%; height: 100%; display: block; }
+.outfit-silhouette .sil-skirt-tennis { left: 20.5%; top: 31.5%; width: 56%; aspect-ratio: 1.30; }
+.outfit-silhouette .sil-dress-photo {
+  position: absolute; left: 15.5%; top: 3%; width: 66%; aspect-ratio: 0.51; z-index: 2;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 5px rgba(60, 48, 32, 0.25));
+}
+.outfit-silhouette .sil-dress-photo svg { width: 100%; height: 100%; display: block; }
+.outfit-silhouette .sil-crop-cardigan-photo {
+  left: 24.5%; top: 1.5%; width: 48%; z-index: 3;
+}
+.sil-acc-bag { right: 1%; top: 40%; width: 30%; aspect-ratio: 0.85; }
+.sil-acc-bag-mini { right: 0%; top: 50%; width: 34%; aspect-ratio: 1.45; }
+.sil-acc-bag-cross { right: 0%; top: 43%; width: 34%; aspect-ratio: 1.26; }
+.sil-acc-bag-hobo { right: 1%; top: 39%; width: 29%; aspect-ratio: 0.81; }
+.sil-acc-bag-bucket { right: 1%; top: 40%; width: 28%; aspect-ratio: 0.93; }
+
+.outfit-silhouette .sil-dress-under-cardigan {
+  clip-path: polygon(30% 27%, 70% 27%, 94% 100%, 6% 100%);
+}
+.outfit-silhouette .sil-top-photo {
+  position: absolute; left: 21.5%; top: 1.5%; width: 54%; z-index: 2;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 5px rgba(60, 48, 32, 0.22));
+}
+.outfit-silhouette .sil-top-photo svg { width: 100%; height: auto; display: block; }

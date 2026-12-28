@@ -9,23 +9,23 @@ import {
   SHAPE_SURVEY, normalizeShapeAnswers,
   attributeRanking, metalPatternAdvice, worstColors,
   normalizeSecondTypeKey, attributeAxisAdvice, silhouetteVariant,
-} from './engine.js?v=74';
-import { GARMENT_PHOTOS } from './garment-photos.js?v=74';
+} from './engine.js?v=75';
+import { GARMENT_PHOTOS } from './garment-photos.js?v=75';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
   glassesRecommendation, SALON_ORDER_TIPS,
   TEXTURE_LABELS, FINISH_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
-} from './hair.js?v=74';
-import { HAIR_PHOTOS } from './hair-photos.js?v=74';
+} from './hair.js?v=75';
+import { HAIR_PHOTOS } from './hair-photos.js?v=75';
 import {
   BEAUTY_CONCERNS, BEAUTY_SURVEY, BEAUTY_AVOID_INGREDIENTS, INGREDIENT_TAG_LABELS,
   normalizeBeautyProfile, beautyAnsweredCount,
   recommendBeauty, PRICE_RANGES, hospitalSearchLinks, HOSPITAL_CHECKLIST,
-} from './beauty.js?v=74';
-import { mergeSyncData, decideSync } from './sync.js?v=74';
-import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=74';
+} from './beauty.js?v=75';
+import { mergeSyncData, decideSync, prepareSyncPayload, restoreFromFirestore, syncErrorCode } from './sync.js?v=75';
+import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=75';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -185,6 +185,9 @@ function silPatternDef(pattern, id) {
     <rect x="1" width="2" height="7" fill="rgba(20,16,12,0.22)"/></pattern>`;
   if (pattern === 'stitch') return `<pattern id="${id}" width="26" height="26" patternUnits="userSpaceOnUse">
     <path d="M6 0V26" stroke="rgba(217,164,65,0.55)" stroke-width="2" stroke-dasharray="5 4"/></pattern>`;
+  if (pattern === 'tweed') return `<pattern id="${id}" width="9" height="9" patternUnits="userSpaceOnUse">
+    <path d="M0 4H9M4 0V9" stroke="rgba(20,16,12,0.28)" stroke-width="1.6"/>
+    <path d="M0 8H9M8 0V9" stroke="rgba(255,255,255,0.30)" stroke-width="1.2"/></pattern>`;
   return '';
 }
 function silhouetteHtml(items) {
@@ -197,6 +200,9 @@ function silhouetteHtml(items) {
   const shoes = byCat('신발')[0];
   const acc = byCat('액세서리');
   const tote = acc.find((i) => i.subCategory === '토트백');
+  const bag = acc[0] || null;
+  const isDress = (i) => i && ['니트 원피스', '셔츠 원피스'].includes(i.subCategory);
+  const isSkirt = (i) => i && ['롱 스커트', '플리츠 스커트', '테니스 스커트'].includes(i.subCategory);
   // 블레이저 미드레이어는 카테고리가 '아우터'라 두 번째 아우터로 들어온다.
   // 첫 아우터만 그리면 코트 속 블레이저가 통째로 누락되므로 미드로 분리한다.
   const outerMid = outers.length > 1 ? outers[1] : null;
@@ -242,6 +248,7 @@ function silhouetteHtml(items) {
       hood: `<path d="M22 30 Q50 -8 78 30 L66 34 Q50 8 34 34 Z" fill="${c}" stroke="rgba(0,0,0,0.3)"/>`,
       collar: `<path d="M30 4 L50 24 L42 30 L28 12 Z M70 4 L50 24 L58 30 L72 12 Z" fill="${c}" stroke="rgba(0,0,0,0.35)"/>`,
       henley: `<path d="M50 6 V34" stroke="rgba(0,0,0,0.4)" stroke-width="3"/><circle cx="50" cy="14" r="2.4" fill="rgba(0,0,0,0.45)"/><circle cx="50" cy="24" r="2.4" fill="rgba(0,0,0,0.45)"/>`,
+      blouse: `<path d="M28 4 Q50 30 72 4 L64 2 Q50 18 36 2 Z" fill="#e9dfcd" stroke="rgba(0,0,0,0.25)"/><path d="M38 12 Q50 22 62 12" fill="none" stroke="rgba(0,0,0,0.3)" stroke-width="2"/>`,
     };
     return `<svg class="sil-neckline" viewBox="0 0 100 40" aria-hidden="true" draggable="false">${shapes[type] || ''}</svg>`;
   };
@@ -256,16 +263,47 @@ function silhouetteHtml(items) {
   // 가디건 실사 대표 사진을 토르소 베이스로 깔아 소매·어깨를 연결한다.
   // 중앙은 이너·미드 패널이 덮어 닫힌 사진의 단추선이 드러나지 않는다.
   const cardiganPhoto = () => {
-    if (outer || !mid || mid.subCategory !== '가디건') return '';
+    if (outer || !mid || !['가디건', '크롭 가디건'].includes(mid.subCategory)) return '';
+    if (inner && !isDress(inner)) return '';
     const photo = garmentPhotoSvg(mid, mid.hex, GARMENT_PHOTOS[profile.gender]);
-    return photo ? `<div class="sil-cardigan-photo" aria-hidden="true">${photo}</div>` : '';
+    const cls = mid.subCategory === '크롭 가디건'
+      ? 'sil-cardigan-photo sil-crop-cardigan-photo' : 'sil-cardigan-photo';
+    return photo ? `<div class="${cls}" aria-hidden="true">${photo}</div>` : '';
+  };
+  // 스커트·원피스 사진 오버레이: 바지 템플릿 대신 실사 사진을
+  // 하의/토르소 영역에 배치한다 (디자인 샘플 승인 대상).
+  const skirtPhoto = () => {
+    if (!isSkirt(bottom)) return '';
+    const photo = garmentPhotoSvg(bottom, bottom.hex, GARMENT_PHOTOS[profile.gender], { stretch: true });
+    const cls = bottom.subCategory === '테니스 스커트'
+      ? 'sil-skirt-photo sil-skirt-tennis' : 'sil-skirt-photo';
+    return photo ? `<div class="${cls}" aria-hidden="true">${photo}</div>` : '';
+  };
+  // 블라우스·크롭 가디건 이너는 템플릿 상의 형태와 달라 실사 사진으로
+  const topPhoto = () => {
+    if (!innerItem || !['블라우스', '크롭 가디건'].includes(innerItem.subCategory)) return '';
+    const photo = garmentPhotoSvg(innerItem, innerItem.hex, GARMENT_PHOTOS[profile.gender]);
+    return photo ? `<div class="sil-top-photo" aria-hidden="true">${photo}</div>` : '';
+  };
+  const dressPhoto = () => {
+    const dress = isDress(inner) ? inner : null;
+    if (!dress) return '';
+    const photo = garmentPhotoSvg(dress, dress.hex, GARMENT_PHOTOS[profile.gender], { stretch: true });
+    // 크롭 가디건 사진이 토르소를 덮으면 원피스 소매가 이중으로 보이지
+    // 않게 허리 아래만 남긴다.
+    const cls = (!outer && mid && ['가디건', '크롭 가디건'].includes(mid.subCategory))
+      ? 'sil-dress-photo sil-dress-under-cardigan' : 'sil-dress-photo';
+    return photo ? `<div class="${cls}" aria-hidden="true">${photo}</div>` : '';
   };
   // 미드레이어가 없으면 미드 패널을 채우지 않고 이너를 넓혀 빈틈을 없앤다.
   // (패널 채움은 브이넥 니트가 집업처럼 보이는 원인이었다.)
   // 단독 가디건은 실사 사진만으로 표시한다 (미드 패널을 겹치면 단추가 이중으로 보임)
   const soloCardigan = !outer && mid && mid.subCategory === '가디건' && !inner;
-  const midItem = soloCardigan ? null : mid;
-  const innerItem = soloCardigan ? null : (inner || mid);
+  const photoCardigan = !outer && mid
+    && ['가디건', '크롭 가디건'].includes(mid.subCategory)
+    && (!inner || isDress(inner));
+  const midItem = (soloCardigan || photoCardigan) ? null : mid;
+  const innerItem = soloCardigan ? null : (inner || (photoCardigan ? null : mid));
   // 이너 레이어는 중앙 토르소로 마스킹한다: 자켓·패딩 템플릿 이너의
   // 왼쪽 허리 색 조각 잔상이 외곽에 남는 것을 막는다.
   const innerCls = (outer || mid)
@@ -280,17 +318,24 @@ function silhouetteHtml(items) {
   // 체크 무늬가 사진 자체에 있어 세로 줄무늬로 뭉개지지 않는다.
   const scarfCls = scarf && scarf.subCategory === '울 머플러'
     ? 'sil-acc-scarf sil-scarf-wool' : 'sil-acc-scarf';
-  return `<div class="outfit-silhouette${outer ? ' has-outer' : ''}${shorts ? ' has-shorts' : ''}" role="img" aria-label="조합 전체 실루엣">
-    ${layer('bottom', bottom, 'sil-bottom')}
+  const bagCls = {
+    '미니백': 'sil-acc-bag sil-acc-bag-mini',
+    '크로스백': 'sil-acc-bag sil-acc-bag-cross',
+    '호보백': 'sil-acc-bag sil-acc-bag-hobo',
+    '버킷백': 'sil-acc-bag sil-acc-bag-bucket',
+  }[bag?.subCategory] || 'sil-acc-bag';
+  const bagHtml = tote ? layer('tote', tote, 'sil-tote') : accPhoto(bag, bagCls);
+  return `<div class="outfit-silhouette${outer ? ' has-outer' : ''}${shorts ? ' has-shorts' : ''}${isDress(inner) ? ' has-dress' : ''}${isSkirt(bottom) ? ' has-skirt' : ''}" role="img" aria-label="조합 전체 실루엣">
+    ${isSkirt(bottom) ? skirtPhoto() : layer('bottom', bottom, 'sil-bottom')}
     ${torso}
+    ${isDress(inner) ? dressPhoto() : (topPhoto() || layer('inner', innerItem, innerCls))}
     ${cardiganPhoto()}
-    ${layer('inner', innerItem, innerCls)}
     ${bottomDetail()}
     ${layer('mid', midItem, midCls)}
     ${layer('outer', outer, 'sil-outer')}
     ${neckline()}
     ${accPhoto(scarf, scarfCls)}
-    ${layer('tote', tote, 'sil-tote')}
+    ${bagHtml}
     ${accPhoto(shoes, 'sil-acc-shoes')}
   </div>`;
 }
@@ -1801,21 +1846,27 @@ function localSyncUpdatedAt() {
 async function pushSync() {
   if (!syncUser || !syncDb) return;
   const updatedAt = localSyncUpdatedAt() || Date.now();
+  // Firestore가 거부하는 값(undefined·중첩 배열·NaN) 정제 + 1MiB 점검
+  const { data, trimmedOutfits } = prepareSyncPayload(collectSyncData());
   await syncDb.collection('wardrobeUsers').doc(syncUser.uid).set({
-    app: 'jhp-all-in-one-style', data: collectSyncData(), updatedAt,
+    app: 'jhp-all-in-one-style', data, updatedAt,
   });
+  if (trimmedOutfits) {
+    toast(`동기화 용량 제한으로 오래된 룩북 ${trimmedOutfits}개는 계정에 올리지 않았습니다`);
+  }
   localStorage.setItem(SYNC_META_KEY, JSON.stringify({ updatedAt }));
 }
 function scheduleSyncPush() {
   if (!syncUser) return;
   clearTimeout(syncPushTimer);
   syncPushTimer = setTimeout(() => {
-    pushSync().catch(() => toast('동기화 실패 — 로컬 데이터는 그대로 있습니다'));
+    pushSync().catch((e) => toast(`동기화 실패 (${syncErrorCode(e)}) — 로컬 데이터는 그대로 있습니다`));
   }, 800);
 }
 async function pullSync() {
   const snap = await syncDb.collection('wardrobeUsers').doc(syncUser.uid).get();
   const cloud = snap.exists ? snap.data() : null;
+  if (cloud && cloud.data) cloud.data = restoreFromFirestore(cloud.data);
   const action = decideSync(localSyncUpdatedAt(), cloud?.updatedAt || 0, Boolean(cloud));
   if (action === 'push') { await pushSync(); return '이 기기 데이터를 계정에 올렸습니다'; }
   if (action === 'pull') {
@@ -1856,7 +1907,12 @@ function initSync() {
     renderSyncStatus();
     if (!user) return;
     try { toast(await pullSync()); }
-    catch { toast('동기화 실패 — 게스트 데이터로 계속 사용합니다'); }
+    catch (e) {
+      const code = syncErrorCode(e);
+      toast(`동기화 실패 (${code}) — 게스트 데이터로 계속 사용합니다`);
+      const status = $('sync-status');
+      if (status) status.textContent += ` (마지막 동기화 실패: ${code})`;
+    }
   });
   $('sync-login').addEventListener('click', async () => {
     const provider = new firebase.auth.GoogleAuthProvider();
@@ -1864,8 +1920,9 @@ function initSync() {
     catch (e) {
       if (e.code === 'auth/popup-blocked' || e.code === 'auth/popup-closed-by-user'
         || e.code === 'auth/cancelled-popup-request') {
-        try { await auth.signInWithRedirect(provider); } catch { toast('로그인에 실패했습니다'); }
-      } else toast('로그인에 실패했습니다');
+        try { await auth.signInWithRedirect(provider); }
+        catch (e2) { toast(`로그인에 실패했습니다 (${syncErrorCode(e2)})`); }
+      } else toast(`로그인에 실패했습니다 (${syncErrorCode(e)})`);
     }
   });
   $('sync-logout').addEventListener('click', async () => {
@@ -1886,7 +1943,7 @@ function renderAll() {
 renderAll();
 initSync();
 loadWeather();
-const APP_VERSION = 74;
+const APP_VERSION = 75;
 let swRegistration = null;
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').then((r) => { swRegistration = r; }).catch(() => {});
