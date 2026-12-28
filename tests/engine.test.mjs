@@ -1655,11 +1655,11 @@ test('실루엣 v67 감사 7건: 블레이저 미드·백킹·이너 마스킹·
   assert.match(css, /\.outfit-silhouette \.sil-tote \{\s*transform: scale\(0\.80\); transform-origin: 86% 54%;/);
   assert.match(css, /\.sil-acc-scarf \{ left: 1\.5%; bottom: 0\.5%; width: 32%;/);
   assert.ok(!/\.sil-acc-scarf \{ left: -/.test(css));
-  // 버전 일치 v77
-  assert.match(html, /app-version">v77</);
-  assert.match(html, /styles\.css\?v=77/);
-  assert.match(sw, /wardrobe-v77/);
-  assert.match(app, /hair\.js\?v=77/);
+  // 버전 일치 v78
+  assert.match(html, /app-version">v78</);
+  assert.match(html, /styles\.css\?v=78/);
+  assert.match(sw, /wardrobe-v78/);
+  assert.match(app, /hair\.js\?v=78/);
   // 얼굴 사진 점 안 찍힘 회귀 방지: EXIF 방향, GPU 실패 시 CPU 재시도, 모델 캐시 교체
   assert.match(app, /imageOrientation: 'from-image'/);
   assert.match(app, /for \(const delegate of \['GPU', 'CPU'\]\)/);
@@ -1773,4 +1773,19 @@ test('크림/레드 테마: 팔레트 변수 + 검정 배경 잔재 없음 + man
   assert.match(html, /<meta name="theme-color" content="#FAF5EC">/);
   assert.match(manifest, /"background_color": "#FAF5EC"/);
   assert.match(manifest, /"theme_color": "#FAF5EC"/);
+});
+
+test('모바일 레이아웃 v78: 좁은 화면·터치 기기에서 560px 컬럼 제한 해제', () => {
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /name="viewport" content="width=device-width, initial-scale=1/);
+  // 640px 이하 또는 터치 기기: body·하단탭·모달이 화면 폭을 다 씀
+  assert.match(css, /@media \(max-width: 640px\), \(pointer: coarse\)/);
+  assert.match(css, /body \{ max-width: none; width: 100%; \}/);
+  assert.match(css, /\.bottom-nav, \.modal-sheet \{ max-width: none; width: 100%; \}/);
+  // 히어로 로고 모바일 축소, 캐러셀 카드 상한(다음 카드 살짝 보임 유지)
+  assert.match(css, /\.hero-logo \{ width: min\(52vw, 200px\); \}/);
+  assert.match(css, /flex-basis: min\(86%, 480px\)/);
+  // PC 중앙 컬럼은 유지
+  assert.match(css, /body \{[\s\S]*?max-width: 560px;/);
 });

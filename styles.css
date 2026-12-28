@@ -15,6 +15,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   background: var(--bg);
   color: var(--text);
@@ -75,7 +76,7 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
 .weather-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .weather-temp { font-size: 40px; font-weight: 700; line-height: 1.1; }
 .weather-grid {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
   margin: 14px 0; text-align: center;
 }
 .weather-grid div { background: var(--surface-2); border-radius: 10px; padding: 8px 4px; }
@@ -386,7 +387,7 @@ button.outfit-item.excludable .name { display: block; }
     var(--surface);
   overflow: hidden;
 }
-.hero-logo { width: min(72vw, 300px); margin: 0 auto; }
+.hero-logo { width: min(58vw, 240px); margin: 0 auto; }
 .hero-sub { margin: 2px 0 0; color: var(--muted); font-size: 14px; font-weight: 600; letter-spacing: 0.14em; }
 .app-footer { text-align: center; padding: 26px 0 6px; }
 .footer-logo { width: 110px; margin: 0 auto; opacity: 0.95; }
@@ -726,3 +727,26 @@ button.outfit-item.excludable .name { display: block; }
   filter: drop-shadow(0 4px 5px rgba(60, 48, 32, 0.22));
 }
 .outfit-silhouette .sil-top-photo svg { width: 100%; height: auto; display: block; }
+
+/* ---------- 모바일 레이아웃 (v78) ----------
+ * 실기기에서 콘텐츠가 중앙 560px 컬럼으로 몰려 PC 버전처럼 보이는 문제 수정.
+ * 원인: body/bottom-nav/modal의 max-width 560px 고정. 좁은 화면은 원래
+ * 가득 차지만, 데스크톱 모드 등으로 뷰포트 폭이 크게 잡히는 폰에서는
+ * 560px 컬럼 + 큰 좌우 여백이 된다. 그래서 (1) 640px 이하, (2) 터치
+ * 기기(pointer: coarse)에서는 컬럼 제한을 풀어 화면 폭을 다 쓴다.
+ * PC(마우스, 넓은 화면)는 기존 중앙 560px 컬럼 유지. */
+@media (max-width: 640px), (pointer: coarse) {
+  body { max-width: none; width: 100%; }
+  main { padding-left: 16px; padding-right: 16px; }
+  .bottom-nav, .modal-sheet { max-width: none; width: 100%; }
+  .exclude-sheet { width: 100%; }
+  .hero { padding: 14px 16px 12px; }
+  .hero-logo { width: min(52vw, 200px); }
+  .hero-sub { font-size: 13px; letter-spacing: 0.08em; }
+  /* 넓은 뷰포트(데스크톱 모드 폰)에서도 카드가 과하게 커지지 않게 상한 */
+  .outfit-carousel .outfit-card { flex-basis: min(86%, 480px); }
+}
+@media (pointer: coarse) and (min-width: 700px) {
+  /* 태블릿·데스크톱 모드 폰: 룩북은 3열, 날씨 카드는 한 줄 유지 */
+  .pin-board { columns: 3; }
+}
