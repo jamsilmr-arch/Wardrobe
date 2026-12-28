@@ -9,23 +9,23 @@ import {
   SHAPE_SURVEY, normalizeShapeAnswers,
   attributeRanking, metalPatternAdvice, worstColors,
   normalizeSecondTypeKey, attributeAxisAdvice, silhouetteVariant,
-} from './engine.js?v=73';
-import { GARMENT_PHOTOS } from './garment-photos.js?v=73';
+} from './engine.js?v=74';
+import { GARMENT_PHOTOS } from './garment-photos.js?v=74';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
   glassesRecommendation, SALON_ORDER_TIPS,
   TEXTURE_LABELS, FINISH_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
-} from './hair.js?v=73';
-import { HAIR_PHOTOS } from './hair-photos.js?v=73';
+} from './hair.js?v=74';
+import { HAIR_PHOTOS } from './hair-photos.js?v=74';
 import {
   BEAUTY_CONCERNS, BEAUTY_SURVEY, BEAUTY_AVOID_INGREDIENTS, INGREDIENT_TAG_LABELS,
   normalizeBeautyProfile, beautyAnsweredCount,
   recommendBeauty, PRICE_RANGES, hospitalSearchLinks, HOSPITAL_CHECKLIST,
-} from './beauty.js?v=73';
-import { mergeSyncData, decideSync } from './sync.js?v=73';
-import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=73';
+} from './beauty.js?v=74';
+import { mergeSyncData, decideSync } from './sync.js?v=74';
+import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=74';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -1723,23 +1723,29 @@ $('hair-photo-file').addEventListener('change', (e) => {
 function applyHairPhotoSuggestion(overwriteAll) {
   if (!hairPhotoSuggestion) return;
   const next = { ...hairProfile };
-  const applied = [];
-  const kept = [];
+  let appliedCount = 0;
+  let keptCount = 0;
   for (const [key, value] of Object.entries(hairPhotoSuggestion)) {
     const current = hairProfile[key];
     if (overwriteAll || !current || current === 'unknown') {
       next[key] = value;
-      applied.push(HAIR_SURVEY.find((f) => f.key === key).label);
+      appliedCount += 1;
     } else if (current !== value) {
-      kept.push(HAIR_SURVEY.find((f) => f.key === key).label);
+      keptCount += 1;
     }
   }
   hairProfile = normalizeHairProfile(next);
   saveJson(HAIR_PROFILE_KEY, hairProfile);
   renderHair();
-  toast(applied.length
-    ? `설문에 적용: ${applied.join(', ')}${kept.length ? ` (기존 선택 유지: ${kept.join(', ')})` : ''}`
-    : '이미 고른 항목이 있어 바꾼 게 없습니다. 전부 덮어쓰기를 눌러보세요.');
+  // Short confirmation only — listing every applied field made a huge toast
+  // that covered the survey (user feedback 2026-12-28).
+  if (!appliedCount) {
+    toast('이미 고른 항목이 있어 바꾼 게 없습니다. 전부 덮어쓰기를 눌러보세요.');
+  } else if (overwriteAll) {
+    toast(`전부 덮어썼습니다 (${appliedCount}개 항목)`);
+  } else {
+    toast(`설문에 적용했습니다 (${appliedCount}개 항목${keptCount ? ` · 기존 선택 ${keptCount}개 유지` : ''})`);
+  }
 }
 $('hair-photo-apply').addEventListener('click', () => applyHairPhotoSuggestion(false));
 $('hair-photo-apply-all').addEventListener('click', () => applyHairPhotoSuggestion(true));
@@ -1880,7 +1886,7 @@ function renderAll() {
 renderAll();
 initSync();
 loadWeather();
-const APP_VERSION = 73;
+const APP_VERSION = 74;
 let swRegistration = null;
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').then((r) => { swRegistration = r; }).catch(() => {});
