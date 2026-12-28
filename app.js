@@ -9,23 +9,23 @@ import {
   SHAPE_SURVEY, normalizeShapeAnswers,
   attributeRanking, metalPatternAdvice, worstColors,
   normalizeSecondTypeKey, attributeAxisAdvice, silhouetteVariant,
-} from './engine.js?v=72';
-import { GARMENT_PHOTOS } from './garment-photos.js?v=72';
+} from './engine.js?v=73';
+import { GARMENT_PHOTOS } from './garment-photos.js?v=73';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
   glassesRecommendation, SALON_ORDER_TIPS,
   TEXTURE_LABELS, FINISH_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
-} from './hair.js?v=72';
-import { HAIR_PHOTOS } from './hair-photos.js?v=72';
+} from './hair.js?v=73';
+import { HAIR_PHOTOS } from './hair-photos.js?v=73';
 import {
   BEAUTY_CONCERNS, BEAUTY_SURVEY, BEAUTY_AVOID_INGREDIENTS, INGREDIENT_TAG_LABELS,
   normalizeBeautyProfile, beautyAnsweredCount,
   recommendBeauty, PRICE_RANGES, hospitalSearchLinks, HOSPITAL_CHECKLIST,
-} from './beauty.js?v=72';
-import { mergeSyncData, decideSync } from './sync.js?v=72';
-import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=72';
+} from './beauty.js?v=73';
+import { mergeSyncData, decideSync } from './sync.js?v=73';
+import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=73';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -1547,28 +1547,62 @@ function renderBeauty() {
 /* ---------- 헤어 사진 분석 (MediaPipe, 기기 내 처리) ---------- */
 const MEDIAPIPE_BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const FACE_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
-let faceLandmarkerPromise = null;
+let visionFilesetPromise = null;
+const faceLandmarkerPromises = {}; // delegate -> Promise<FaceLandmarker>
 let hairPhotoPoints = null; // {id: {x, y}} normalized
 let hairPhotoAspect = 1;
 let hairPhotoSuggestion = null;
 
-function loadFaceLandmarker() {
-  if (!faceLandmarkerPromise) {
-    faceLandmarkerPromise = (async () => {
+function loadVisionFileset() {
+  if (!visionFilesetPromise) {
+    visionFilesetPromise = (async () => {
       let mod;
-      try { mod = await import(MEDIAPIPE_BASE); }
-      catch { mod = await import(`${MEDIAPIPE_BASE}/vision_bundle.mjs`); }
+      try { mod = await import(`${MEDIAPIPE_BASE}/vision_bundle.mjs`); }
+      catch { mod = await import(MEDIAPIPE_BASE); }
       const vision = await mod.FilesetResolver.forVisionTasks(`${MEDIAPIPE_BASE}/wasm`);
-      const options = (delegate) => ({
+      return { mod, vision };
+    })();
+    visionFilesetPromise.catch(() => { visionFilesetPromise = null; });
+  }
+  return visionFilesetPromise;
+}
+
+function loadFaceLandmarker(delegate) {
+  if (!faceLandmarkerPromises[delegate]) {
+    faceLandmarkerPromises[delegate] = (async () => {
+      const { mod, vision } = await loadVisionFileset();
+      return mod.FaceLandmarker.createFromOptions(vision, {
         baseOptions: { modelAssetPath: FACE_MODEL_URL, delegate },
         runningMode: 'IMAGE', numFaces: 1,
       });
-      try { return await mod.FaceLandmarker.createFromOptions(vision, options('GPU')); }
-      catch { return mod.FaceLandmarker.createFromOptions(vision, options('CPU')); }
     })();
-    faceLandmarkerPromise.catch(() => { faceLandmarkerPromise = null; });
+    faceLandmarkerPromises[delegate].catch(() => { delete faceLandmarkerPromises[delegate]; });
   }
-  return faceLandmarkerPromise;
+  return faceLandmarkerPromises[delegate];
+}
+
+function withTimeout(promise, ms) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms)),
+  ]);
+}
+
+// GPU delegate can create successfully yet throw or return no face on some
+// devices/drivers, so creation success alone is not enough: if GPU detect
+// fails or finds nothing, retry the same photo on CPU before giving up.
+async function detectFaceLandmarks(canvas) {
+  let lastError = null;
+  for (const delegate of ['GPU', 'CPU']) {
+    try {
+      const landmarker = await withTimeout(loadFaceLandmarker(delegate), 60000);
+      const result = landmarker.detect(canvas);
+      const landmarks = result && result.faceLandmarks && result.faceLandmarks[0];
+      if (landmarks && landmarks.length) return landmarks;
+    } catch (e) { lastError = e; }
+  }
+  if (lastError && lastError.message === 'timeout') throw lastError;
+  return null;
 }
 
 function hairPhotoStatus(msg) { $('hair-photo-status').textContent = msg; }
@@ -1576,9 +1610,12 @@ function hairPhotoStatus(msg) { $('hair-photo-status').textContent = msg; }
 function renderHairPhotoPoints() {
   const box = $('hair-photo-points');
   box.innerHTML = FACE_KEY_POINTS.map(({ id, label }) => {
-    const p = hairPhotoPoints[id];
+    const p = hairPhotoPoints && hairPhotoPoints[id];
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return '';
+    const x = Math.min(1, Math.max(0, p.x));
+    const y = Math.min(1, Math.max(0, p.y));
     return `<button class="hair-point" data-point="${id}" type="button" aria-label="${esc(label)} 점"
-      style="left:${(p.x * 100).toFixed(2)}%;top:${(p.y * 100).toFixed(2)}%"></button>`;
+      style="left:${(x * 100).toFixed(2)}%;top:${(y * 100).toFixed(2)}%"></button>`;
   }).join('');
   box.querySelectorAll('.hair-point').forEach((dot) => {
     dot.addEventListener('pointerdown', (ev) => {
@@ -1631,48 +1668,50 @@ function updateHairPhotoSummary() {
 async function analyzeHairPhoto(file) {
   hairPhotoStatus('사진을 불러오는 중…');
   let bitmap;
-  try { bitmap = await createImageBitmap(file); }
-  catch { hairPhotoStatus('사진을 열 수 없습니다. 다른 사진을 골라주세요.'); return; }
+  try {
+    // Respect EXIF orientation: phone photos are often stored rotated, and
+    // a sideways canvas makes the detector find no face (no points drawn).
+    try { bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+    catch { bitmap = await createImageBitmap(file); }
+  } catch { hairPhotoStatus('사진을 열 수 없습니다. 다른 사진을 골라주세요.'); return; }
   const canvas = $('hair-photo-canvas');
-  const maxW = 720;
-  const scale = Math.min(1, maxW / bitmap.width);
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
+  const scale = Math.min(1, 960 / Math.max(bitmap.width, bitmap.height));
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
   canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   hairPhotoAspect = bitmap.width / bitmap.height;
+  bitmap.close();
   $('hair-photo-stage').hidden = false;
   $('hair-photo-points').innerHTML = '';
   $('hair-photo-summary').innerHTML = '';
   $('hair-photo-actions').hidden = true;
   hairPhotoStatus('분석 모델을 불러오는 중… (처음 한 번만 약 14MB 다운로드)');
-  let landmarker;
-  try { landmarker = await loadFaceLandmarker(); }
-  catch {
-    hairPhotoStatus('분석 모델을 불러오지 못했습니다. 네트워크를 확인하거나 아래 설문으로 직접 골라주세요.');
-    bitmap.close();
+  let landmarks;
+  try {
+    landmarks = await detectFaceLandmarks(canvas);
+  } catch {
+    hairPhotoStatus('분석 모델을 불러오지 못했습니다. 네트워크를 확인하고 사진을 다시 골라보거나, 아래 설문으로 직접 골라주세요.');
     return;
   }
-  hairPhotoStatus('얼굴 점을 찾는 중…');
-  let result;
-  try { result = landmarker.detect(canvas); }
-  catch {
-    hairPhotoStatus('분석에 실패했습니다. 아래 설문으로 직접 골라주세요.');
-    bitmap.close();
-    return;
-  }
-  bitmap.close();
-  const landmarks = result && result.faceLandmarks && result.faceLandmarks[0];
   if (!landmarks) {
     hairPhotoStatus('얼굴을 찾지 못했습니다. 이마가 다 보이게 정면으로 찍은 사진으로 다시 시도하거나, 아래 설문으로 직접 골라주세요.');
     return;
   }
   hairPhotoPoints = {};
   for (const { id, index } of FACE_KEY_POINTS) {
-    hairPhotoPoints[id] = { x: landmarks[index].x, y: landmarks[index].y };
+    const lm = landmarks[index];
+    if (lm && Number.isFinite(lm.x) && Number.isFinite(lm.y)) {
+      hairPhotoPoints[id] = { x: lm.x, y: lm.y };
+    }
   }
   renderHairPhotoPoints();
-  updateHairPhotoSummary();
+  const drawn = $('hair-photo-points').querySelectorAll('.hair-point').length;
+  if (!drawn) {
+    hairPhotoStatus('얼굴 점을 표시하지 못했습니다. 다른 사진으로 다시 시도하거나, 아래 설문으로 직접 골라주세요.');
+    return;
+  }
   hairPhotoStatus('점을 찍었습니다. 어긋난 점은 드래그해서 고칠 수 있습니다.');
+  try { updateHairPhotoSummary(); } catch { /* points stay visible even if summary fails */ }
 }
 
 $('hair-photo-file').addEventListener('change', (e) => {
@@ -1841,7 +1880,7 @@ function renderAll() {
 renderAll();
 initSync();
 loadWeather();
-const APP_VERSION = 72;
+const APP_VERSION = 73;
 let swRegistration = null;
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').then((r) => { swRegistration = r; }).catch(() => {});

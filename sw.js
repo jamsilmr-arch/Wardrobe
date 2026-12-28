@@ -1,4 +1,4 @@
-const CACHE = 'wardrobe-v72';
+const CACHE = 'wardrobe-v73';
 const ASSETS = [
   './',
   './index.html',
@@ -19,7 +19,7 @@ self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
 
-const MEDIAPIPE_CACHE = 'mediapipe-v1'; // face analysis model/wasm, kept across app updates
+const MEDIAPIPE_CACHE = 'mediapipe-v2'; // v2 evicts any poisoned v1 entry // face analysis model/wasm, kept across app updates
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
@@ -41,7 +41,7 @@ self.addEventListener('fetch', (e) => {
         const cached = await cache.match(e.request);
         if (cached) return cached;
         const res = await fetch(e.request);
-        if (res.ok) cache.put(e.request, res.clone());
+        if (res.status === 200) cache.put(e.request, res.clone()).catch(() => {});
         return res;
       }),
     );
