@@ -1,15 +1,15 @@
 @import url('https://fonts.googleapis.com/css2?family=Pinyon+Script&display=swap');
 
 :root {
-  --bg: #000000;
-  --surface: #141414;
-  --surface-2: #222222;
-  --text: #f5f5f5;
-  --muted: #9a9a9a;
+  --bg: #FAF5EC;
+  --surface: #FFFDF8;
+  --surface-2: #F1E7D7;
+  --text: #1A1512;
+  --muted: #77694F;
   --burgundy: #e50914;
   --burgundy-bright: #e50914;
   --brown: #6b4a2f;
-  --border: #333333;
+  --border: #E8DCC8;
   --danger: #e50914;
   --nav-h: 64px;
 }
@@ -25,18 +25,17 @@ body {
 }
 .chip {
   font-size: 12px; padding: 4px 10px; border-radius: 999px;
-  border: 1px solid var(--burgundy-bright); color: #ffb3b8;
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
 }
 .profile-chip-row { display: flex; justify-content: flex-end; margin: 0 0 10px; }
 .profile-chip {
-  flex: 0 0 auto; max-width: 92vw; min-height: 36px;
-  background: transparent; font-weight: 700; cursor: pointer;
+  flex: 0 0 auto; max-width: 92vw; min-height: 36px; font-weight: 700; cursor: pointer;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .profile-chip.unset {
   background: linear-gradient(135deg, #e50914, #8f0f1d);
-  border-color: #ff4d57; color: #fff;
-  box-shadow: 0 0 14px rgba(229, 9, 20, 0.45);
+  border-color: #e50914; color: #fff;
+  box-shadow: 0 4px 14px rgba(229, 9, 20, 0.30);
 }
 main { padding: 16px 16px calc(var(--nav-h) + 28px); }
 .view { display: none; }
@@ -56,7 +55,7 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
   margin-bottom: 14px;
 }
 .muted { color: var(--muted); font-size: 13px; line-height: 1.55; }
-.warn { color: #f2b8c1; font-size: 13px; line-height: 1.5; }
+.warn { color: #B20710; font-size: 13px; line-height: 1.5; }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center;
@@ -67,7 +66,7 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
 }
 .btn.primary { background: linear-gradient(180deg, #f6121d, #b20710); border-color: #e50914; color: #fff; font-weight: 700; box-shadow: 0 6px 18px rgba(229, 9, 20, 0.35); }
 .btn.ghost { background: transparent; }
-.btn.danger { background: transparent; border-color: var(--danger); color: #f0a49b; }
+.btn.danger { background: transparent; border-color: var(--danger); color: #B20710; }
 .btn:disabled { opacity: 0.45; cursor: default; }
 .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .file-btn { cursor: pointer; }
@@ -106,7 +105,7 @@ main { padding: 16px 16px calc(var(--nav-h) + 28px); }
 .carousel-arrow {
   width: 36px; height: 36px; border-radius: 999px; flex: none;
   border: 1px solid var(--border); background: var(--surface-2);
-  color: var(--text, #f2f0ec); font-size: 22px; line-height: 1; cursor: pointer;
+  color: var(--text); font-size: 22px; line-height: 1; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;
 }
 .carousel-arrow:disabled { opacity: 0.35; cursor: default; }
@@ -189,11 +188,11 @@ button.outfit-item.excludable {
 button.outfit-item.excludable .name { display: block; }
 .exclude-hint { font-size: 10px; color: var(--muted); margin-top: 2px; }
 .exclude-overlay {
-  position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.65);
+  position: fixed; inset: 0; z-index: 60; background: rgba(26, 21, 18, 0.45);
   display: flex; align-items: flex-end; justify-content: center;
 }
 .exclude-sheet {
-  width: min(520px, 100%); background: #1a1a1a; border: 1px solid #2a2a2a;
+  width: min(520px, 100%); background: var(--surface); border: 1px solid var(--border);
   border-radius: 18px 18px 0 0; padding: 20px 18px calc(20px + env(safe-area-inset-bottom));
   display: grid; gap: 10px;
 }
@@ -203,7 +202,7 @@ button.outfit-item.excludable .name { display: block; }
 .excluded-list { display: flex; flex-wrap: wrap; gap: 8px; }
 .excluded-chip {
   display: inline-flex; align-items: center; gap: 8px; padding: 7px 8px 7px 12px;
-  border: 1px solid #333; border-radius: 999px; background: #1a1a1a; font-size: 13px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); font-size: 13px;
 }
 .excluded-restore {
   border: none; border-radius: 999px; background: #e50914; color: #fff;
@@ -247,7 +246,7 @@ button.outfit-item.excludable .name { display: block; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .chip-btn {
   min-height: 40px; padding: 8px 14px; border-radius: 999px;
-  border: 1px solid var(--border); background: var(--surface);
+  border: 1px solid var(--border); background: var(--surface-2);
   color: var(--text); font-size: 14px; cursor: pointer;
 }
 .chip-btn.active { background: var(--burgundy); border-color: var(--burgundy-bright); color: #fff; }
@@ -318,7 +317,7 @@ button.outfit-item.excludable .name { display: block; }
   bottom: 0; width: 100%; max-width: 560px; height: var(--nav-h);
   padding-bottom: env(safe-area-inset-bottom);
   display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
-  background: rgba(10, 10, 10, 0.97);
+  background: rgba(255, 253, 248, 0.97);
   border-top: 1px solid var(--border);
   z-index: 50;
 }
@@ -333,7 +332,7 @@ button.outfit-item.excludable .name { display: block; }
 .nav-icon .icon-fill { fill: transparent; }
 .nav-icon .icon-dot { fill: currentColor; stroke: none; }
 .nav-btn.active .nav-icon .icon-fill { fill: currentColor; }
-.nav-btn.active .nav-icon .icon-dot { fill: #0a0a0a; }
+.nav-btn.active .nav-icon .icon-dot { fill: #FFFDF8; }
 .nav-label { line-height: 1.15; font-size: 10px; letter-spacing: -0.5px; white-space: nowrap; }
 .nav-badge {
   display: inline-block; min-width: 18px; margin-left: 5px; padding: 1px 5px;
@@ -343,7 +342,7 @@ button.outfit-item.excludable .name { display: block; }
 .nav-badge[hidden] { display: none; }
 .modal-backdrop {
   position: fixed; inset: 0; z-index: 100;
-  background: rgba(0, 0, 0, 0.62);
+  background: rgba(26, 21, 18, 0.45);
   display: flex; align-items: flex-end; justify-content: center;
 }
 .modal-backdrop[hidden] { display: none; }
@@ -356,7 +355,7 @@ button.outfit-item.excludable .name { display: block; }
 .toast {
   position: fixed; left: 50%; transform: translateX(-50%);
   bottom: calc(var(--nav-h) + 16px); z-index: 120;
-  background: #f2f0ec; color: #161616;
+  background: #1A1512; color: #FAF5EC;
   /* Fixed radius, not a pill: 999px turns a multi-line toast into a giant
      oval covering the screen. Keep it a normal rounded rectangle. */
   padding: 11px 18px; border-radius: 16px; font-size: 14px; font-weight: 600;
@@ -369,34 +368,32 @@ button.outfit-item.excludable .name { display: block; }
   .form-grid { grid-template-columns: 1fr; }
 }
 
-/* ---------- JHP branding (exercise app style) ---------- */
+/* ---------- JHP branding ---------- */
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
-/* JHP 로고는 운동 앱과 동일한 이미지 아이콘을 그대로 사용한다 (글씨체 차이 방지) */
-/* 로고 밴드는 정사각 이미지의 y 35~72% 구간(가로:세로 2.47:1). 박스 비율을
-   2.2:1로 잡고 밴드 중심(53.6%)에 맞춰 정렬하면 J 하단 꼬리까지 잘리지 않는다. */
+/* J H P 간격형 워드마크(투명 배경, icons/logo.svg). 앱 아이콘은 원형 모노그램. */
 .jhp-logo-img {
-  display: block; object-fit: cover; object-position: 50% 57%;
-  aspect-ratio: 2.2 / 1; mix-blend-mode: screen;
+  display: block; object-fit: contain; object-position: 50% 50%;
+  aspect-ratio: 856 / 512;
 }
 .hero {
   text-align: center;
   padding: 18px 16px 16px;
   margin-bottom: 14px;
   border-radius: 14px;
-  border: 1px solid #2a0a0c;
+  border: 1px solid var(--border);
   background:
-    radial-gradient(ellipse 90% 70% at 50% 0%, rgba(229, 9, 20, 0.22), transparent 65%),
-    #050505;
+    radial-gradient(ellipse 90% 70% at 50% 0%, rgba(229, 9, 20, 0.10), transparent 65%),
+    var(--surface);
   overflow: hidden;
 }
-.hero-logo { width: min(82vw, 360px); margin: 0 auto; }
-.hero-sub { margin: 2px 0 0; color: #d8d8d8; font-size: 14px; font-weight: 600; letter-spacing: 0.14em; }
+.hero-logo { width: min(72vw, 300px); margin: 0 auto; }
+.hero-sub { margin: 2px 0 0; color: var(--muted); font-size: 14px; font-weight: 600; letter-spacing: 0.14em; }
 .app-footer { text-align: center; padding: 26px 0 6px; }
-.footer-logo { width: 132px; margin: 0 auto; opacity: 0.95; }
-.source-note { margin: 6px 0 0; font-size: 11px; color: #666; text-align: right; }
-.rain-note { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; color: #f0b429; }
-.weather-temp { color: #fff; text-shadow: 0 0 22px rgba(229, 9, 20, 0.35); }
-.card { box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55); }
+.footer-logo { width: 110px; margin: 0 auto; opacity: 0.95; }
+.source-note { margin: 6px 0 0; font-size: 11px; color: var(--muted); text-align: right; }
+.rain-note { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; color: #9A6B00; }
+.weather-temp { color: var(--text); }
+.card { box-shadow: 0 6px 20px rgba(120, 96, 64, 0.10); }
 .section-title { letter-spacing: 0.01em; }
 
 /* ---------- 3단계 분류 + 표준 실루엣 ---------- */
@@ -404,7 +401,7 @@ button.outfit-item.excludable .name { display: block; }
 .chips-sub:empty { display: none; }
 .chip-btn-sub { min-height: 34px; padding: 6px 12px; font-size: 13px; border-style: dashed; }
 .form-grid-3 { grid-template-columns: 1fr 1fr 1fr; }
-#category-path-preview { margin: -6px 0 14px; color: #ffb3b8; font-weight: 600; }
+#category-path-preview { margin: -6px 0 14px; color: #B20710; font-weight: 600; }
 .preview-note { margin: 0 0 14px; }
 .visual svg.silhouette { width: 100%; height: 100%; display: block; }
 .preview svg.silhouette { height: 100%; max-width: 100%; display: block; }
@@ -450,10 +447,10 @@ button.outfit-item.excludable .name { display: block; }
 .perfume-rotate-row { margin-top: 10px; }
 .perfume-rotate-row .btn { width: 100%; min-height: 44px; }
 
-.perfume-products { margin-top: 14px; border-top: 1px solid #2a2a2a; padding-top: 12px; }
+.perfume-products { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
 .perfume-products-title { margin: 0 0 8px; font-weight: 800; font-size: 15px; }
 .perfume-products ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.perfume-product { display: block; padding: 10px 12px; border: 1px solid #2a2a2a; border-radius: 12px; background: #1a1a1a; color: inherit; text-decoration: none; }
+.perfume-product { display: block; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: inherit; text-decoration: none; }
 .perfume-product-name { display: block; font-weight: 700; font-size: 15px; }
 .perfume-product-notes { display: block; margin-top: 2px; font-size: 13px; color: #e50914; }
 .perfume-product-desc { display: block; margin-top: 2px; font-size: 13px; }
@@ -487,7 +484,7 @@ button.outfit-item.excludable .name { display: block; }
   border-radius: 14px; padding: 10px; font-size: 14px; cursor: pointer; text-align: left;
 }
 .quiz-option.selected { border-color: var(--burgundy-bright); box-shadow: 0 0 0 1px var(--burgundy-bright); }
-.quiz-swatch { display: block; height: 64px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14); }
+.quiz-swatch { display: block; height: 64px; border-radius: 10px; border: 1px solid rgba(26,21,18,0.14); }
 
 /* profile menu reorganization */
 .profile-row {
@@ -525,7 +522,7 @@ button.outfit-item.excludable .name { display: block; }
 .profile-summary-head strong { font-size: 18px; }
 .method-title { margin: 0 0 8px; font-size: 15px; color: #e50914; }
 
-.app-version { margin: 4px 0 0; font-size: 11px; color: #666; }
+.app-version { margin: 4px 0 0; font-size: 11px; color: var(--muted); }
 
 /* ---------- 헤어 탭 ---------- */
 .hair-field { margin-bottom: 16px; }
@@ -534,15 +531,15 @@ button.outfit-item.excludable .name { display: block; }
 .hair-options { display: flex; flex-wrap: wrap; gap: 8px; }
 .hair-options .chip-btn { min-height: 38px; padding: 7px 13px; font-size: 13px; }
 .hair-card { cursor: pointer; text-align: left; width: 100%; color: var(--text); font: inherit; }
-.hair-card.selected { border-color: var(--burgundy-bright); box-shadow: 0 0 0 1px var(--burgundy-bright), 0 10px 28px rgba(0,0,0,0.55); }
+.hair-card.selected { border-color: var(--burgundy-bright); box-shadow: 0 0 0 1px var(--burgundy-bright), 0 6px 20px rgba(120, 96, 64, 0.12); }
 .hair-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .hair-card-name { font-size: 17px; font-weight: 800; min-width: 0; }
-.hair-score { flex: none; font-size: 20px; font-weight: 800; color: #ff4d57; font-variant-numeric: tabular-nums; }
+.hair-score { flex: none; font-size: 20px; font-weight: 800; color: #E50914; font-variant-numeric: tabular-nums; }
 .hair-score small { font-size: 12px; color: var(--muted); font-weight: 600; }
 .hair-meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
 .hair-meta span { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
 .hair-reasons { margin: 8px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
-.hair-warnings { margin: 8px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.6; color: #f2b8c1; }
+.hair-warnings { margin: 8px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.6; color: #B20710; }
 .hair-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .hair-links a { min-height: 38px; padding: 8px 14px; font-size: 13px; }
 .hair-salon-text { font-size: 15px; line-height: 1.7; margin: 0; }
@@ -564,7 +561,7 @@ button.outfit-item.excludable .name { display: block; }
 .monque-info p { margin: 6px 0; }
 .worst-swatches { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
-.hair-tips{margin:6px 0;padding-left:18px;color:var(--muted,#9a9a9a);font-size:13px;line-height:1.5}
+.hair-tips{margin:6px 0;padding-left:18px;color:var(--muted);font-size:13px;line-height:1.5}
 .hair-step-tip{margin:6px 0;font-size:13px}
 
 /* 뷰티 탭 */
@@ -574,7 +571,7 @@ button.outfit-item.excludable .name { display: block; }
 .beauty-effect { margin: 6px 0; line-height: 1.55; }
 
 .beauty-routine-title { margin: 18px 0 8px; font-size: 16px; }
-.beauty-routine-badge { flex: none; font-size: 13px; font-weight: 800; color: #ff4d57; white-space: nowrap; }
+.beauty-routine-badge { flex: none; font-size: 13px; font-weight: 800; color: #E50914; white-space: nowrap; }
 
 /* 입은 형태 템플릿 레이어: 전신 캔버스 겹침 + 색상 틴트.
  * 전체 구도를 94%로 줄여 토트백·머플러 등 어느 슬롯도 프레임
@@ -670,7 +667,7 @@ button.outfit-item.excludable .name { display: block; }
 .fold-section { margin: 0; }
 .fold-summary { cursor: pointer; list-style: none; }
 .fold-summary::-webkit-details-marker { display: none; }
-.fold-summary::after { content: ' ▸'; color: var(--muted, #999); font-size: 0.85em; }
+.fold-summary::after { content: ' ▸'; color: var(--muted); font-size: 0.85em; }
 .fold-section[open] .fold-summary::after { content: ' ▾'; }
 /* 향수 접기 C안: 레드 포인트 바 + 큰 셰브론, 56px 전체 너비 행 */
 #perfume-fold { margin-top: 22px; }

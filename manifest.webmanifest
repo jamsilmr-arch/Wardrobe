@@ -1,5 +1,5 @@
 {
-  "background_color": "#000000",
+  "background_color": "#FAF5EC",
   "description": "코디·헤어·뷰티, 내 톤에 딱 맞는 스타일링",
   "display": "standalone",
   "icons": [
@@ -15,5 +15,5 @@
   "scope": "./",
   "short_name": "JHP All In One Style",
   "start_url": "./index.html",
-  "theme_color": "#000000"
+  "theme_color": "#FAF5EC"
 }

@@ -1,4 +1,4 @@
-const CACHE = 'wardrobe-v75';
+const CACHE = 'wardrobe-v76';
 const ASSETS = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const ASSETS = [
   './silhouette-templates.js',
   './manifest.webmanifest',
   './icons/icon.svg',
+  './icons/logo.svg',
 ];
 
 self.addEventListener('install', (e) => {

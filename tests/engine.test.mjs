@@ -1655,11 +1655,11 @@ test('실루엣 v67 감사 7건: 블레이저 미드·백킹·이너 마스킹·
   assert.match(css, /\.outfit-silhouette \.sil-tote \{\s*transform: scale\(0\.80\); transform-origin: 86% 54%;/);
   assert.match(css, /\.sil-acc-scarf \{ left: 1\.5%; bottom: 0\.5%; width: 32%;/);
   assert.ok(!/\.sil-acc-scarf \{ left: -/.test(css));
-  // 버전 일치 v75
-  assert.match(html, /app-version">v75</);
-  assert.match(html, /styles\.css\?v=75/);
-  assert.match(sw, /wardrobe-v75/);
-  assert.match(app, /hair\.js\?v=75/);
+  // 버전 일치 v76
+  assert.match(html, /app-version">v76</);
+  assert.match(html, /styles\.css\?v=76/);
+  assert.match(sw, /wardrobe-v76/);
+  assert.match(app, /hair\.js\?v=76/);
   // 얼굴 사진 점 안 찍힘 회귀 방지: EXIF 방향, GPU 실패 시 CPU 재시도, 모델 캐시 교체
   assert.match(app, /imageOrientation: 'from-image'/);
   assert.match(app, /for \(const delegate of \['GPU', 'CPU'\]\)/);
@@ -1755,4 +1755,22 @@ test('사진 분석 적용 토스트: 항목 나열 없이 짧은 완료 문구,
   assert.doesNotMatch(toastCss, /border-radius: 999px/);
   assert.match(toastCss, /border-radius: 16px/);
   assert.match(toastCss, /max-width: min\(420px, calc\(100vw - 32px\)\)/);
+});
+
+test('크림/레드 테마: 팔레트 변수 + 검정 배경 잔재 없음 + manifest/theme-color', () => {
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const manifest = readFileSync(new URL('../manifest.webmanifest', import.meta.url), 'utf8');
+  assert.match(css, /--bg: #FAF5EC;/);
+  assert.match(css, /--surface: #FFFDF8;/);
+  assert.match(css, /--surface-2: #F1E7D7;/);
+  assert.match(css, /--text: #1A1512;/);
+  assert.match(css, /--border: #E8DCC8;/);
+  assert.match(css, /--burgundy: #e50914;/);
+  // 검정 테마 잔재 금지 (사진 마커·레드 버튼 위 흰 글자는 예외)
+  assert.doesNotMatch(css, /#000000|#141414|#222222|#1a1a1a|#2a2a2a|#050505|rgba\(10, 10, 10/);
+  assert.doesNotMatch(css, /mix-blend-mode: screen/);
+  assert.match(html, /<meta name="theme-color" content="#FAF5EC">/);
+  assert.match(manifest, /"background_color": "#FAF5EC"/);
+  assert.match(manifest, /"theme_color": "#FAF5EC"/);
 });
