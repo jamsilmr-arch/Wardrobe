@@ -1655,11 +1655,11 @@ test('실루엣 v67 감사 7건: 블레이저 미드·백킹·이너 마스킹·
   assert.match(css, /\.outfit-silhouette \.sil-tote \{\s*transform: scale\(0\.80\); transform-origin: 86% 54%;/);
   assert.match(css, /\.sil-acc-scarf \{ left: 1\.5%; bottom: 0\.5%; width: 32%;/);
   assert.ok(!/\.sil-acc-scarf \{ left: -/.test(css));
-  // 버전 일치 v78
-  assert.match(html, /app-version">v78</);
-  assert.match(html, /styles\.css\?v=78/);
-  assert.match(sw, /wardrobe-v78/);
-  assert.match(app, /hair\.js\?v=78/);
+  // 버전 일치 v79
+  assert.match(html, /app-version">v79</);
+  assert.match(html, /styles\.css\?v=79/);
+  assert.match(sw, /wardrobe-v79/);
+  assert.match(app, /hair\.js\?v=79/);
   // 얼굴 사진 점 안 찍힘 회귀 방지: EXIF 방향, GPU 실패 시 CPU 재시도, 모델 캐시 교체
   assert.match(app, /imageOrientation: 'from-image'/);
   assert.match(app, /for \(const delegate of \['GPU', 'CPU'\]\)/);
@@ -1788,4 +1788,46 @@ test('모바일 레이아웃 v78: 좁은 화면·터치 기기에서 560px 컬�
   assert.match(css, /flex-basis: min\(86%, 480px\)/);
   // PC 중앙 컬럼은 유지
   assert.match(css, /body \{[\s\S]*?max-width: 560px;/);
+});
+
+test('퍼스널컬러 탭 메뉴 펼침/접기: 순서·헤더·요약·기본값', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  // 메뉴 순서: 내 프로필 → 내 타입 찾기 → 타입 직접 선택 → 골격 진단 → 체형 보완 → 계정 동기화
+  const keys = [...html.matchAll(/data-color-menu="(\w+)"/g)].map((m) => m[1]);
+  assert.deepEqual(keys, ['profile', 'find', 'type', 'body', 'shape', 'sync']);
+  // 헤더 행 전체 터치 + 요약 + 셰브론, 본문은 hidden으로 시작
+  assert.equal((html.match(/class="color-menu-head"/g) || []).length, 6);
+  assert.equal((html.match(/class="color-menu-summary"/g) || []).length, 6);
+  assert.equal((html.match(/class="color-menu-body"[^>]* hidden>/g) || []).length, 6);
+  assert.match(css, /\.color-menu-head \{[^}]*min-height: 64px;/);
+  assert.match(css, /\.color-menu-head \{[^}]*border-left: 4px solid #e50914;/);
+  assert.match(css, /\.color-menu-title \{[^}]*font-size: 17px; font-weight: 700;/);
+  assert.match(css, /\.color-menu-summary \{[^}]*font-size: 12\.5px;/);
+  assert.match(css, /\.color-menu-chevron \{[^}]*width: 36px; height: 36px;/);
+  assert.match(css, /\.color-menu-head\[aria-expanded="true"\] \.color-menu-chevron \{ transform: rotate\(90deg\); \}/);
+  assert.match(css, /\.color-menu-summary\.error \{ color: #B20710;/);
+  // 기본값: 타입 선택됨 → 프로필만, 미선택 → 내 타입 찾기만. 탭 진입마다 적용, 저장 없음
+  assert.match(app, /const openKey = isSet \? 'profile' : 'find';/);
+  assert.match(app, /if \(name === 'color'\) applyColorMenuDefaults\(\);/);
+  assert.doesNotMatch(app, /color-menu[^\n]*localStorage|localStorage[^\n]*color-menu/);
+  // 요약 갱신 배선: 프로필 렌더와 동기화 상태/실패에서 갱신
+  assert.match(app, /function updateColorMenuSummaries\(\)/);
+  assert.match(app, /set\('sync', `동기화 실패 \(\$\{syncFailureCode\}\)`, true\)/);
+  assert.match(app, /set\('shape', shapeCount \? `선택 \$\{shapeCount\}개` : '선택 안 함'\)/);
+});
+
+test('룩북 수량 표시 제거: 탭 제목·하단 탭 배지 없음, 저장 기능 유지', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /saved-count|saved-nav-badge/);
+  assert.doesNotMatch(css, /\.nav-badge/);
+  assert.doesNotMatch(app, /saved-count|saved-nav-badge/);
+  assert.match(html, /<h2 class="section-title">룩북<\/h2>/);
+  assert.match(html, /<span class="nav-label">룩북<\/span>/);
+  // 저장·삭제·렌더 기능 자체는 유지
+  assert.match(app, /function renderSavedOutfits\(\)/);
+  assert.match(app, /persistSavedOutfits\(\)/);
 });

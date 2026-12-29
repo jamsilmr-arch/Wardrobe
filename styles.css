@@ -335,12 +335,6 @@ button.outfit-item.excludable .name { display: block; }
 .nav-btn.active .nav-icon .icon-fill { fill: currentColor; }
 .nav-btn.active .nav-icon .icon-dot { fill: #FFFDF8; }
 .nav-label { line-height: 1.15; font-size: 10px; letter-spacing: -0.5px; white-space: nowrap; }
-.nav-badge {
-  display: inline-block; min-width: 18px; margin-left: 5px; padding: 1px 5px;
-  border-radius: 999px; background: var(--burgundy); color: #fff;
-  font-size: 11px; font-weight: 800; vertical-align: 2px;
-}
-.nav-badge[hidden] { display: none; }
 .modal-backdrop {
   position: fixed; inset: 0; z-index: 100;
   background: rgba(26, 21, 18, 0.45);
@@ -686,6 +680,37 @@ button.outfit-item.excludable .name { display: block; }
 #perfume-fold[open] .fold-summary::after { content: '›'; transform: rotate(90deg); }
 .fold-info { margin-top: 10px; }
 .fold-info summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+
+/* 퍼스널컬러 탭 메뉴 펼침/접기: 향수 접기 C안과 같은 레드 포인트 바 언어.
+ * 헤더 행 전체(64px)가 터치 영역이고 접힌 상태에서도 현재 값 요약을 보인다. */
+.color-menu { margin: 0 0 12px; }
+.color-menu:first-child { margin-top: 6px; }
+.color-menu-head {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px;
+  padding: 10px 16px; text-align: left; cursor: pointer;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-left: 4px solid #e50914; border-radius: 12px;
+  font: inherit;
+}
+.color-menu-head:focus-visible { outline: 2px solid #e50914; outline-offset: 2px; }
+.color-menu-head-text { flex: 1; min-width: 0; }
+.color-menu-title { display: block; font-size: 17px; font-weight: 700; line-height: 1.3; }
+.color-menu-summary {
+  display: block; margin-top: 2px; font-size: 12.5px; color: var(--muted); line-height: 1.35;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.color-menu-summary.error { color: #B20710; font-weight: 700; }
+.color-menu-chevron {
+  flex: none; width: 36px; height: 36px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--surface-2); color: #e50914;
+  font-size: 24px; font-weight: 700; line-height: 1;
+  transition: transform 0.2s ease;
+}
+.color-menu-head[aria-expanded="true"] .color-menu-chevron { transform: rotate(90deg); }
+.color-menu-body { padding-top: 12px; }
+.color-menu-body[hidden] { display: none; }
+.color-menu-body .card:last-child { margin-bottom: 0; }
 .hair-field-hint { margin: -4px 0 8px; font-size: 12.5px; }
 
 

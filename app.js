@@ -9,23 +9,23 @@ import {
   SHAPE_SURVEY, normalizeShapeAnswers,
   attributeRanking, metalPatternAdvice, worstColors,
   normalizeSecondTypeKey, attributeAxisAdvice, silhouetteVariant,
-} from './engine.js?v=78';
-import { GARMENT_PHOTOS } from './garment-photos.js?v=78';
+} from './engine.js?v=79';
+import { GARMENT_PHOTOS } from './garment-photos.js?v=79';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
   glassesRecommendation, SALON_ORDER_TIPS,
   TEXTURE_LABELS, FINISH_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
-} from './hair.js?v=78';
-import { HAIR_PHOTOS } from './hair-photos.js?v=78';
+} from './hair.js?v=79';
+import { HAIR_PHOTOS } from './hair-photos.js?v=79';
 import {
   BEAUTY_CONCERNS, BEAUTY_SURVEY, BEAUTY_AVOID_INGREDIENTS, INGREDIENT_TAG_LABELS,
   normalizeBeautyProfile, beautyAnsweredCount,
   recommendBeauty, PRICE_RANGES, hospitalSearchLinks, HOSPITAL_CHECKLIST,
-} from './beauty.js?v=78';
-import { mergeSyncData, decideSync, prepareSyncPayload, restoreFromFirestore, syncErrorCode } from './sync.js?v=78';
-import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=78';
+} from './beauty.js?v=79';
+import { mergeSyncData, decideSync, prepareSyncPayload, restoreFromFirestore, syncErrorCode } from './sync.js?v=79';
+import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=79';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -65,6 +65,7 @@ function normalizeProfile(p) {
   };
 }
 let profile = normalizeProfile(loadJson('wardrobe-profile', null));
+let syncFailureCode = null; // 마지막 동기화 실패 코드 (접힌 계정 동기화 요약에 레드 표시)
 let weather = { temp: 2, feelsLike: 0, min: -2, max: 6, precipProb: 10, humidity: null, precipitation: 0, loaded: false, label: '날씨 불러오는 중…' };
 let outfitTpo = 'daily'; // 코디 목적 (일상/출근/데이트/운동)
 let perfumeTpo = 'daily';
@@ -340,7 +341,56 @@ function silhouetteHtml(items) {
   </div>`;
 }
 
+/* 퍼스널컬러 탭 메뉴 펼침/접기.
+ * 메뉴 순서는 index.html의 color-menu 블록 순서 그대로이며, JS는
+ * data-color-menu 키로만 동작하므로 블록째 이동하면 순서가 바뀐다.
+ * 펼침은 메뉴별 독립이고 상태는 저장하지 않는다 — 탭에 들어올 때마다
+ * 기본값(타입 선택됨: 내 프로필만 / 미선택: 내 타입 찾기만)으로 돌아간다. */
+function setColorMenuOpen(menu, open) {
+  const head = menu.querySelector('.color-menu-head');
+  const body = menu.querySelector('.color-menu-body');
+  if (head) head.setAttribute('aria-expanded', String(open));
+  if (body) body.hidden = !open;
+}
+function updateColorMenuSummaries() {
+  const set = (key, text, isError = false) => {
+    const el = $(`color-summary-${key}`);
+    if (!el) return;
+    el.textContent = text;
+    el.classList.toggle('error', isError);
+  };
+  const isSet = Boolean(PERSONAL_TYPES[profile.typeKey]) && profile.typeKey !== 'deep-dark-common';
+  const typeLabel = isSet ? PERSONAL_TYPES[profile.typeKey].label : '타입 미선택';
+  set('profile', [typeLabel, genderLabel(profile.gender),
+    profile.ageGroup ? ageGroupLabel(profile.ageGroup) : null].filter(Boolean).join(' · '));
+  set('find', '12문항 테스트 · 얼굴 사진 분석');
+  set('type', typeLabel);
+  const bodyDiag = diagnoseBodyType(profile.bodyAnswers);
+  set('body', bodyDiag ? bodyDiag.label : '미진단');
+  const shapeCount = Object.values(profile.shapeAnswers || {}).filter(Boolean).length;
+  set('shape', shapeCount ? `선택 ${shapeCount}개` : '선택 안 함');
+  if (syncFailureCode) set('sync', `동기화 실패 (${syncFailureCode})`, true);
+  else if (syncUser) {
+    set('sync', syncUser.email || syncUser.displayName || 'Google 계정');
+  } else set('sync', '게스트로 사용 중');
+}
+function applyColorMenuDefaults() {
+  const isSet = Boolean(PERSONAL_TYPES[profile.typeKey]) && profile.typeKey !== 'deep-dark-common';
+  const openKey = isSet ? 'profile' : 'find';
+  document.querySelectorAll('[data-color-menu]').forEach((menu) => {
+    setColorMenuOpen(menu, menu.dataset.colorMenu === openKey);
+  });
+  updateColorMenuSummaries();
+}
+document.querySelectorAll('[data-color-menu] .color-menu-head').forEach((head) => {
+  head.addEventListener('click', () => {
+    const menu = head.closest('[data-color-menu]');
+    setColorMenuOpen(menu, head.getAttribute('aria-expanded') !== 'true');
+  });
+});
+
 function switchView(name) {
+  if (name === 'color') applyColorMenuDefaults();
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${name}`));
   document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
   window.scrollTo({ top: 0 });
@@ -794,10 +844,6 @@ function savedCardHtml(sv, idx) {
 
 function renderSavedOutfits() {
   // Saved outfits live only in the lookbook tab.
-  const badge = $('saved-nav-badge');
-  badge.textContent = String(savedOutfits.length);
-  badge.hidden = !savedOutfits.length;
-  $('saved-count').textContent = `${savedOutfits.length}개`;
   const empty = '<div class="card empty"><p class="muted">아직 룩북이 비어 있습니다. 마음에 드는 색 조합에서 "룩북에 저장"을 눌러보세요.</p></div>';
   const html = savedOutfits.length
     ? `<div class="pin-board">${savedOutfits.map(savedCardHtml).join('')}</div>` : empty;
@@ -1340,6 +1386,7 @@ function renderProfile() {
   renderBodySurvey();
   renderShapeSurvey();
   renderBeauty();
+  updateColorMenuSummaries();
 }
 
 
@@ -1855,12 +1902,18 @@ async function pushSync() {
     toast(`동기화 용량 제한으로 오래된 룩북 ${trimmedOutfits}개는 계정에 올리지 않았습니다`);
   }
   localStorage.setItem(SYNC_META_KEY, JSON.stringify({ updatedAt }));
+  syncFailureCode = null;
+  updateColorMenuSummaries();
 }
 function scheduleSyncPush() {
   if (!syncUser) return;
   clearTimeout(syncPushTimer);
   syncPushTimer = setTimeout(() => {
-    pushSync().catch((e) => toast(`동기화 실패 (${syncErrorCode(e)}) — 로컬 데이터는 그대로 있습니다`));
+    pushSync().catch((e) => {
+      syncFailureCode = syncErrorCode(e);
+      updateColorMenuSummaries();
+      toast(`동기화 실패 (${syncFailureCode}) — 로컬 데이터는 그대로 있습니다`);
+    });
   }, 800);
 }
 async function pullSync() {
@@ -1880,6 +1933,7 @@ async function pullSync() {
   return '이 기기와 계정 데이터를 합쳤습니다';
 }
 function renderSyncStatus() {
+  updateColorMenuSummaries();
   const status = $('sync-status');
   if (!status) return;
   if (syncUser) {
@@ -1906,9 +1960,11 @@ function initSync() {
     syncUser = user;
     renderSyncStatus();
     if (!user) return;
-    try { toast(await pullSync()); }
+    try { const msg = await pullSync(); syncFailureCode = null; updateColorMenuSummaries(); toast(msg); }
     catch (e) {
       const code = syncErrorCode(e);
+      syncFailureCode = code;
+      updateColorMenuSummaries();
       toast(`동기화 실패 (${code}) — 게스트 데이터로 계속 사용합니다`);
       const status = $('sync-status');
       if (status) status.textContent += ` (마지막 동기화 실패: ${code})`;
