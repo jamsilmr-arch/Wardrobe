@@ -775,3 +775,60 @@ button.outfit-item.excludable .name { display: block; }
   /* 태블릿·데스크톱 모드 폰: 룩북은 3열, 날씨 카드는 한 줄 유지 */
   .pin-board { columns: 3; }
 }
+
+/* ---------- UI 보조 색상 올리브 (v80, B안 승인) ----------
+ * 레드(#e50914)는 주 액센트 유지: 선택 칩·점수 숫자·룩북에 저장·하단 탭 활성.
+ * 올리브 #5A6134는 정보 요소 전용: 날씨·프로필 칩·배지·점수 바·섹션 바·
+ * 선택 안 된 칩/보조 버튼 테두리·접기 셰브론. 크림 위 대비 6.05:1. */
+:root {
+  --olive: #5A6134;
+  --olive-tint: #ECEEDD;
+  --olive-border: rgba(90, 97, 52, 0.55);
+}
+/* 프로필 칩(홈)·헤어/뷰티 프로필 칩: 올리브 테두리 + 상태 점.
+ * 미선택(unset) CTA는 레드 유지, 점만 흰색. */
+.chip { border-color: var(--olive-border); }
+.profile-chip { border-color: var(--olive); }
+.profile-chip::before {
+  content: ''; display: inline-block; width: 8px; height: 8px;
+  border-radius: 50%; background: var(--olive);
+  margin-right: 7px; vertical-align: 1px;
+}
+.profile-chip.unset { border-color: #e50914; }
+.profile-chip.unset::before { background: #fff; }
+/* 날씨 카드: 왼쪽 포인트 바, 위치·상태 문구, 그리드 틴트+라벨, 새로고침 테두리 */
+.weather-card { border-left: 4px solid var(--olive); }
+#w-desc { color: var(--olive); font-weight: 600; }
+.weather-grid div { background: var(--olive-tint); }
+.weather-grid span { color: var(--olive); font-weight: 600; }
+#w-refresh { border-color: var(--olive-border); }
+/* 선택 안 된 칩·보조 버튼 테두리 (전 탭 공통: 목적/향수/성별/나이대/밝기/
+ * 골격/체형/타입/헤어 설문/뷰티 설문 칩, 실루엣 보기·점수 상세 등 ghost 버튼).
+ * 선택(active) 칩은 레드 유지, danger 버튼은 레드 유지. */
+.chip-btn { border-color: var(--olive-border); }
+.chip-btn.active { border-color: var(--burgundy-bright); }
+.btn.ghost { border-color: var(--olive-border); }
+.btn.danger { border-color: var(--danger); }
+.carousel-arrow { border-color: var(--olive-border); color: var(--olive); }
+.excluded-chip { border-color: var(--olive-border); }
+/* 섹션 제목 앞 4px 올리브 바 (전 탭 공통). 향수 접기 행은 레드 바 유지. */
+.section-title { border-left: 4px solid var(--olive); padding-left: 10px; }
+#perfume-fold .fold-summary { border-left: 4px solid #e50914; padding-left: 16px; }
+/* 배지: 상태 배지·뷰티 루틴 1순위 배지 올리브 틴트. 점수 숫자는 레드 유지. */
+.badge.status { background: var(--olive-tint); color: var(--olive); border-color: var(--olive-border); }
+.beauty-routine-badge {
+  color: var(--olive); background: var(--olive-tint);
+  border: 1px solid var(--olive-border); border-radius: 999px; padding: 2px 9px;
+}
+/* 점수 상세 바 올리브 (점수 숫자는 레드 유지) */
+.bar > div { background: var(--olive); }
+/* 접기 셰브론 원형 틴트+테두리: 향수 접기 + 퍼스널컬러 메뉴. 왼쪽 레드 바 유지. */
+#perfume-fold .fold-summary::after {
+  width: 36px; height: 36px; margin-left: auto; padding-left: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 999px; border: 1px solid var(--olive-border);
+  background: var(--olive-tint); color: var(--olive); font-size: 24px;
+}
+.color-menu-chevron {
+  background: var(--olive-tint); border: 1px solid var(--olive-border); color: var(--olive);
+}

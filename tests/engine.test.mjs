@@ -1655,11 +1655,11 @@ test('실루엣 v67 감사 7건: 블레이저 미드·백킹·이너 마스킹·
   assert.match(css, /\.outfit-silhouette \.sil-tote \{\s*transform: scale\(0\.80\); transform-origin: 86% 54%;/);
   assert.match(css, /\.sil-acc-scarf \{ left: 1\.5%; bottom: 0\.5%; width: 32%;/);
   assert.ok(!/\.sil-acc-scarf \{ left: -/.test(css));
-  // 버전 일치 v79
-  assert.match(html, /app-version">v79</);
-  assert.match(html, /styles\.css\?v=79/);
-  assert.match(sw, /wardrobe-v79/);
-  assert.match(app, /hair\.js\?v=79/);
+  // 버전 일치 v80
+  assert.match(html, /app-version">v80</);
+  assert.match(html, /styles\.css\?v=80/);
+  assert.match(sw, /wardrobe-v80/);
+  assert.match(app, /hair\.js\?v=80/);
   // 얼굴 사진 점 안 찍힘 회귀 방지: EXIF 방향, GPU 실패 시 CPU 재시도, 모델 캐시 교체
   assert.match(app, /imageOrientation: 'from-image'/);
   assert.match(app, /for \(const delegate of \['GPU', 'CPU'\]\)/);
@@ -1830,4 +1830,33 @@ test('룩북 수량 표시 제거: 탭 제목·하단 탭 배지 없음, 저장 
   // 저장·삭제·렌더 기능 자체는 유지
   assert.match(app, /function renderSavedOutfits\(\)/);
   assert.match(app, /persistSavedOutfits\(\)/);
+});
+
+test('UI 보조 색상 올리브 B안: 정보 요소만 올리브, 레드 주 액센트 유지', () => {
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  assert.match(css, /--olive: #5A6134;/);
+  // 프로필 칩 테두리+상태 점, 미선택 CTA 레드 유지
+  assert.match(css, /\.profile-chip \{ border-color: var\(--olive\); \}/);
+  assert.match(css, /\.profile-chip::before \{[^}]*background: var\(--olive\);/);
+  assert.match(css, /\.profile-chip\.unset \{ border-color: #e50914; \}/);
+  // 날씨 카드 바·문구·그리드 틴트·새로고침 테두리
+  assert.match(css, /\.weather-card \{ border-left: 4px solid var\(--olive\); \}/);
+  assert.match(css, /#w-desc \{ color: var\(--olive\);/);
+  assert.match(css, /\.weather-grid div \{ background: var\(--olive-tint\); \}/);
+  assert.match(css, /#w-refresh \{ border-color: var\(--olive-border\); \}/);
+  // 선택 안 된 칩·보조 버튼 테두리, 선택 칩·danger 레드 유지
+  assert.match(css, /\.chip-btn \{ border-color: var\(--olive-border\); \}/);
+  assert.match(css, /\.chip-btn\.active \{ background: var\(--burgundy\);/);
+  assert.match(css, /\.btn\.ghost \{ border-color: var\(--olive-border\); \}/);
+  assert.match(css, /\.btn\.danger \{ border-color: var\(--danger\); \}/);
+  // 섹션 제목 바, 향수 접기 레드 바 유지
+  assert.match(css, /\.section-title \{ border-left: 4px solid var\(--olive\); padding-left: 10px; \}/);
+  assert.match(css, /#perfume-fold \.fold-summary \{ border-left: 4px solid #e50914;/);
+  // 배지·점수 바 올리브, 점수 숫자 레드 유지
+  assert.match(css, /\.badge\.status \{ background: var\(--olive-tint\); color: var\(--olive\);/);
+  assert.match(css, /\.bar > div \{ background: var\(--olive\); \}/);
+  assert.match(css, /\.outfit-score \{[^}]*color: #e50914;/);
+  // 접기 셰브론 틴트 원형
+  assert.match(css, /#perfume-fold \.fold-summary::after \{[^}]*background: var\(--olive-tint\); color: var\(--olive\);/);
+  assert.match(css, /\.color-menu-chevron \{[^}]*background: var\(--olive-tint\);/);
 });
