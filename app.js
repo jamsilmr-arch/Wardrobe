@@ -10,23 +10,24 @@ import {
   attributeRanking, metalPatternAdvice, worstColors,
   normalizeSecondTypeKey, attributeAxisAdvice, silhouetteVariant,
   normalizeLockedItems, LOCKABLE_CATEGORIES, categoryOfSub, DRESS_SUBS,
-} from './engine.js?v=81';
-import { GARMENT_PHOTOS } from './garment-photos.js?v=81';
+} from './engine.js?v=82';
+import { GARMENT_PHOTOS } from './garment-photos.js?v=82';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
   glassesRecommendation, SALON_ORDER_TIPS,
   TEXTURE_LABELS, FINISH_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
-} from './hair.js?v=81';
-import { HAIR_PHOTOS } from './hair-photos.js?v=81';
+  assessPhotoQuality, imageQualityStats,
+} from './hair.js?v=82';
+import { HAIR_PHOTOS } from './hair-photos.js?v=82';
 import {
   BEAUTY_CONCERNS, BEAUTY_SURVEY, BEAUTY_AVOID_INGREDIENTS, INGREDIENT_TAG_LABELS,
   normalizeBeautyProfile, beautyAnsweredCount,
   recommendBeauty, PRICE_RANGES, hospitalSearchLinks, HOSPITAL_CHECKLIST,
-} from './beauty.js?v=81';
-import { mergeSyncData, decideSync, prepareSyncPayload, restoreFromFirestore, syncErrorCode } from './sync.js?v=81';
-import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=81';
+} from './beauty.js?v=82';
+import { mergeSyncData, decideSync, prepareSyncPayload, restoreFromFirestore, syncErrorCode } from './sync.js?v=82';
+import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=82';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -95,6 +96,7 @@ const weeklyTpoByDate = {}; // 날짜별 목적 (기본 평일 출근·주말 �
 const HAIR_PROFILE_KEY = 'jhp-hair-profile';
 let hairProfile = normalizeHairProfile(loadJson(HAIR_PROFILE_KEY, null));
 let selectedHairId = null;
+let lastHairRender = null; // 바버 시트용 { top, avoid, entry, rankLabel, salonText }
 const BEAUTY_PROFILE_KEY = 'jhp-beauty-profile';
 let beautyProfile = normalizeBeautyProfile(loadJson(BEAUTY_PROFILE_KEY, null));
 
@@ -1691,7 +1693,10 @@ function renderHair() {
       </div>
     </div>`).join('');
   $('hair-survey').querySelectorAll('.hair-opt').forEach((b) => b.addEventListener('click', () => {
-    hairProfile = normalizeHairProfile({ ...hairProfile, [b.dataset.hairKey]: b.dataset.hairValue });
+    const next = { ...hairProfile, [b.dataset.hairKey]: b.dataset.hairValue };
+    // 얼굴형을 손으로 바꾸면 사진 분포의 2순위 혼합은 해제한다.
+    if (b.dataset.hairKey === 'faceShape') { delete next.faceShapeSecond; delete next.faceShapeGap; }
+    hairProfile = normalizeHairProfile(next);
     saveJson(HAIR_PROFILE_KEY, hairProfile);
     renderHair();
     renderBeauty();
@@ -1704,6 +1709,8 @@ function renderHair() {
     $('hair-avoid').innerHTML = '<div class="card"><p class="muted">프로필을 입력하면 피해야 할 스타일도 함께 보여줍니다.</p></div>';
     $('hair-salon-text').textContent = '추천 스타일을 고르면 미용실에 그대로 보여줄 주문 문장이 만들어집니다.';
     $('hair-salon-copy').disabled = true;
+    $('hair-barber-sheet').disabled = true;
+    lastHairRender = null;
   } else {
     const bodyDiag = diagnoseBodyType(profile.bodyAnswers);
     const { top, avoid } = recommendHair(hairProfile,
@@ -1718,8 +1725,15 @@ function renderHair() {
     });
     // Salon script follows the selected card even if it is in the avoid list.
     const salonEntry = [...top, ...avoid].find((e) => e.style.id === selectedHairId) || top[0];
-    $('hair-salon-text').textContent = salonScript(salonEntry.style, hairProfile);
+    const topRank = top.findIndex((e) => e.style.id === salonEntry.style.id);
+    const salonText = salonScript(salonEntry.style, hairProfile);
+    $('hair-salon-text').textContent = salonText;
     $('hair-salon-copy').disabled = false;
+    $('hair-barber-sheet').disabled = false;
+    lastHairRender = {
+      top, avoid, entry: salonEntry, salonText,
+      rankLabel: topRank >= 0 ? `추천 ${topRank + 1}순위` : '피해야 할 스타일',
+    };
   }
 
   const dye = typeSet ? dyeRecommendation(profile.typeKey, hairProfile.pigment) : null;
@@ -1770,6 +1784,142 @@ $('hair-salon-copy').addEventListener('click', async () => {
     document.execCommand('copy');
     ta.remove();
     toast('주문 문장을 복사했어요');
+  }
+});
+
+/* 바버 시트: 선택 스타일 마네킹 이미지+주문 문장+피할 스타일을 PNG 한 장으로.
+ * 사진 원본은 포함하지 않는다. 공유 가능하면 Web Share, 아니면 다운로드. */
+function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight) {
+  let cy = y;
+  for (const para of String(text).split('\n')) {
+    let line = '';
+    for (const ch of para) {
+      if (ctx.measureText(line + ch).width > maxWidth && line) {
+        ctx.fillText(line, x, cy);
+        cy += lineHeight;
+        line = ch;
+      } else line += ch;
+    }
+    if (line) { ctx.fillText(line, x, cy); cy += lineHeight; }
+  }
+  return cy;
+}
+async function buildBarberSheetBlob() {
+  if (!lastHairRender) return null;
+  const { entry, avoid, rankLabel, salonText } = lastHairRender;
+  const st = entry.style;
+  const W = 1080;
+  const H = 1350;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  const font = (weight, size) => `${weight} ${size}px -apple-system, "Malgun Gothic", sans-serif`;
+  ctx.fillStyle = '#FAF5EC';
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#5A6134';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.roundRect(28, 28, W - 56, H - 56, 36);
+  ctx.stroke();
+  ctx.fillStyle = '#1A1512';
+  ctx.font = font(800, 44);
+  ctx.fillText('J H P', 72, 110);
+  ctx.font = font(400, 30);
+  ctx.fillStyle = '#77694F';
+  ctx.textAlign = 'right';
+  ctx.fillText('All In One Style', W - 72, 110);
+  ctx.textAlign = 'left';
+  ctx.strokeStyle = '#E8DCC8';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(72, 140); ctx.lineTo(W - 72, 140); ctx.stroke();
+
+  // 마네킹 이미지 (원본 사진 아님)
+  const imgBox = { x: 72, y: 176, w: 400, h: 520 };
+  ctx.fillStyle = '#F1E7D7';
+  ctx.beginPath(); ctx.roundRect(imgBox.x, imgBox.y, imgBox.w, imgBox.h, 28); ctx.fill();
+  const src = HAIR_PHOTOS[st.id];
+  if (src) {
+    try {
+      const img = new Image();
+      await new Promise((resolve, reject) => { img.onload = resolve; img.onerror = reject; img.src = src; });
+      const scale = Math.max(imgBox.w / img.width, imgBox.h / img.height);
+      const dw = img.width * scale;
+      const dh = img.height * scale;
+      ctx.save();
+      ctx.beginPath(); ctx.roundRect(imgBox.x, imgBox.y, imgBox.w, imgBox.h, 28); ctx.clip();
+      ctx.drawImage(img, imgBox.x + (imgBox.w - dw) / 2, imgBox.y + (imgBox.h - dh) / 2, dw, dh);
+      ctx.restore();
+    } catch { /* 이미지 실패 시 빈 박스 유지 */ }
+  }
+  ctx.fillStyle = '#77694F';
+  ctx.font = font(400, 24);
+  ctx.fillText('선택 스타일 마네킹 이미지', imgBox.x + 8, imgBox.y + imgBox.h + 40);
+
+  const tx = 520;
+  ctx.fillStyle = '#1A1512';
+  ctx.font = font(800, 64);
+  ctx.fillText(st.name, tx, 248);
+  ctx.font = font(700, 30);
+  const badgeW = ctx.measureText(rankLabel).width + 44;
+  ctx.fillStyle = '#ECEEDD';
+  ctx.beginPath(); ctx.roundRect(tx, 276, badgeW, 52, 26); ctx.fill();
+  ctx.fillStyle = '#5A6134';
+  ctx.fillText(rankLabel, tx + 22, 312);
+  ctx.fillStyle = '#1A1512';
+  ctx.font = font(400, 34);
+  wrapCanvasText(ctx, `${st.topLen}, ${st.sideLen}. ${st.fringeText}, ${st.permText}.`,
+    tx, 396, W - tx - 72, 50);
+
+  let y = 790;
+  ctx.fillStyle = '#5A6134';
+  ctx.font = font(800, 36);
+  ctx.fillText('주문 문장', 72, y);
+  y += 56;
+  ctx.fillStyle = '#1A1512';
+  ctx.font = font(400, 36);
+  y = wrapCanvasText(ctx, `“${salonText}”`, 72, y, W - 144, 54);
+  y += 28;
+  ctx.fillStyle = '#E50914';
+  ctx.font = font(800, 36);
+  ctx.fillText('피할 스타일', 72, y);
+  y += 56;
+  ctx.fillStyle = '#1A1512';
+  ctx.font = font(400, 34);
+  y = wrapCanvasText(ctx, avoid.map((e) => `· ${e.style.name}`).join('  '), 72, y, W - 144, 50);
+  y += 24;
+  const dist = hairPhotoDistribution && hairPhotoDistribution.length >= 2
+    ? `얼굴형 ${FACE_SHAPE_LABELS[hairPhotoDistribution[0].shape]} ${Math.round(hairPhotoDistribution[0].pct)}% · ${FACE_SHAPE_LABELS[hairPhotoDistribution[1].shape]} ${Math.round(hairPhotoDistribution[1].pct)}%`
+    : (hairProfile.faceShape && hairProfile.faceShape !== 'unknown'
+      ? `얼굴형 ${FACE_SHAPE_LABELS[hairProfile.faceShape]}` : null);
+  ctx.fillStyle = '#77694F';
+  ctx.font = font(400, 30);
+  ctx.fillText([dist, `유지 주기 ${st.cycle}`].filter(Boolean).join(' / '), 72, Math.min(y, H - 72));
+  return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+}
+$('hair-barber-sheet').addEventListener('click', async () => {
+  const btn = $('hair-barber-sheet');
+  btn.disabled = true;
+  try {
+    const blob = await buildBarberSheetBlob();
+    if (!blob) { toast('먼저 추천 스타일을 골라주세요'); return; }
+    const file = new File([blob], 'barber-sheet.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: '바버 시트' });
+      toast('바버 시트를 공유했어요');
+    } else {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'barber-sheet.png';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      toast('바버 시트 PNG를 저장했어요');
+    }
+  } catch (e) {
+    if (!e || e.name !== 'AbortError') toast('바버 시트를 만들지 못했습니다');
+  } finally {
+    btn.disabled = !lastHairRender;
   }
 });
 
@@ -1897,6 +2047,8 @@ const faceLandmarkerPromises = {}; // delegate -> Promise<FaceLandmarker>
 let hairPhotoPoints = null; // {id: {x, y}} normalized
 let hairPhotoAspect = 1;
 let hairPhotoSuggestion = null;
+let hairPhotoDistribution = null; // [{shape, pct}] 내림차순
+let pendingHairLandmarks = null; // 품질 게이트 주의 시 '그래도 분석하기' 대기
 
 function loadVisionFileset() {
   if (!visionFilesetPromise) {
@@ -1918,7 +2070,7 @@ function loadFaceLandmarker(delegate) {
       const { mod, vision } = await loadVisionFileset();
       return mod.FaceLandmarker.createFromOptions(vision, {
         baseOptions: { modelAssetPath: FACE_MODEL_URL, delegate },
-        runningMode: 'IMAGE', numFaces: 1,
+        runningMode: 'IMAGE', numFaces: 2, // 품질 게이트의 얼굴 개수 검사용
       });
     })();
     faceLandmarkerPromises[delegate].catch(() => { delete faceLandmarkerPromises[delegate]; });
@@ -1942,12 +2094,12 @@ async function detectFaceLandmarks(canvas) {
     try {
       const landmarker = await withTimeout(loadFaceLandmarker(delegate), 60000);
       const result = landmarker.detect(canvas);
-      const landmarks = result && result.faceLandmarks && result.faceLandmarks[0];
-      if (landmarks && landmarks.length) return landmarks;
+      const faces = (result && result.faceLandmarks) || [];
+      if (faces.length && faces[0] && faces[0].length) return faces;
     } catch (e) { lastError = e; }
   }
   if (lastError && lastError.message === 'timeout') throw lastError;
-  return null;
+  return [];
 }
 
 function hairPhotoStatus(msg) { $('hair-photo-status').textContent = msg; }
@@ -1996,48 +2148,83 @@ function surveyLabel(key, value) {
 
 function updateHairPhotoSummary() {
   const result = analyzeFacePoints(hairPhotoPoints, hairPhotoAspect);
-  if (!result) { hairPhotoSuggestion = null; return; }
+  if (!result) { hairPhotoSuggestion = null; hairPhotoDistribution = null; return; }
   hairPhotoSuggestion = result.suggestion;
+  hairPhotoDistribution = result.distribution;
   const r = result.ratios;
   const pct = (v) => `${Math.round(v * 100)}%`;
+  const top4 = result.distribution.slice(0, 4);
+  const gap = top4.length >= 2 ? top4[0].pct - top4[1].pct : 100;
+  const blendNote = top4.length >= 2 && gap <= 15
+    ? `1·2순위 차이가 15%p 이내라 설문에는 ${FACE_SHAPE_LABELS[top4[0].shape]}을 넣고, 추천 점수에는 ${FACE_SHAPE_LABELS[top4[1].shape]} 적합도를 절반 가중으로 섞습니다. 점 위치를 드래그하면 비율이 다시 계산됩니다.`
+    : '1·2순위 차이가 커서 설문과 추천 모두 1순위 얼굴형만 씁니다. 점 위치를 드래그하면 비율이 다시 계산됩니다.';
   $('hair-photo-summary').innerHTML = `
-    <p><strong>${esc(FACE_SHAPE_LABELS[result.suggestion.faceShape])}</strong>으로 추정됩니다.
-    얼굴 세로:가로 ${r.lengthWidth.toFixed(2)} · 상/중/하안부 ${pct(r.upperRatio)}/${pct(r.middleRatio)}/${pct(r.lowerRatio)}</p>
-    <p class="muted">측정값: 미간 ${r.glabellaRatio.toFixed(2)}(눈 너비 대비) · 눈썹-눈 거리 ${pct(r.browEyeGapRatio)}(얼굴 세로 대비) · 눈 간격 ${r.eyeGapRatio.toFixed(2)}(눈 너비 대비) · 이마/광대 ${pct(r.foreheadCheek)} · 턱/광대 ${pct(r.jawCheek)}</p>
+    <p><strong>얼굴형 추정</strong> <span class="muted">단일 판정 대신 가까운 얼굴형을 비율로 보여줍니다.</span></p>
+    <div class="face-dist">${top4.map((d, i) => `
+      <div class="face-dist-row">
+        <span class="face-dist-label">${esc(FACE_SHAPE_LABELS[d.shape])}</span>
+        <span class="face-dist-pct">${Math.round(d.pct)}%</span>
+      </div>
+      <div class="face-dist-bar"><div class="face-dist-fill rank-${i + 1}" style="width:${d.pct.toFixed(1)}%"></div></div>`).join('')}
+    </div>
+    <div class="face-evidence">
+      <div class="face-evidence-row"><span>세로 : 가로</span><strong>${r.lengthWidth.toFixed(2)}</strong></div>
+      <div class="face-evidence-row"><span>상 / 중 / 하안부</span><strong>${pct(r.upperRatio)} / ${pct(r.middleRatio)} / ${pct(r.lowerRatio)}</strong></div>
+      <div class="face-evidence-row"><span>턱 너비 ÷ 광대 너비</span><strong>${r.jawCheek.toFixed(2)}</strong></div>
+      <div class="face-evidence-row"><span>이마 너비 ÷ 광대 너비</span><strong>${r.foreheadCheek.toFixed(2)}</strong></div>
+    </div>
+    <p class="face-blend-note">${esc(blendNote)}</p>
+    <p class="muted">측정값: 미간 ${r.glabellaRatio.toFixed(2)}(눈 너비 대비) · 눈썹-눈 거리 ${pct(r.browEyeGapRatio)}(얼굴 세로 대비) · 눈 간격 ${r.eyeGapRatio.toFixed(2)}(눈 너비 대비)</p>
     <p class="muted">자동 입력 후보: ${Object.entries(result.suggestion)
       .map(([k, v]) => `${esc(HAIR_SURVEY.find((f) => f.key === k).label)} ${esc(surveyLabel(k, v))}`).join(' · ')}</p>
     <p class="muted">점이 어긋나면 드래그해서 고친 뒤 적용하세요. 이미 고른 설문 항목은 '빈 항목만 적용'에서 그대로 유지됩니다.</p>`;
   $('hair-photo-actions').hidden = false;
 }
 
-async function analyzeHairPhoto(file) {
-  hairPhotoStatus('사진을 불러오는 중…');
-  let bitmap;
+function canvasQualityStats(canvas) {
   try {
-    // Respect EXIF orientation: phone photos are often stored rotated, and
-    // a sideways canvas makes the detector find no face (no points drawn).
-    try { bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
-    catch { bitmap = await createImageBitmap(file); }
-  } catch { hairPhotoStatus('사진을 열 수 없습니다. 다른 사진을 골라주세요.'); return; }
-  const canvas = $('hair-photo-canvas');
-  const scale = Math.min(1, 960 / Math.max(bitmap.width, bitmap.height));
-  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  hairPhotoAspect = bitmap.width / bitmap.height;
-  bitmap.close();
-  $('hair-photo-stage').hidden = false;
-  $('hair-photo-points').innerHTML = '';
-  $('hair-photo-summary').innerHTML = '';
-  $('hair-photo-actions').hidden = true;
-  hairPhotoStatus('분석 모델을 불러오는 중… (처음 한 번만 약 14MB 다운로드)');
-  let landmarks;
-  try {
-    landmarks = await detectFaceLandmarks(canvas);
-  } catch {
-    hairPhotoStatus('분석 모델을 불러오지 못했습니다. 네트워크를 확인하고 사진을 다시 골라보거나, 아래 설문으로 직접 골라주세요.');
-    return;
-  }
+    const w = Math.min(320, canvas.width);
+    const h = Math.max(3, Math.round(canvas.height * (w / canvas.width)));
+    const off = document.createElement('canvas');
+    off.width = w; off.height = h;
+    const ctx = off.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(canvas, 0, 0, w, h);
+    return imageQualityStats(ctx.getImageData(0, 0, w, h).data, w, h);
+  } catch { return null; }
+}
+
+function renderHairPhotoQuality(quality) {
+  const box = $('hair-photo-quality');
+  const warnText = quality.warnings.length
+    ? `${quality.warnings.map((c) => c.label).join('·')} 항목이 기준에 못 미쳐 비율 측정이 틀어질 수 있습니다. ${quality.warnings[0].advice}.`
+    : '사진 상태가 기준을 모두 통과했습니다.';
+  box.innerHTML = `
+    <p><strong>사진 품질 검사</strong> <span class="muted">분석 전에 사진 상태를 먼저 검사합니다. 기기 안에서만 검사합니다.</span></p>
+    ${quality.checks.map((c) => `
+      <div class="quality-row">
+        <div class="quality-main"><strong>${esc(c.label)}</strong>
+          <div class="muted">${esc(c.valueText)}</div></div>
+        <span class="quality-chip ${c.ok ? 'pass' : 'warn'}">${c.ok ? '통과' : '주의'}</span>
+      </div>`).join('')}
+    <p class="quality-note ${quality.ok ? 'pass' : 'warn'}">${esc(warnText)}</p>
+    ${quality.ok ? '' : `<div class="btn-row">
+      <button id="hair-photo-retake" class="btn primary" type="button">다시 찍기 / 다른 사진</button>
+      <button id="hair-photo-proceed" class="btn ghost" type="button">그래도 분석하기</button>
+    </div>`}`;
+  box.hidden = false;
+  const retake = $('hair-photo-retake');
+  if (retake) retake.addEventListener('click', () => $('hair-photo-file').click());
+  const proceed = $('hair-photo-proceed');
+  if (proceed) proceed.addEventListener('click', () => {
+    const faces = pendingHairLandmarks;
+    pendingHairLandmarks = null;
+    box.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    proceedHairAnalysis(faces);
+  });
+}
+
+function proceedHairAnalysis(faces) {
+  const landmarks = faces && faces[0];
   if (!landmarks) {
     hairPhotoStatus('얼굴을 찾지 못했습니다. 이마가 다 보이게 정면으로 찍은 사진으로 다시 시도하거나, 아래 설문으로 직접 골라주세요.');
     return;
@@ -2059,6 +2246,66 @@ async function analyzeHairPhoto(file) {
   try { updateHairPhotoSummary(); } catch { /* points stay visible even if summary fails */ }
 }
 
+async function analyzeHairPhoto(file) {
+  hairPhotoStatus('사진을 불러오는 중…');
+  let bitmap;
+  try {
+    // Respect EXIF orientation: phone photos are often stored rotated, and
+    // a sideways canvas makes the detector find no face (no points drawn).
+    try { bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+    catch { bitmap = await createImageBitmap(file); }
+  } catch { hairPhotoStatus('사진을 열 수 없습니다. 다른 사진을 골라주세요.'); return; }
+  const canvas = $('hair-photo-canvas');
+  const scale = Math.min(1, 960 / Math.max(bitmap.width, bitmap.height));
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  hairPhotoAspect = bitmap.width / bitmap.height;
+  bitmap.close();
+  $('hair-photo-stage').hidden = false;
+  $('hair-photo-points').innerHTML = '';
+  $('hair-photo-summary').innerHTML = '';
+  $('hair-photo-quality').hidden = true;
+  $('hair-photo-quality').innerHTML = '';
+  $('hair-photo-actions').hidden = true;
+  pendingHairLandmarks = null;
+  hairPhotoDistribution = null;
+  const stats = canvasQualityStats(canvas);
+  hairPhotoStatus('사진 품질을 검사하는 중… (처음 한 번만 분석 모델 약 14MB 다운로드)');
+  let faces;
+  try {
+    faces = await detectFaceLandmarks(canvas);
+  } catch {
+    hairPhotoStatus('분석 모델을 불러오지 못했습니다. 네트워크를 확인하고 사진을 다시 골라보거나, 아래 설문으로 직접 골라주세요.');
+    return;
+  }
+  const first = faces[0];
+  let faceWidthRatio = null;
+  let tiltDeg = null;
+  if (first) {
+    const cheekL = first[234]; const cheekR = first[454];
+    const eyeL = first[33]; const eyeR = first[263];
+    if (cheekL && cheekR) faceWidthRatio = Math.abs(cheekR.x - cheekL.x);
+    if (eyeL && eyeR) {
+      tiltDeg = Math.atan2((eyeR.y - eyeL.y) * canvas.height,
+        (eyeR.x - eyeL.x) * canvas.width) * 180 / Math.PI;
+    }
+  }
+  const quality = assessPhotoQuality({
+    sharpness: stats ? stats.sharpness : null,
+    brightness: stats ? stats.brightness : null,
+    faceWidthRatio, tiltDeg, faceCount: faces.length,
+  });
+  renderHairPhotoQuality(quality);
+  if (quality.ok) {
+    proceedHairAnalysis(faces);
+  } else {
+    // 차단하지 않는다: 다시 찍기 / 그래도 분석하기 중 사용자가 고른다.
+    pendingHairLandmarks = faces;
+    hairPhotoStatus('사진 품질 검사에서 주의 항목이 있습니다. 다시 찍거나, 그대로 분석할 수 있습니다.');
+  }
+}
+
 $('hair-photo-file').addEventListener('change', (e) => {
   const file = e.target.files && e.target.files[0];
   e.target.value = '';
@@ -2077,6 +2324,18 @@ function applyHairPhotoSuggestion(overwriteAll) {
       appliedCount += 1;
     } else if (current !== value) {
       keptCount += 1;
+    }
+  }
+  // 얼굴형이 사진 1순위로 적용된 경우에만 2순위 혼합 정보를 함께 저장한다.
+  if (next.faceShape === hairPhotoSuggestion.faceShape
+    && hairPhotoDistribution && hairPhotoDistribution.length >= 2) {
+    const gap = hairPhotoDistribution[0].pct - hairPhotoDistribution[1].pct;
+    if (gap <= 15) {
+      next.faceShapeSecond = hairPhotoDistribution[1].shape;
+      next.faceShapeGap = gap;
+    } else {
+      delete next.faceShapeSecond;
+      delete next.faceShapeGap;
     }
   }
   hairProfile = normalizeHairProfile(next);
@@ -2252,7 +2511,7 @@ function renderAll() {
 renderAll();
 initSync();
 loadWeather();
-const APP_VERSION = 81;
+const APP_VERSION = 82;
 let swRegistration = null;
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').then((r) => { swRegistration = r; }).catch(() => {});

@@ -1655,12 +1655,12 @@ test('실루엣 v67 감사 7건: 블레이저 미드·백킹·이너 마스킹·
   assert.match(css, /\.outfit-silhouette \.sil-tote \{\s*transform: scale\(0\.80\); transform-origin: 86% 54%;/);
   assert.match(css, /\.sil-acc-scarf \{ left: 1\.5%; bottom: 0\.5%; width: 32%;/);
   assert.ok(!/\.sil-acc-scarf \{ left: -/.test(css));
-  // 버전 일치 v81 (푸터·자산 참조·캐시·APP_VERSION 동일 번호)
-  assert.match(html, /app-version">v81</);
-  assert.match(html, /styles\.css\?v=81/);
-  assert.match(sw, /wardrobe-v81/);
-  assert.match(app, /hair\.js\?v=81/);
-  assert.match(app, /const APP_VERSION = 81;/);
+  // 버전 일치 v82 (푸터·자산 참조·캐시·APP_VERSION 동일 번호)
+  assert.match(html, /app-version">v82</);
+  assert.match(html, /styles\.css\?v=82/);
+  assert.match(sw, /wardrobe-v82/);
+  assert.match(app, /hair\.js\?v=82/);
+  assert.match(app, /const APP_VERSION = 82;/);
   // 얼굴 사진 점 안 찍힘 회귀 방지: EXIF 방향, GPU 실패 시 CPU 재시도, 모델 캐시 교체
   assert.match(app, /imageOrientation: 'from-image'/);
   assert.match(app, /for \(const delegate of \['GPU', 'CPU'\]\)/);
@@ -1669,6 +1669,15 @@ test('실루엣 v67 감사 7건: 블레이저 미드·백킹·이너 마스킹·
   assert.match(html, /id="hair-glasses"/);
   assert.match(html, /id="hair-salon-tips"/);
   assert.match(app, /glassesRecommendation\(hairProfile, profile\)/);
+  // 헤어 보완 1~3 배선: 품질 게이트, 확률 분포, 바버 시트
+  assert.match(html, /id="hair-photo-quality"/);
+  assert.match(html, /id="hair-barber-sheet"/);
+  assert.match(app, /assessPhotoQuality/);
+  assert.match(app, /그래도 분석하기/);
+  assert.match(app, /face-dist-fill rank-/);
+  assert.match(app, /buildBarberSheetBlob/);
+  assert.match(app, /navigator\.canShare/);
+  assert.match(app, /numFaces: 2/);
 });
 
 test('김원중 규칙 1~16: 포인트 예산·격식·소재·경계·청청·소면적·브릿지', async () => {

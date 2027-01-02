@@ -551,6 +551,48 @@ button.outfit-item.excludable .name { display: block; }
 }
 .hair-point:active { cursor: grabbing; background: #e50914; }
 
+/* 사진 품질 게이트 + 얼굴형 확률 분포 (v82) */
+.hair-photo-quality { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.hair-photo-quality[hidden] { display: none; }
+.quality-row {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border);
+}
+.quality-main { min-width: 0; }
+.quality-main strong { font-size: 15px; }
+.quality-chip {
+  flex: none; font-size: 12px; font-weight: 800; padding: 4px 12px;
+  border-radius: 999px; border: 1px solid var(--olive-border);
+  background: var(--olive-tint); color: var(--olive);
+}
+.quality-chip.warn { background: #FBF0DA; border-color: #E3C98F; color: #8A5A00; }
+.quality-note { border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.6; }
+.quality-note.pass { background: var(--olive-tint); color: var(--olive); }
+.quality-note.warn { background: #FBF0DA; color: #7A5200; }
+.face-dist { margin: 10px 0 4px; }
+.face-dist-row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+}
+.face-dist-label { font-weight: 800; font-size: 15px; }
+.face-dist-pct { font-weight: 800; font-variant-numeric: tabular-nums; }
+.face-dist-bar {
+  height: 10px; border-radius: 999px; background: var(--surface-2);
+  overflow: hidden; margin: 5px 0 12px;
+}
+.face-dist-fill { height: 100%; border-radius: 999px; background: #C9BBA3; }
+.face-dist-fill.rank-1 { background: #E50914; }
+.face-dist-fill.rank-2 { background: var(--olive); }
+.face-evidence { border-top: 1px solid var(--border); padding-top: 10px; margin-top: 4px; }
+.face-evidence-row {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 12px; padding: 5px 0; font-size: 14px; color: var(--muted);
+}
+.face-evidence-row strong { color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.face-blend-note {
+  background: var(--olive-tint); color: var(--olive); border-radius: 12px;
+  padding: 12px 14px; font-size: 13px; line-height: 1.6;
+}
+
 /* 몽끄컬러랩 기반: 속성 순위·금속/패턴·워스트 */
 .monque-info { margin-top: 12px; }
 .monque-info p { margin: 6px 0; }

@@ -436,3 +436,77 @@ test('소이지 권고: 다운펌 재설계·머리통 대비 얼굴·강점 노
     assert.ok(HAIR_SURVEY.some((f) => f.key === key), key);
   }
 });
+
+test('헤어 보완 1: 사진 품질 게이트 판정', async () => {
+  const { assessPhotoQuality, imageQualityStats } = await import('../hair.js');
+  const good = assessPhotoQuality({
+    sharpness: 142, brightness: 160, faceWidthRatio: 0.6, tiltDeg: 3, faceCount: 1,
+  });
+  assert.equal(good.ok, true);
+  assert.equal(good.checks.length, 5);
+  const bad = assessPhotoQuality({
+    sharpness: 40, brightness: 96, faceWidthRatio: 0.34, tiltDeg: 18, faceCount: 2,
+  });
+  assert.equal(bad.ok, false);
+  assert.equal(bad.warnings.length, 5);
+  assert.match(bad.checks[1].valueText, /평균 밝기 96 \(기준 110~220\)/);
+  const noFace = assessPhotoQuality({
+    sharpness: 142, brightness: 160, faceWidthRatio: null, tiltDeg: null, faceCount: 0,
+  });
+  assert.equal(noFace.warnings.length, 3);
+  // 픽셀 통계: 단색은 흐림 지표 0, 체커보드는 큼
+  const flat = new Uint8ClampedArray(10 * 10 * 4).fill(200);
+  assert.equal(imageQualityStats(flat, 10, 10).sharpness, 0);
+  assert.equal(Math.round(imageQualityStats(flat, 10, 10).brightness), 200);
+  const chk = new Uint8ClampedArray(10 * 10 * 4);
+  for (let y = 0; y < 10; y += 1) for (let x = 0; x < 10; x += 1) {
+    const v = (x + y) % 2 ? 255 : 0;
+    const i = (y * 10 + x) * 4;
+    chk[i] = v; chk[i + 1] = v; chk[i + 2] = v; chk[i + 3] = 255;
+  }
+  assert.ok(imageQualityStats(chk, 10, 10).sharpness > 80);
+});
+
+test('헤어 보완 2: 얼굴형 확률 분포와 2순위 절반 혼합', async () => {
+  const { analyzeFacePoints, faceShapeDistribution } = await import('../hair.js');
+  const dist = faceShapeDistribution({ lengthWidth: 1.26, foreheadCheek: 0.88, jawCheek: 0.78 });
+  assert.equal(dist.length, 7);
+  assert.ok(Math.abs(dist.reduce((s, d) => s + d.pct, 0) - 100) < 0.01);
+  assert.ok(dist.every((d, i) => i === 0 || dist[i - 1].pct >= d.pct));
+  assert.equal(dist[0].shape, 'oval');
+  // analyzeFacePoints 분포 1순위가 설문 제안과 일치
+  const pts = {
+    foreheadTop: { x: 0.5, y: 0.05 }, templeL: { x: 0.245, y: 0.18 }, templeR: { x: 0.755, y: 0.18 },
+    cheekL: { x: 0.2, y: 0.45 }, cheekR: { x: 0.8, y: 0.45 },
+    jawL: { x: 0.28, y: 0.72 }, jawR: { x: 0.72, y: 0.72 }, chin: { x: 0.5, y: 0.85 },
+    browL: { x: 0.38, y: 0.3 }, browR: { x: 0.62, y: 0.3 },
+    browInnerL: { x: 0.455, y: 0.3 }, browInnerR: { x: 0.545, y: 0.3 },
+    eyeInnerL: { x: 0.44, y: 0.35 }, eyeOuterL: { x: 0.32, y: 0.35 },
+    eyeInnerR: { x: 0.56, y: 0.35 }, eyeOuterR: { x: 0.68, y: 0.35 },
+    noseTip: { x: 0.5, y: 0.52 }, noseBottom: { x: 0.5, y: 0.55 },
+    noseWingL: { x: 0.42, y: 0.54 }, noseWingR: { x: 0.58, y: 0.54 },
+    lipTop: { x: 0.5, y: 0.66 }, lipBottom: { x: 0.5, y: 0.72 },
+    mouthL: { x: 0.4, y: 0.69 }, mouthR: { x: 0.6, y: 0.69 },
+  };
+  const analyzed = analyzeFacePoints(pts);
+  assert.equal(analyzed.distribution[0].shape, analyzed.suggestion.faceShape);
+  // 2순위 혼합: 차이 15%p 이내만 유지, 그 외 제거
+  assert.deepEqual(
+    normalizeHairProfile({ faceShape: 'oval', faceShapeSecond: 'diamond', faceShapeGap: 3 }),
+    { faceShape: 'oval', faceShapeSecond: 'diamond', faceShapeGap: 3 });
+  assert.deepEqual(
+    normalizeHairProfile({ faceShape: 'oval', faceShapeSecond: 'diamond', faceShapeGap: 20 }),
+    { faceShape: 'oval' });
+  assert.deepEqual(
+    normalizeHairProfile({ faceShape: 'oval', faceShapeSecond: 'oval', faceShapeGap: 3 }),
+    { faceShape: 'oval' });
+  // 혼합 점수: 1순위 적합도만 쓸 때와 달라지고, 두 적합도 사이 값
+  const style = HAIR_STYLES.find((s) => s.faces.oval !== s.faces.diamond);
+  const only = scoreHairStyle(style, { faceShape: 'oval' }).score;
+  const secondOnly = scoreHairStyle(style, { faceShape: 'diamond' }).score;
+  const blended = scoreHairStyle(style,
+    { faceShape: 'oval', faceShapeSecond: 'diamond', faceShapeGap: 3 }).score;
+  assert.ok(blended !== only);
+  assert.ok(blended >= Math.min(only, secondOnly) && blended <= Math.max(only, secondOnly),
+    `${only} ${blended} ${secondOnly}`);
+});

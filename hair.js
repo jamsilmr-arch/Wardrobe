@@ -147,6 +147,16 @@ export function normalizeHairProfile(p) {
     for (const key of SURVEY_KEYS) {
       if (VALID_VALUES.get(key).has(p[key])) out[key] = p[key];
     }
+    // 사진 분석 얼굴형 분포의 2순위 (설문 항목 아님). 1·2순위 차이 15%p
+    // 이내일 때만 추천 점수에 2순위 적합도를 절반 가중으로 섞는다.
+    if (VALID_VALUES.get('faceShape').has(p.faceShapeSecond)
+      && p.faceShapeSecond !== 'unknown'
+      && p.faceShapeSecond !== out.faceShape
+      && Number.isFinite(p.faceShapeGap)
+      && p.faceShapeGap >= 0 && p.faceShapeGap <= 15) {
+      out.faceShapeSecond = p.faceShapeSecond;
+      out.faceShapeGap = Math.round(p.faceShapeGap * 10) / 10;
+    }
   }
   return out;
 }
@@ -298,11 +308,18 @@ export function scoreHairStyle(style, profile, appProfile = {}) {
   const foreheadExposed = style.fringe === 'none';
   const tightSides = style.sideVolume === 0 && style.length === 'short';
 
-  // 얼굴형 (가장 큰 비중)
+  // 얼굴형 (가장 큰 비중). 사진 분포 1·2순위 차이가 15%p 이내면
+  // 2순위 적합도를 절반 가중으로 섞는다: (1순위 + 0.5×2순위) / 1.5
   if (p.faceShape && p.faceShape !== 'unknown') {
     const aff = style.faces[p.faceShape] ?? 0;
     const label = FACE_SHAPE_LABELS[p.faceShape];
-    if (aff > 0) add(aff * 10, `${label} 얼굴에 잘 맞는 스타일`);
+    if (p.faceShapeSecond) {
+      const aff2 = style.faces[p.faceShapeSecond] ?? 0;
+      const blended = (aff + 0.5 * aff2) / 1.5;
+      const label2 = FACE_SHAPE_LABELS[p.faceShapeSecond];
+      if (blended > 0) add(blended * 10, `${label}·${label2} 경계 얼굴에 잘 맞는 스타일`);
+      else if (blended < 0) add(blended * 10, `${label}·${label2} 경계 얼굴의 단점을 강조할 수 있음`);
+    } else if (aff > 0) add(aff * 10, `${label} 얼굴에 잘 맞는 스타일`);
     else if (aff < 0) add(aff * 10, `${label} 얼굴의 단점을 강조할 수 있음`);
   }
   // 이마 넓이
@@ -971,6 +988,118 @@ export const FACE_KEY_POINTS = [
 
 const pick3 = (v, low, high, labels) => (v < low ? labels[0] : v > high ? labels[2] : labels[1]);
 
+/* 얼굴형 확률 분포: 측정 비율(세로:가로, 이마÷광대, 턱÷광대)이 각 얼굴형
+ * 원형 비율에 얼마나 가까운지를 거리로 재고 소프트맥스로 비율화한다.
+ * 원형값·가중치는 임의로 정한 보수적 기본값이다. 단일 판정 대신 상위
+ * 얼굴형들을 비율로 보여주고, 설문에는 1순위만 넣는다. */
+const FACE_SHAPE_PROTOTYPES = {
+  oval: [1.32, 0.88, 0.78],
+  round: [1.12, 0.90, 0.82],
+  long: [1.55, 0.86, 0.76],
+  square: [1.22, 0.92, 0.93],
+  heart: [1.28, 0.97, 0.66],
+  diamond: [1.32, 0.78, 0.70],
+  peanut: [1.30, 0.76, 0.86],
+};
+export function faceShapeDistribution(ratios) {
+  if (!ratios) return [];
+  const v = [ratios.lengthWidth, ratios.foreheadCheek, ratios.jawCheek];
+  if (!v.every(Number.isFinite)) return [];
+  const scale = [0.11, 0.12, 0.12];
+  const scored = Object.entries(FACE_SHAPE_PROTOTYPES).map(([shape, proto]) => {
+    const d2 = proto.reduce((sum, pv, i) => sum + ((v[i] - pv) / scale[i]) ** 2, 0);
+    return { shape, weight: Math.exp(-d2 / 2) };
+  });
+  const total = scored.reduce((sum, s) => sum + s.weight, 0) || 1;
+  return scored
+    .map((s) => ({ shape: s.shape, pct: (s.weight / total) * 100 }))
+    .sort((a, b) => b.pct - a.pct);
+}
+
+/* 사진 품질 게이트 (순수 로직): 픽셀 통계와 검출 결과로 항목별 통과/주의를
+ * 판정한다. 기준값은 임의로 정한 보수적 기본값이며, 주의가 있어도 분석을
+ * 차단하지 않는다 (다시 찍기 / 그래도 분석하기 선택). */
+export const PHOTO_QUALITY_THRESHOLDS = {
+  sharpnessMin: 80, brightnessMin: 110, brightnessMax: 220,
+  faceWidthMin: 0.45, tiltMaxDeg: 10,
+};
+// RGBA 픽셀 배열에서 평균 밝기(0~255)와 흐림 지표(라플라시안 분산/5)를 잰다.
+export function imageQualityStats(data, width, height) {
+  if (!data || !(width > 2) || !(height > 2)) return null;
+  const gray = new Float32Array(width * height);
+  let sum = 0;
+  for (let i = 0; i < width * height; i += 1) {
+    const g = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+    gray[i] = g;
+    sum += g;
+  }
+  let lapSum = 0;
+  let lapSqSum = 0;
+  let n = 0;
+  for (let y = 1; y < height - 1; y += 1) {
+    for (let x = 1; x < width - 1; x += 1) {
+      const i = y * width + x;
+      const lap = 4 * gray[i] - gray[i - 1] - gray[i + 1] - gray[i - width] - gray[i + width];
+      lapSum += lap;
+      lapSqSum += lap * lap;
+      n += 1;
+    }
+  }
+  const variance = n ? lapSqSum / n - (lapSum / n) ** 2 : 0;
+  return {
+    brightness: sum / (width * height),
+    sharpness: Math.max(0, variance) / 5,
+  };
+}
+export function assessPhotoQuality({ sharpness, brightness, faceWidthRatio, tiltDeg, faceCount } = {}) {
+  const t = PHOTO_QUALITY_THRESHOLDS;
+  const checks = [];
+  checks.push({
+    id: 'sharpness', label: '선명도',
+    ok: Number.isFinite(sharpness) && sharpness >= t.sharpnessMin,
+    valueText: Number.isFinite(sharpness)
+      ? `흐림 지표 ${Math.round(sharpness)} (기준 ${t.sharpnessMin} 이상)` : '측정 불가',
+    advice: '흔들리지 않게 다시 찍어주세요',
+  });
+  const brightOk = Number.isFinite(brightness)
+    && brightness >= t.brightnessMin && brightness <= t.brightnessMax;
+  checks.push({
+    id: 'brightness', label: '조명', ok: brightOk,
+    valueText: Number.isFinite(brightness)
+      ? `평균 밝기 ${Math.round(brightness)} (기준 ${t.brightnessMin}~${t.brightnessMax})`
+        + (brightness < t.brightnessMin ? ' · 조금 어둡습니다'
+          : brightness > t.brightnessMax ? ' · 너무 밝습니다' : '')
+      : '측정 불가',
+    advice: '밝은 곳에서 얼굴에 빛이 고르게 닿게 찍어주세요',
+  });
+  checks.push({
+    id: 'faceSize', label: '얼굴 크기',
+    ok: Number.isFinite(faceWidthRatio) && faceWidthRatio >= t.faceWidthMin,
+    valueText: Number.isFinite(faceWidthRatio)
+      ? `화면 너비의 ${Math.round(faceWidthRatio * 100)}% (기준 ${Math.round(t.faceWidthMin * 100)}% 이상)`
+        + (faceWidthRatio < t.faceWidthMin ? ' · 더 가까이' : '')
+      : '얼굴을 찾지 못해 측정 불가',
+    advice: '얼굴이 화면 절반쯤 차게 가까이서 찍어주세요',
+  });
+  checks.push({
+    id: 'tilt', label: '고개 각도',
+    ok: Number.isFinite(tiltDeg) && Math.abs(tiltDeg) <= t.tiltMaxDeg,
+    valueText: Number.isFinite(tiltDeg)
+      ? `좌우 기울기 ${Math.round(Math.abs(tiltDeg))}° (기준 ${t.tiltMaxDeg}° 이내)`
+      : '얼굴을 찾지 못해 측정 불가',
+    advice: '고개를 수평으로 세우고 정면을 봐주세요',
+  });
+  checks.push({
+    id: 'faceCount', label: '얼굴 개수',
+    ok: faceCount === 1,
+    valueText: faceCount === 1 ? '1명 검출'
+      : faceCount > 1 ? `${faceCount}명 검출 · 한 명만 나오게` : '얼굴을 찾지 못했습니다',
+    advice: '이마가 다 보이게 한 명만 정면으로 찍어주세요',
+  });
+  const warnings = checks.filter((c) => !c.ok);
+  return { checks, warnings, ok: warnings.length === 0 };
+}
+
 export function analyzeFacePoints(points, aspect = 1) {
   const P = {};
   for (const { id } of FACE_KEY_POINTS) {
@@ -1019,15 +1148,9 @@ export function analyzeFacePoints(points, aspect = 1) {
     asymmetryRatio,
   };
 
-  let faceShape;
-  // 땅콩형: 관자 꺼짐(foreheadCheek 낮음) + 광대·턱 너비 비슷
-  if (ratios.foreheadCheek <= 0.8 && ratios.jawCheek >= 0.8 && ratios.lengthWidth < 1.45) faceShape = 'peanut';
-  else if (ratios.lengthWidth >= 1.45) faceShape = 'long';
-  else if (ratios.jawCheek >= 0.88 && ratios.foreheadCheek >= 0.85 && ratios.lengthWidth < 1.3) faceShape = 'square';
-  else if (ratios.foreheadCheek >= 0.92 && ratios.jawCheek <= 0.72) faceShape = 'heart';
-  else if (ratios.lengthWidth <= 1.18) faceShape = 'round';
-  else if (ratios.foreheadCheek <= 0.82 && ratios.jawCheek <= 0.78) faceShape = 'diamond';
-  else faceShape = 'oval';
+  // 얼굴형은 단일 판정 대신 분포로 계산하고, 설문에는 1순위만 넣는다.
+  const distribution = faceShapeDistribution(ratios);
+  const faceShape = distribution[0] ? distribution[0].shape : 'oval';
 
   const suggestion = {
     faceShape,
@@ -1049,5 +1172,5 @@ export function analyzeFacePoints(points, aspect = 1) {
     featureScale: pick3(ratios.eyeWidthRatio + ratios.noseWidthRatio + ratios.lipRatio,
       0.42, 0.55, ['small', 'normal', 'large']),
   };
-  return { ratios, suggestion };
+  return { ratios, suggestion, distribution };
 }

@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon.svg">
-<link rel="stylesheet" href="styles.css?v=81">
+<link rel="stylesheet" href="styles.css?v=82">
 </head>
 <body>
 <main id="main">
@@ -263,6 +263,7 @@
         <div id="hair-photo-points"></div>
       </div>
       <p id="hair-photo-status" class="muted" role="status"></p>
+      <div id="hair-photo-quality" class="hair-photo-quality" hidden></div>
       <div id="hair-photo-summary"></div>
       <div class="btn-row" id="hair-photo-actions" hidden>
         <button id="hair-photo-apply" class="btn primary" type="button">빈 항목만 설문에 적용</button>
@@ -283,8 +284,9 @@
       <p id="hair-salon-text" class="hair-salon-text"></p>
       <div class="btn-row">
         <button id="hair-salon-copy" class="btn primary" type="button">주문 문장 복사</button>
+        <button id="hair-barber-sheet" class="btn ghost" type="button">바버 시트 저장/공유</button>
       </div>
-      <p class="muted">추천 카드에서 스타일을 누르면 그 스타일 기준으로 문장이 바뀝니다.</p>
+      <p class="muted">추천 카드에서 스타일을 누르면 그 스타일 기준으로 문장이 바뀝니다. 바버 시트는 스타일 이미지와 주문 문장을 PNG 한 장으로 저장·공유하며, 사진 원본은 포함하지 않습니다.</p>
     </div>
     <h2 class="section-title">염색 색상 추천</h2>
     <div class="card"><div id="hair-dye"></div></div>
@@ -312,7 +314,7 @@
   </section>
   <footer class="app-footer">
     <img class="jhp-logo-img footer-logo" src="icons/logo.svg" alt="" aria-hidden="true">
-    <p class="app-version">v81</p>
+    <p class="app-version">v82</p>
   </footer>
 </main>
 
@@ -344,6 +346,6 @@
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
-<script type="module" src="app.js?v=81"></script>
+<script type="module" src="app.js?v=82"></script>
 </body>
 </html>
