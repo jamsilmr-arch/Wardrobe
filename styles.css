@@ -956,3 +956,53 @@ button.outfit-item.excludable.locked {
 .weekly-save { color: #e50914; font-weight: 800; }
 .weekly-save:disabled { color: var(--muted); cursor: default; }
 .weekly-reroll { color: var(--muted); font-weight: 600; }
+
+/* ---------- 진입 장벽 완화 (v83) ---------- */
+/* 접기 행: 퍼스널컬러 메뉴와 같은 레드 포인트 바 + 올리브 셰브론 원형 */
+.entry-fold { margin: 0 0 12px; }
+.entry-fold-summary {
+  display: flex; align-items: center; gap: 12px; min-height: 64px;
+  padding: 10px 16px; cursor: pointer; list-style: none;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-left: 4px solid #e50914; border-radius: 12px;
+}
+.entry-fold-summary::-webkit-details-marker { display: none; }
+.entry-fold-head-text { flex: 1; min-width: 0; }
+.entry-fold-title { display: block; font-size: 17px; font-weight: 700; line-height: 1.3; }
+.entry-fold-sub {
+  display: block; margin-top: 2px; font-size: 12.5px; color: var(--muted); line-height: 1.35;
+}
+.entry-fold-chevron {
+  flex: none; width: 36px; height: 36px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--olive-tint); border: 1px solid var(--olive-border); color: var(--olive);
+  font-size: 24px; font-weight: 700; line-height: 1;
+  transition: transform 0.2s ease;
+}
+.entry-fold[open] .entry-fold-chevron { transform: rotate(90deg); }
+.entry-fold > .card { margin-top: 12px; }
+.entry-fold > .card:last-child { margin-bottom: 0; }
+.type-fold, .second-type-fold { margin-bottom: 10px; }
+/* 홈 타입 미선택 한 줄 안내 */
+.home-type-notice {
+  margin: 10px 0 0; padding: 12px 14px;
+  background: var(--olive-tint); border: 1px solid var(--olive-border);
+  border-radius: 12px; font-weight: 600; line-height: 1.5;
+}
+/* 뷰티 기본 루틴 예시 */
+.beauty-basic-head { font-weight: 800; color: var(--olive); margin-top: 0; }
+.beauty-basic-list { list-style: none; margin: 0 0 8px; padding: 0; }
+.beauty-basic-list li {
+  display: flex; align-items: center; gap: 10px; padding: 7px 0;
+}
+.beauty-basic-num {
+  flex: none; width: 28px; height: 28px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--olive); color: #fff; font-weight: 800; font-size: 14px;
+}
+.beauty-basic-list strong { min-width: 52px; }
+/* 시술 카드: 이런 분께 먼저 */
+.beauty-for-whom-label { margin: 0; font-weight: 800; color: var(--olive); font-size: 13px; }
+.beauty-for-whom { margin: 4px 0 6px; font-size: 17px; font-weight: 800; line-height: 1.4; }
+.beauty-what { margin: 0 0 10px; line-height: 1.5; }
+.beauty-card-divider { border: none; border-top: 1px solid var(--border); margin: 0 0 12px; }

@@ -103,7 +103,7 @@ export const HAIR_SURVEY = [
   { key: 'vibe', label: '원하는 분위기', hint: '주고 싶은 인상', options: [
     ['neat', '단정'], ['soft', '부드러운'], ['chic', '시크'], ['lively', '발랄'], ['unknown', '상관없음'],
   ] },
-  { key: 'careLevel', label: '관리 난이도 허용', hint: '아침 손질에 쓸 수 있는 시간과 의지', options: [
+  { key: 'careLevel', label: '아침 손질 시간', hint: '아침 손질에 쓸 수 있는 시간과 의지', options: [
     ['low', '간편하게'], ['medium', '보통'], ['high', '손질 가능'], ['unknown', '상관없음'],
   ] },
   { key: 'purpose', label: '주된 목적', hint: '면접이 가까우면 면접 선택', options: [

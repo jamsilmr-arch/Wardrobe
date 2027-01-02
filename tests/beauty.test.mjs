@@ -206,7 +206,7 @@ test('기피 성분·날씨 가중치 극단값', () => {
   assert.deepEqual(p.avoidIngredients, ['vitamin-c']);
   const appJs = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   assert.ok(appJs.includes("querySelectorAll('.beauty-avoid')"));
-  assert.ok(appJs.includes('성분 충돌 분리'));
+  assert.ok(appJs.includes('같이 바르면 자극될 수 있어 아침·저녁으로 나눴어요'));
   assert.ok(appJs.includes('아침 루틴') && appJs.includes('저녁 루틴'));
 });
 
@@ -238,8 +238,8 @@ test('기본 단계 관리성향 면제, 트리트먼트만 가점/감점', () =
       scoreProduct(byId[id], { ...prof, careStyle }, app, { humidity: 41, temp: -9 }));
     assert.equal(new Set(scores.map((s) => s.score)).size, 1, id);
     for (const s of scores) {
-      assert.ok(!s.reasons.some((r) => r.includes('관리 성향')), id);
-      assert.ok(!s.warnings.some((r) => r.includes('관리 성향')), id);
+      assert.ok(!s.reasons.some((r) => r.includes('단계 수')), id);
+      assert.ok(!s.warnings.some((r) => r.includes('단계 수')), id);
     }
   }
   // 캡처 조건 재현: 44/68/58/39 -> 49/73/63/44 (세럼 79 유지)

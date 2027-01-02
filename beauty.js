@@ -17,33 +17,37 @@ export const BEAUTY_CONCERNS = [
 ];
 export const CONCERN_LABELS = Object.fromEntries(BEAUTY_CONCERNS);
 
+/* 진입 장벽 완화 (v83): 저장 값(key·option value)은 그대로 두고
+ * 라벨·힌트만 쉬운 말로 바꿨다. 기존 저장 데이터 호환 유지. */
 export const BEAUTY_SURVEY = [
-  { key: 'skinType', label: '피부 타입', options: [
-    ['dry', '건성'], ['oily', '지성'], ['combo', '복합성'],
-    ['sensitive', '민감성'], ['normal', '중성'], ['unknown', '모르겠음'],
+  { key: 'skinType', label: '피부 타입', hint: '세안 후 당기면 건성, 번들거리면 지성', options: [
+    ['dry', '건성 (당김)'], ['oily', '지성 (번들거림)'], ['combo', 'T존만 번들거림'],
+    ['sensitive', '민감성 (쉽게 붉어짐)'], ['normal', '특별한 고민 없음'], ['unknown', '모르겠음'],
   ] },
-  { key: 'budget', label: '투자 성향', options: [
-    ['low', '적게'], ['mid', '보통'], ['high', '넉넉히'], ['unknown', '모르겠음'],
+  { key: 'budget', label: '예산', hint: '한 달 스킨케어·관리에 쓸 금액 예시', options: [
+    ['low', '적게 · 월 5만원 이하'], ['mid', '보통 · 월 5~15만원'],
+    ['high', '넉넉히 · 월 15만원 이상'], ['unknown', '모르겠음'],
   ] },
-  { key: 'downtime', label: '다운타임 허용', options: [
+  { key: 'downtime', label: '회복 기간', hint: '시술 후 붉음·각질이 가라앉을 때까지 쉴 수 있는 기간', options: [
     ['none', '당일 일상 가능해야 함'], ['short', '며칠은 가능'],
     ['long', '일주일도 가능'], ['unknown', '모르겠음'],
   ] },
-  { key: 'careStyle', label: '관리 성향', options: [
-    ['minimal', '최소 단계만'], ['steady', '꾸준히 관리'],
-    ['intensive', '적극적으로'], ['unknown', '모르겠음'],
+  { key: 'careStyle', label: '스킨케어 단계 수', hint: '매일 바를 수 있는 단계 수', options: [
+    ['minimal', '최소만 (2~3단계)'], ['steady', '보통 (4~5단계)'],
+    ['intensive', '꼼꼼히 (6단계 이상)'], ['unknown', '모르겠음'],
   ] },
 ];
 
+/* 성분명은 기능 먼저, 성분명은 괄호로 (v83). 저장 값은 그대로. */
 export const BEAUTY_AVOID_INGREDIENTS = [
-  ['vitamin-c', '비타민C'],
-  ['exfoliating-acid', 'AHA·BHA 각질제거산'],
-  ['niacinamide', '나이아신아마이드'],
-  ['retinoid', '레티놀류'],
-  ['centella-panthenol', '병풀·판테놀'],
-  ['snail', '달팽이 점액'],
-  ['ferment', '발효물'],
-  ['urea', '우레아'],
+  ['vitamin-c', '미백 성분 (비타민C)'],
+  ['exfoliating-acid', '각질 제거 성분 (AHA·BHA)'],
+  ['niacinamide', '미백·피지 성분 (나이아신아마이드)'],
+  ['retinoid', '주름·탄력 성분 (레티놀류)'],
+  ['centella-panthenol', '진정 성분 (병풀·판테놀)'],
+  ['snail', '보습·재생 성분 (달팽이 점액)'],
+  ['ferment', '발효 성분 (발효물)'],
+  ['urea', '보습 성분 (우레아)'],
 ];
 export const AVOID_INGREDIENT_LABELS = Object.fromEntries(BEAUTY_AVOID_INGREDIENTS);
 
@@ -76,7 +80,7 @@ export function beautyAnsweredCount(profile) {
 
 /* 시술 카탈로그. concerns: 고민별 적합도 0~3.
  * downtime: 0 당일 일상 / 1 며칠 / 2 일주일 안팎.
- * tier: 투자 성향 단계 1~3 (가격 아님, 상대 단계).
+ * tier: 예산 단계 1~3 (가격 아님, 상대 단계).
  * intensity: 관리 강도 1 가벼움 ~ 3 적극적.
  * skin: 잘 맞는 피부 타입, avoidSkin: 주의할 피부 타입. */
 const P = (id, name, o) => ({ id, name, skin: [], avoidSkin: [], ...o });
@@ -85,90 +89,105 @@ export const PROCEDURES = [
   P('skin-botox', '스킨보톡스', {
     concerns: { pores: 3, wrinkles: 2, sebum: 3, elasticity: 1 },
     downtime: 0, tier: 2, intensity: 2, skin: ['oily', 'combo'],
+    forWhom: '모공이 넓어 보이고 피지가 많아 피부결이 거칠게 느껴질 때',
     effect: '모공·피지·잔주름을 얕게 눌러 피부결을 매끈하게',
     cycle: '3~4개월 간격', caution: '표정이 어색해질 수 있어 용량·부위는 상담에서 조절',
   }),
   P('skin-booster', '스킨부스터 (리쥬란류)', {
     concerns: { dryness: 3, elasticity: 2, wrinkles: 2, dullness: 2, redness: 1, scar: 1 },
     downtime: 1, tier: 3, intensity: 2, skin: ['dry', 'sensitive', 'normal'],
+    forWhom: '건조하고 피부결이 거칠게 느껴질 때',
     effect: '피부 속 수분·재생을 도와 건조함과 결을 개선',
-    cycle: '초기 3~4주 간격 3회 후 유지', caution: '주사 자국·엠보가 며칠 갈 수 있음',
+    cycle: '초기 3~4주 간격 3회 후 유지', caution: '주사 자국·주사 자국 돌기가 며칠 갈 수 있음',
   }),
   P('laser-toning', '레이저 토닝', {
     concerns: { pigment: 3, scar: 2, dullness: 2, redness: 1 },
     downtime: 0, tier: 2, intensity: 1,
+    forWhom: '색소·기미·자국이 신경 쓰이고 톤이 고르지 않을 때',
     effect: '색소·자국을 조금씩 옅게 해 톤을 균일하게',
     cycle: '1~2주 간격 반복', caution: '기미는 자극에 오히려 진해질 수 있어 강도 조절이 중요',
   }),
   P('pico-laser', '피코 레이저', {
     concerns: { pigment: 3, scar: 3, pores: 2, dullness: 2 },
     downtime: 1, tier: 3, intensity: 2,
+    forWhom: '색소·흉터 자국이 또렷하게 남아 있을 때',
     effect: '색소·흉터를 짧은 펄스로 쪼개 개선',
     cycle: '4주 간격', caution: '시술 후 자외선 차단을 철저히 해야 색소 침착을 막음',
   }),
   P('ipl', 'IPL (광치료)', {
     concerns: { redness: 3, pigment: 2, dullness: 2 },
     downtime: 0, tier: 2, intensity: 1, avoidSkin: ['sensitive'],
+    forWhom: '홍조와 잡티가 함께 신경 쓰일 때',
     effect: '홍조·잡티·혈관을 빛으로 정리해 톤을 맑게',
     cycle: '3~4주 간격', caution: '태닝된 피부·민감 피부는 화상 위험이 있어 상담 필수',
   }),
   P('fractional', '프락셔널 레이저', {
     concerns: { scar: 3, pores: 3, wrinkles: 2, elasticity: 1 },
     downtime: 2, tier: 3, intensity: 3, avoidSkin: ['sensitive'],
+    forWhom: '흉터·모공이 깊게 남아 있을 때',
     effect: '흉터·모공을 피부 재생으로 메우는 강한 시술',
     cycle: '4~6주 간격', caution: '딱지·붉음이 일주일 안팎, 색소 침착 주의',
   }),
   P('rf-microneedle', 'RF 마이크로니들 (포텐자류)', {
     concerns: { scar: 3, pores: 3, elasticity: 2, redness: 1 },
     downtime: 1, tier: 3, intensity: 3,
+    forWhom: '흉터·모공과 탄력 저하가 함께 신경 쓰일 때',
     effect: '미세 바늘+고주파로 흉터·모공·탄력을 함께',
     cycle: '4주 간격', caution: '여드름이 활발할 때는 염증이 번질 수 있어 시기 조절',
   }),
   P('aqua-peel', '아쿠아필·물광 관리', {
     concerns: { sebum: 3, acne: 2, pores: 2, dullness: 2, dryness: 1 },
     downtime: 0, tier: 1, intensity: 1, skin: ['oily', 'combo'],
+    forWhom: '피지·각질이 쌓여 칙칙하고 번들거릴 때',
     effect: '각질·피지를 정리하고 수분을 채우는 가벼운 관리',
     cycle: '2~4주 간격', caution: '효과가 짧아 유지 관리 개념으로 접근',
   }),
   P('chemical-peel', '필링 (AHA·PHA)', {
     concerns: { dullness: 3, acne: 2, scar: 2, sebum: 2, pigment: 1 },
     downtime: 1, tier: 1, intensity: 1, avoidSkin: ['sensitive'],
+    forWhom: '칙칙함과 트러블 자국이 신경 쓰일 때',
     effect: '각질을 녹여 칙칙함·트러블 자국을 정리',
     cycle: '2~4주 간격', caution: '시술 직후 건조·따가움, 보습과 자외선 차단 병행',
   }),
   P('botox', '보톡스 (주름)', {
     concerns: { wrinkles: 3 },
     downtime: 0, tier: 2, intensity: 2,
+    forWhom: '이마·미간·눈가 표정 주름이 신경 쓰일 때',
     effect: '이마·미간·눈가 표정 주름을 눌러 예방·완화',
     cycle: '4~6개월 간격', caution: '눈썹 처짐·표정 어색함 가능, 부위·용량은 상담에서',
   }),
   P('ultrasound-lift', '초음파 리프팅 (슈링크류)', {
     concerns: { elasticity: 3, wrinkles: 1 },
     downtime: 0, tier: 3, intensity: 2,
+    forWhom: '얼굴 라인이 처져 보일 때',
     effect: '깊은 층을 자극해 처진 라인을 조이는 리프팅',
     cycle: '6~12개월 간격', caution: '볼살이 적으면 꺼져 보일 수 있어 얼굴형 확인 필요',
   }),
   P('rf-lift', '고주파 리프팅 (인모드류)', {
     concerns: { elasticity: 3, wrinkles: 2, dryness: 1 },
     downtime: 0, tier: 3, intensity: 2, skin: ['dry', 'normal'],
+    forWhom: '탄력이 떨어지고 건조하게 느껴질 때',
     effect: '열 자극으로 콜라겐을 늘려 탄력·결을 개선',
     cycle: '초기 2~4주 간격 후 유지', caution: '멍·붉음이 며칠 갈 수 있음',
   }),
   P('brow-tattoo', '눈썹 문신 (반영구)', {
     concerns: { brows: 3 },
     downtime: 1, tier: 2, intensity: 1,
+    forWhom: '눈썹 숱이 적어 인상이 흐릿해 보일 때',
     effect: '숱이 적은 눈썹을 결 방향으로 채워 인상 정리',
     cycle: '1~2년 유지, 리터치 포함', caution: '색이 변하거나 모양이 고정되니 디자인 상담을 충분히',
   }),
   P('acne-care', '여드름 압출·진정 관리', {
     concerns: { acne: 3, sebum: 2, redness: 1 },
     downtime: 1, tier: 1, intensity: 1, skin: ['oily', 'combo'],
+    forWhom: '여드름이 자주 올라오고 자국으로 남을 때',
     effect: '활성 여드름을 정리해 흉터로 번지는 것을 줄임',
     cycle: '1~2주 간격', caution: '염증이 심하면 시술보다 진료가 먼저일 수 있음',
   }),
   P('led-care', 'LED·진정 관리', {
     concerns: { redness: 2, acne: 2, dryness: 1 },
     downtime: 0, tier: 1, intensity: 1, skin: ['sensitive'],
+    forWhom: '붉음·트러블을 자극 없이 가라앉히고 싶을 때',
     effect: '자극 없이 붉음·트러블을 가라앉히는 보조 관리',
     cycle: '주 1~2회', caution: '단독 효과는 약해 다른 관리와 병행하는 쪽이 현실적',
   }),
@@ -201,7 +220,7 @@ export const SKINCARE_PRODUCTS = [
     concerns: { redness: 3, acne: 2 }, skin: ['sensitive', 'combo', 'oily'], tier: 1, intensity: 1,
   }),
   PR('torriden-divein', '토리든', '다이브인 저분자 히알루론산 토너', '토너', {
-    ingredient: '5중 히알루론산', feature: '속건조를 채우는 수분 토너, 레이어링하기 좋음',
+    ingredient: '5중 히알루론산', feature: '속건조를 채우는 수분 토너, 겹쳐 바르기 좋음',
     concerns: { dryness: 3 }, skin: ['dry', 'combo', 'normal'], tier: 1, intensity: 1,
   }),
   PR('cosrx-snail', '코스알엑스', '어드밴스드 스네일 96 에센스', '세럼', {
@@ -229,7 +248,7 @@ export const SKINCARE_PRODUCTS = [
     concerns: { redness: 2, scar: 2, acne: 1 }, skin: ['sensitive', 'combo'], tier: 1, intensity: 2,
   }),
   PR('laroche-cicaplast', '라로슈포제', '시카플라스트 밤 B5+', '보습', {
-    ingredient: '판테놀·마데카소사이드', feature: '장벽이 무너졌을 때 바르는 회복 크림의 대명사',
+    ingredient: '판테놀·마데카소사이드', feature: '피부 보호막이 약해졌을 때 바르는 회복 크림의 대명사',
     concerns: { dryness: 3, redness: 3 }, skin: ['dry', 'sensitive'], tier: 2, intensity: 1,
   }),
   PR('drg-red', '닥터지', '레드 블레미쉬 클리어 수딩 크림', '보습', {
@@ -237,7 +256,7 @@ export const SKINCARE_PRODUCTS = [
     concerns: { acne: 2, redness: 2, sebum: 1 }, skin: ['oily', 'combo', 'sensitive'], tier: 1, intensity: 1,
   }),
   PR('physiogel-dmt', '피지오겔', 'DMT 페이셜 크림', '보습', {
-    ingredient: '바이오미믹 세라마이드', feature: '건성·민감성 장벽 보습의 기본템',
+    ingredient: '바이오미믹 세라마이드', feature: '건성·민감성 피부 보호막 보습의 기본템',
     concerns: { dryness: 3, redness: 1 }, skin: ['dry', 'sensitive'], tier: 2, intensity: 1,
   }),
   PR('kiehls-ultra', '키엘', '울트라 페이셜 크림', '보습', {
@@ -253,7 +272,7 @@ export const SKINCARE_PRODUCTS = [
     concerns: { dryness: 2, dullness: 1 }, skin: ['combo', 'normal', 'oily'], tier: 1, intensity: 1,
   }),
   PR('manyo-bifida', '마녀공장', '비피다 바이옴 콤플렉스 앰플', '세럼', {
-    ingredient: '비피다 발효물', feature: '탄력·결·장벽을 노리는 발효 앰플',
+    ingredient: '비피다 발효물', feature: '탄력·결·피부 보호막을 노리는 발효 앰플',
     concerns: { elasticity: 2, wrinkles: 2, dryness: 1 }, skin: ['dry', 'normal', 'combo'], tier: 2, intensity: 2,
   }),
   PR('cellfusion-sun', '셀퓨전씨', '레이저 선스크린', '선케어', {
@@ -265,11 +284,11 @@ export const SKINCARE_PRODUCTS = [
     concerns: { pigment: 3, dullness: 1 }, skin: ['combo', 'oily', 'normal'], tier: 2, intensity: 1,
   }),
   PR('roundlab-birch-sun', '라운드랩', '자작나무 수분 선크림', '선케어', {
-    ingredient: '자작나무 수액·나이아신아마이드', feature: '백탁 없이 촉촉한 수분 선크림',
+    ingredient: '자작나무 수액·나이아신아마이드', feature: '하얗게 뜨는 것 없이 촉촉한 수분 선크림',
     concerns: { dryness: 2, pigment: 1 }, skin: ['dry', 'combo', 'normal'], tier: 1, intensity: 1,
   }),
   PR('drjart-ceramidin', '닥터자르트', '세라마이딘 스킨 배리어 크림', '보습', {
-    ingredient: '5중 세라마이드', feature: '속건조·장벽 강화용 고보습 크림',
+    ingredient: '5중 세라마이드', feature: '속건조·피부 보호막 강화용 고보습 크림',
     concerns: { dryness: 3, elasticity: 1 }, skin: ['dry', 'sensitive'], tier: 2, intensity: 2,
   }),
   PR('eucerin-urea', '유세린', '우레아 리페어 크림', '보습', {
@@ -347,29 +366,33 @@ const PRODUCT_META = {
 for (const product of SKINCARE_PRODUCTS) Object.assign(product, PRODUCT_META[product.id]);
 
 export const INGREDIENT_TAG_LABELS = {
-  'vitamin-c': '비타민C', 'vitamin-c-derivative': '비타민C 유도체', bha: 'BHA',
-  'exfoliating-acid': '각질제거산', 'niacinamide-high': '고함량 나이아신아마이드',
-  niacinamide: '나이아신아마이드', retinoid: '레티놀류', centella: '병풀',
-  panthenol: '판테놀', ceramide: '세라마이드', 'hyaluronic-acid': '히알루론산',
-  snail: '달팽이 점액', ferment: '발효물', urea: '우레아', 'uv-filter': '자외선 차단',
-  aha: 'AHA', pha: 'PHA', peptide: '펩타이드', 'oil-cleanser': '오일 클렌징',
+  'vitamin-c': '미백 성분 (비타민C)', 'vitamin-c-derivative': '미백 성분 (비타민C 유도체)',
+  bha: '각질 제거 성분 (BHA)', 'exfoliating-acid': '각질 제거 성분 (AHA·BHA)',
+  'niacinamide-high': '미백·피지 성분 (고함량 나이아신아마이드)',
+  niacinamide: '미백·피지 성분 (나이아신아마이드)', retinoid: '주름·탄력 성분 (레티놀류)',
+  centella: '진정 성분 (병풀)', panthenol: '진정·보습 성분 (판테놀)',
+  ceramide: '보습 성분 (세라마이드)', 'hyaluronic-acid': '수분 성분 (히알루론산)',
+  snail: '보습·재생 성분 (달팽이 점액)', ferment: '발효 성분 (발효물)',
+  urea: '보습 성분 (우레아)', 'uv-filter': '자외선 차단',
+  aha: '각질 제거 성분 (AHA)', pha: '각질 제거 성분 (PHA)',
+  peptide: '탄력 성분 (펩타이드)', 'oil-cleanser': '오일 클렌징',
 };
 
 /* 같은 시간대에 겹치면 자극·효과 저하 우려가 있어 분리하는 규칙.
  * 절대 금지가 아니라 보수적인 배치 규칙이며, 피부 반응에 따라 조절해야 한다. */
 export const INGREDIENT_CONFLICTS = [
   { id: 'vitamin-c-exfoliating-acid', tags: ['vitamin-c', 'exfoliating-acid'],
-    label: '비타민C + AHA·BHA', reason: '산성 성분이 겹쳐 자극이 커질 수 있어 아침/저녁으로 분리' },
+    label: '미백 성분(비타민C) + 각질 제거 성분(AHA·BHA)', reason: '산성 성분이 겹쳐 자극이 커질 수 있어 아침/저녁으로 분리' },
   { id: 'vitamin-c-niacinamide-high', tags: ['vitamin-c', 'niacinamide-high'],
-    label: '비타민C + 고함량 나이아신아마이드', reason: '붉음·따가움이 생길 수 있어 아침/저녁으로 분리' },
+    label: '미백 성분(비타민C) + 미백·피지 성분(고함량 나이아신아마이드)', reason: '붉음·따가움이 생길 수 있어 아침/저녁으로 분리' },
   { id: 'retinoid-exfoliating-acid', tags: ['retinoid', 'exfoliating-acid'],
-    label: '레티놀류 + AHA·BHA', reason: '각질·건조·자극이 겹쳐 같은 저녁에는 쓰지 않고 요일 분리' },
+    label: '주름·탄력 성분(레티놀류) + 각질 제거 성분(AHA·BHA)', reason: '각질·건조·자극이 겹쳐 같은 저녁에는 쓰지 않고 요일 분리' },
   { id: 'retinoid-vitamin-c', tags: ['retinoid', 'vitamin-c'],
-    label: '레티놀류 + 비타민C', reason: '자극이 겹칠 수 있어 비타민C는 아침, 레티놀은 저녁으로 분리' },
+    label: '주름·탄력 성분(레티놀류) + 미백 성분(비타민C)', reason: '자극이 겹칠 수 있어 비타민C는 아침, 레티놀은 저녁으로 분리' },
   { id: 'exfoliating-acid-duplicate', tags: ['exfoliating-acid', 'exfoliating-acid'],
-    label: '각질제거 중복', reason: '각질제거 제품은 한 번에 하나만 사용' },
+    label: '각질 제거 제품 중복', reason: '각질제거 제품은 한 번에 하나만 사용' },
   { id: 'retinoid-duplicate', tags: ['retinoid', 'retinoid'],
-    label: '레티놀류 중복', reason: '레티놀류 제품은 한 번에 하나만 사용' },
+    label: '주름·탄력 성분(레티놀류) 제품 중복', reason: '레티놀류 제품은 한 번에 하나만 사용' },
 ];
 
 const AVOID_TAG_MAP = {
@@ -423,11 +446,11 @@ function commonAdjust(item, p, appProfile, parts) {
   }
   if (p.budget !== 'unknown') {
     const diff = item.tier - BUDGET_TIER[p.budget];
-    if (diff <= 0) add(3, '투자 성향 범위 안');
-    else add(-6 * diff, '투자 성향보다 단계가 높음');
+    if (diff <= 0) add(3, '예산 범위 안');
+    else add(-6 * diff, '예산보다 단계가 높음');
   }
-  // 관리 성향 가점/감점은 트리트먼트 단계(세럼·각질 토너)에만 적용한다.
-  // 클렌징·보습·선케어 같은 기본 단계는 강도 대안이 없어, 성향과 무관하게
+  // 단계 수 가점/감점은 트리트먼트 단계(세럼·각질 토너)에만 적용한다.
+  // 클렌징·보습·선케어 같은 기본 단계는 강도 대안이 없어, 단계 수와 무관하게
   // 감점하면 이유 없는 감점으로 읽히고 단계 간 점수 비교도 왜곡된다.
   // 시술(step 없음)은 기존대로 적용.
   const careStyleApplies = !item.step
@@ -435,8 +458,8 @@ function commonAdjust(item, p, appProfile, parts) {
     || (item.tags || []).includes('exfoliating-acid');
   if (careStyleApplies && p.careStyle !== 'unknown') {
     const diff = Math.abs(item.intensity - CARE_INTENSITY[p.careStyle]);
-    if (diff === 0) add(4, '관리 성향과 맞음');
-    else if (diff === 2) add(-5, '관리 성향과 강도가 다름');
+    if (diff === 0) add(4, '단계 수와 맞음');
+    else if (diff === 2) add(-5, '단계 수와 강도가 다름');
   }
   const age = appProfile.ageGroup;
   if (age && (item.concerns.elasticity || item.concerns.wrinkles)) {
@@ -456,8 +479,8 @@ export function scoreProcedure(proc, profile, appProfile = {}, hairProfile = {})
   const add = (points, text) => { if (points) { delta += points; parts.push({ points, text }); } };
   if (p.downtime !== 'unknown') {
     const over = proc.downtime - DOWNTIME_ALLOW[p.downtime];
-    if (over <= 0) add(4, '다운타임 허용 범위 안');
-    else add(-9 * over, '허용보다 다운타임이 김');
+    if (over <= 0) add(4, '회복 기간 범위 안');
+    else add(-9 * over, '쉴 수 있는 기간보다 회복이 김');
   }
   // 눈썹 문신은 헤어 탭 눈썹 조건과 연결
   if (proc.id === 'brow-tattoo') {
@@ -490,16 +513,16 @@ export function scoreProduct(product, profile, appProfile = {}, weather = {}) {
   const add = (points, text) => { if (points) { delta += points; parts.push({ points, text }); } };
   const avoidMatches = productAvoidMatches(product, p.avoidIngredients);
   if (avoidMatches.length) {
-    add(-30, `기피 성분 포함: ${avoidMatches.map((k) => AVOID_INGREDIENT_LABELS[k]).join('·')}`);
+    add(-30, `피하고 싶은 성분 포함: ${avoidMatches.map((k) => AVOID_INGREDIENT_LABELS[k]).join('·')}`);
   }
   // 날씨 가중치는 약하게만: 건조하면 고보습, 덥고 습하면 가벼운 제형.
   const humidity = Number.isFinite(weather.humidity) ? weather.humidity : null;
   const temp = Number.isFinite(weather.temp) ? weather.temp : null;
   if ((humidity !== null && humidity <= 35) || (temp !== null && temp <= 5)) {
-    if (product.texture === 'rich') add(4, '건조한 날씨에 고보습 제형');
+    if (product.texture === 'rich') add(4, '건조한 날씨에 고보습 사용감');
     if (product.step === '보습' && product.texture === 'light') add(-2, '건조한 날씨에는 보습감이 부족할 수 있음');
   } else if ((humidity !== null && humidity >= 70) || (temp !== null && temp >= 25)) {
-    if (product.texture === 'light') add(4, '덥고 습한 날씨에 가벼운 제형');
+    if (product.texture === 'light') add(4, '덥고 습한 날씨에 가벼운 사용감');
     if (product.texture === 'rich') add(-3, '덥고 습한 날씨에는 무거울 수 있음');
   }
   // 선케어는 색소 고민이 없어도 기본 단계라 소폭 가점 (자외선 차단이 색소·노화 예방의 기본)
@@ -509,7 +532,7 @@ export function scoreProduct(product, profile, appProfile = {}, weather = {}) {
     item: product, score, matched,
     reasons: parts.filter((x) => x.points > 0).sort((a, b) => b.points - a.points).slice(0, 3).map((x) => x.text),
     warnings: parts.filter((x) => x.points < 0).sort((a, b) => a.points - b.points).slice(0, 3).map((x) => x.text),
-    notes: avoidMatches.length ? ['기피 성분으로 루틴에서 제외'] : [],
+    notes: avoidMatches.length ? ['피하고 싶은 성분이라 루틴에서 제외'] : [],
     excluded: avoidMatches.length > 0,
     avoidMatches,
   };
@@ -714,7 +737,7 @@ export const HOSPITAL_CHECKLIST = [
   '피부과 전문의가 직접 상담·시술하는지 확인',
   '상담에서 내 피부 상태와 시술이 맞는지, 대안은 없는지 묻기',
   '총 비용에 마취·후관리·리터치가 포함되는지 확인',
-  '다운타임과 부작용, 시술 후 주의사항을 구체적으로 듣기',
+  '회복 기간과 부작용, 시술 후 주의사항을 구체적으로 듣기',
   '첫 방문에 고액 패키지를 권하면 한 번 더 생각하고 결정하기',
   '후기는 평점만이 아니라 최근 후기와 부정 후기 내용까지 보기',
 ];

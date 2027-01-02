@@ -10,8 +10,8 @@ import {
   attributeRanking, metalPatternAdvice, worstColors,
   normalizeSecondTypeKey, attributeAxisAdvice, silhouetteVariant,
   normalizeLockedItems, LOCKABLE_CATEGORIES, categoryOfSub, DRESS_SUBS,
-} from './engine.js?v=82';
-import { GARMENT_PHOTOS } from './garment-photos.js?v=82';
+} from './engine.js?v=83';
+import { GARMENT_PHOTOS } from './garment-photos.js?v=83';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
@@ -19,15 +19,15 @@ import {
   TEXTURE_LABELS, FINISH_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
   assessPhotoQuality, imageQualityStats,
-} from './hair.js?v=82';
-import { HAIR_PHOTOS } from './hair-photos.js?v=82';
+} from './hair.js?v=83';
+import { HAIR_PHOTOS } from './hair-photos.js?v=83';
 import {
   BEAUTY_CONCERNS, BEAUTY_SURVEY, BEAUTY_AVOID_INGREDIENTS, INGREDIENT_TAG_LABELS,
   normalizeBeautyProfile, beautyAnsweredCount,
   recommendBeauty, PRICE_RANGES, hospitalSearchLinks, HOSPITAL_CHECKLIST,
-} from './beauty.js?v=82';
-import { mergeSyncData, decideSync, prepareSyncPayload, restoreFromFirestore, syncErrorCode } from './sync.js?v=82';
-import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=82';
+} from './beauty.js?v=83';
+import { mergeSyncData, decideSync, prepareSyncPayload, restoreFromFirestore, syncErrorCode } from './sync.js?v=83';
+import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=83';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -99,6 +99,12 @@ let selectedHairId = null;
 let lastHairRender = null; // 바버 시트용 { top, avoid, entry, rankLabel, salonText }
 const BEAUTY_PROFILE_KEY = 'jhp-beauty-profile';
 let beautyProfile = normalizeBeautyProfile(loadJson(BEAUTY_PROFILE_KEY, null));
+/* 진입 장벽 접기 상태 (v83, 세션 한정·저장 안 함). 재렌더링 때 접기가
+ * 닫히지 않도록 변수로 유지하고, 저장된 값이 있으면 처음부터 펼친다. */
+let beautyMoreOpen = BEAUTY_SURVEY.some((f) => beautyProfile[f.key] !== 'unknown');
+let beautyAvoidOpen = beautyProfile.avoidIngredients.length > 0;
+let secondTypeOpen = Boolean(profile.secondTypeKey);
+const typeGroupOpen = new Set(); // 계절 그룹 펼침 (선택 타입 그룹은 자동 펼침)
 
 /* ---------- ui helpers ---------- */
 let toastTimer;
@@ -142,7 +148,7 @@ function monqueInfoHtml(typeKey) {
       <summary>속성 순위·금속/패턴·워스트 컬러 보기</summary>
     <div class="monque-info">
       <p><strong>속성 순위</strong> ${ranking.map((a, i) => `${i + 1}. ${a.name}(${a.dir})`).join(' · ')}</p>
-    ${(() => { const ax = attributeAxisAdvice(typeKey, profile.secondTypeKey); return ax ? `<p class="muted">축 허용폭: ${esc(ax.strictAxis)} 축은 엄격하게, ${esc(ax.flexibleAxis)} 축은 유연하게 봐도 됩니다.${ax.secondTypeKey ? ` 2순위 ${esc(PERSONAL_TYPES[ax.secondTypeKey].label)}와 겹치는 축(${ax.sharedAxes.map(esc).join('·') || '없음'})은 걸치는 축으로 부분 인정됩니다.` : ''}</p>` : ''; })()}
+    ${(() => { const ax = attributeAxisAdvice(typeKey, profile.secondTypeKey); return ax ? `<p class="muted">${esc(ax.strictAxis)}는 엄격하게, ${esc(ax.flexibleAxis)}은 유연하게 봐도 됩니다.${ax.secondTypeKey ? ` 두 번째 타입 ${esc(PERSONAL_TYPES[ax.secondTypeKey].label)}와 겹치는 부분은 조금 반영합니다.` : ''}</p>` : ''; })()}
       ${brightnessNote}
       ${advice ? `<p><strong>금속 컬러</strong> <span class="swatch-dot" style="background:${advice.metal.hex}"></span>${esc(advice.metal.name)} · ${esc(advice.metal.finish)}</p>
       <p><strong>패턴</strong> ${esc(advice.pattern.label)} — ${esc(advice.pattern.detail)}</p>` : ''}
@@ -1594,6 +1600,8 @@ function renderProfile() {
     bodyDiag ? `골격 ${bodyDiag.label}` : null,
   ].filter(Boolean).join(' · ');
   chip.classList.toggle('unset', !isSet);
+  const homeNotice = $('home-type-notice');
+  if (homeNotice) homeNotice.hidden = isSet;
   chip.setAttribute('aria-label', `현재 프로필 ${chip.textContent}, 눌러서 변경`);
   $('profile-summary').innerHTML = `
     <div class="profile-summary-head">
@@ -1601,15 +1609,42 @@ function renderProfile() {
     </div>
     ${isSet ? `${paletteSwatchesHtml(profile.typeKey)}${brightnessPaletteNote()}${monqueInfoHtml(profile.typeKey)}`
       : '<p class="muted">아래 테스트·사진 분석으로 타입을 찾거나 직접 선택하세요.</p>'}`;
-  const groups = [...new Set(Object.values(PERSONAL_TYPES).map((t) => t.group))];
-  $('type-options').innerHTML = groups.map((g) => `
-    <div class="type-group">
-      <div class="type-group-label">${g}</div>
-      <div class="chips">${Object.entries(PERSONAL_TYPES)
-        .filter(([, t]) => t.group === g)
+  /* 타입 직접 선택: 계절 4그룹 접기 + 잘 모르겠으면 그룹 (v83).
+   * 선택한 타입이 든 그룹은 처음부터 펼치고, 펼침 상태는 세션 유지. */
+  const TYPE_GROUPS = [
+    ['봄 웜', '밝고 따뜻한 색'], ['여름 쿨', '부드럽고 시원한 색'],
+    ['가을 웜', '깊고 따뜻한 색'], ['겨울 쿨', '선명하고 시원한 색'],
+    ['잘 모르겠으면', '웜 뉴트럴 · 쿨 뉴트럴 · 딥 공통 · 타입 미확정'],
+  ];
+  const groupOf = (key) => {
+    const g = PERSONAL_TYPES[key] && PERSONAL_TYPES[key].group;
+    return TYPE_GROUPS.some(([name]) => name === g) ? g : '잘 모르겠으면';
+  };
+  if (!typeGroupOpen.size) typeGroupOpen.add(groupOf(profile.typeKey));
+  $('type-options').innerHTML = TYPE_GROUPS.map(([g, sub]) => {
+    const entries = Object.entries(PERSONAL_TYPES).filter(([key]) => groupOf(key) === g);
+    const selected = entries.find(([key]) => key === profile.typeKey);
+    return `
+    <details class="entry-fold type-fold" data-type-group="${esc(g)}" ${typeGroupOpen.has(g) ? 'open' : ''}>
+      <summary class="entry-fold-summary">
+        <span class="entry-fold-head-text">
+          <span class="entry-fold-title">${esc(g)}</span>
+          <span class="entry-fold-sub">${esc(sub)}${selected ? ` · 현재 선택: ${esc(selected[1].label)}` : ''}</span>
+        </span>
+        <span class="entry-fold-chevron" aria-hidden="true">›</span>
+      </summary>
+      <div class="card"><div class="chips">${entries
         .map(([key, t]) => `<button class="chip-btn ${key === profile.typeKey ? 'active' : ''}" data-type="${key}" type="button">${t.label}</button>`)
         .join('')}</div>
-    </div>`).join('');
+      <p class="muted">고르면 팔레트와 포인트 색 추천에 바로 반영됩니다.</p></div>
+    </details>`;
+  }).join('');
+  $('type-options').querySelectorAll('.type-fold').forEach((d) => {
+    d.addEventListener('toggle', () => {
+      if (d.open) typeGroupOpen.add(d.dataset.typeGroup);
+      else typeGroupOpen.delete(d.dataset.typeGroup);
+    });
+  });
   $('type-palette').innerHTML = `
     <strong>${current.label}</strong>${profile.brightness !== 'default' ? ` · ${brightnessLabel(profile.brightness)} 보정` : ''} — ${current.description}
     ${paletteSwatchesHtml(isSet ? profile.typeKey : 'deep-dark-common')}
@@ -1618,16 +1653,26 @@ function renderProfile() {
     <span class="muted">선택한 타입의 팔레트 색상${profile.brightness !== 'default' ? '에 밝기 보정을 적용한 색상' : ''}이 포인트 색상 선택과 퍼스널 컬러 점수(20점)에 반영됩니다.</span>`;
   const secondBox = $('second-type-options');
   if (secondBox) {
-    secondBox.innerHTML = `<div class="type-group-label">2순위 타입 (걸치는 타입, 선택)</div><div class="chips">`
+    secondBox.innerHTML = `<details class="entry-fold second-type-fold" ${secondTypeOpen ? 'open' : ''}>
+      <summary class="entry-fold-summary">
+        <span class="entry-fold-head-text">
+          <span class="entry-fold-title">두 번째로 가까운 타입 (선택)</span>
+          <span class="entry-fold-sub">안 골라도 돼요 · 두 타입에 걸칠 때만${profile.secondTypeKey ? ` · 현재: ${esc(PERSONAL_TYPES[profile.secondTypeKey].label)}` : ''}</span>
+        </span>
+        <span class="entry-fold-chevron" aria-hidden="true">›</span>
+      </summary>
+      <div class="card"><div class="chips">`
       + `<button class="chip-btn ${!profile.secondTypeKey ? 'active' : ''}" data-second="" type="button">없음</button>`
       + Object.entries(PERSONAL_TYPES).filter(([k]) => k !== 'deep-dark-common' && k !== profile.typeKey)
         .map(([key, t]) => `<button class="chip-btn ${key === profile.secondTypeKey ? 'active' : ''}" data-second="${key}" type="button">${t.label}</button>`).join('')
-      + '</div>';
+      + '</div></div></details>';
+    const fold = secondBox.querySelector('.second-type-fold');
+    if (fold) fold.addEventListener('toggle', () => { secondTypeOpen = fold.open; });
     secondBox.querySelectorAll('.chip-btn').forEach((b) => b.addEventListener('click', () => {
       profile = { ...profile, secondTypeKey: normalizeSecondTypeKey(b.dataset.second || null, profile.typeKey) };
       saveJson('wardrobe-profile', profile);
       renderProfile(); renderHome(); renderHair();
-      toast(profile.secondTypeKey ? `2순위 ${PERSONAL_TYPES[profile.secondTypeKey].label} 부분 인정` : '2순위 타입 해제');
+      toast(profile.secondTypeKey ? `두 번째 타입 ${PERSONAL_TYPES[profile.secondTypeKey].label}도 조금 반영해요` : '두 번째 타입 해제');
     }));
   }
   $('type-options').querySelectorAll('.chip-btn').forEach((b) => b.addEventListener('click', () => {
@@ -1684,17 +1729,44 @@ function renderHair() {
     (() => { const d = diagnoseBodyType(profile.bodyAnswers); return d ? `골격 ${d.label}` : null; })(),
   ].filter(Boolean).join(' · ');
 
-  $('hair-survey').innerHTML = HAIR_SURVEY.map((field) => `
+  /* 핵심 8개만 먼저 + 나머지 29개 자세히 맞추기 접기 (v83).
+   * 핵심: 얼굴형·원하는 길이·원하는 분위기·모질·모량·헤어라인·
+   * 아침 손질 시간·주된 목적. 얼굴형은 대표 5개+모르겠음만 먼저
+   * 보여주되, 저장된 값이 그 밖이면 선택 칩을 추가로 보여준다. */
+  const HAIR_CORE_KEYS = ['faceShape', 'desiredLength', 'vibe', 'hairTexture',
+    'hairVolume', 'hairline', 'careLevel', 'purpose'];
+  const FACE_SHAPE_MAIN = ['oval', 'round', 'long', 'square', 'heart', 'unknown'];
+  const hairFieldHtml = (field) => {
+    let options = field.options;
+    if (field.key === 'faceShape') {
+      options = options.filter(([v]) => FACE_SHAPE_MAIN.includes(v)
+        || hairProfile.faceShape === v);
+    }
+    return `
     <div class="hair-field">
       <div class="hair-field-label">${esc(field.label)}</div>
       ${field.hint ? `<p class="muted hair-field-hint">${esc(field.hint)}</p>` : ''}
       <div class="hair-options" role="group" aria-label="${esc(field.label)}">
-        ${field.options.map(([value, label]) => `<button class="chip-btn hair-opt ${hairProfile[field.key] === value ? 'active' : ''}" data-hair-key="${field.key}" data-hair-value="${value}" type="button" aria-pressed="${hairProfile[field.key] === value}">${esc(label)}</button>`).join('')}
+        ${options.map(([value, label]) => `<button class="chip-btn hair-opt ${hairProfile[field.key] === value ? 'active' : ''}" data-hair-key="${field.key}" data-hair-value="${value}" type="button" aria-pressed="${hairProfile[field.key] === value}">${esc(label)}</button>`).join('')}
       </div>
-    </div>`).join('');
-  $('hair-survey').querySelectorAll('.hair-opt').forEach((b) => b.addEventListener('click', () => {
+    </div>`;
+  };
+  const coreFields = HAIR_CORE_KEYS.map((k) => HAIR_SURVEY.find((f) => f.key === k)).filter(Boolean);
+  const detailFields = HAIR_SURVEY.filter((f) => !HAIR_CORE_KEYS.includes(f.key));
+  $('hair-survey-core').innerHTML = coreFields.map(hairFieldHtml).join('');
+  $('hair-survey-detail').innerHTML = detailFields.map(hairFieldHtml).join('');
+  const detailSummary = $('hair-detail-summary');
+  if (detailSummary) {
+    const detailAnswered = detailFields.filter((f) => {
+      const v = hairProfile[f.key];
+      return v && v !== 'unknown' && v !== 'normal' && v !== 'none';
+    }).length;
+    detailSummary.textContent = `나머지 ${detailFields.length}개 항목 · 사진 분석하면 자동 입력`
+      + (detailAnswered ? ` · ${detailAnswered}개 입력됨` : '');
+  }
+  document.querySelectorAll('#hair-survey-core .hair-opt, #hair-survey-detail .hair-opt').forEach((b) => b.addEventListener('click', () => {
     const next = { ...hairProfile, [b.dataset.hairKey]: b.dataset.hairValue };
-    // 얼굴형을 손으로 바꾸면 사진 분포의 2순위 혼합은 해제한다.
+    // 얼굴형을 손으로 바꾸면 사진 분포의 두 번째 얼굴형 혼합은 해제한다.
     if (b.dataset.hairKey === 'faceShape') { delete next.faceShapeSecond; delete next.faceShapeGap; }
     hairProfile = normalizeHairProfile(next);
     saveJson(HAIR_PROFILE_KEY, hairProfile);
@@ -1705,8 +1777,8 @@ function renderHair() {
   const answered = hairProfileAnsweredCount(hairProfile);
   $('hair-profile-reset').disabled = !answered;
   if (!answered) {
-    $('hair-results').innerHTML = '<div class="card"><p class="muted">위 얼굴 프로필에서 아는 항목만 골라주세요. 얼굴형 하나만 골라도 추천이 나옵니다.</p></div>';
-    $('hair-avoid').innerHTML = '<div class="card"><p class="muted">프로필을 입력하면 피해야 할 스타일도 함께 보여줍니다.</p></div>';
+    $('hair-results').innerHTML = '<div class="card"><p class="muted">아래 핵심 8개에서 아는 항목만 골라주세요. 얼굴형 하나만 골라도 추천이 나옵니다.</p></div>';
+    $('hair-avoid').innerHTML = '<div class="card"><p class="muted">핵심 항목을 고르면 피해야 할 스타일도 함께 보여줍니다.</p></div>';
     $('hair-salon-text').textContent = '추천 스타일을 고르면 미용실에 그대로 보여줄 주문 문장이 만들어집니다.';
     $('hair-salon-copy').disabled = true;
     $('hair-barber-sheet').disabled = true;
@@ -1925,7 +1997,7 @@ $('hair-barber-sheet').addEventListener('click', async () => {
 
 
 /* ---------- 뷰티 탭 ---------- */
-const DOWNTIME_LABELS = ['당일 일상 가능', '며칠 다운타임', '일주일 안팎 다운타임'];
+const DOWNTIME_LABELS = ['회복 기간 당일 일상 가능', '회복 기간 며칠', '회복 기간 일주일 안팎'];
 function beautyCardHtml(entry, rank, kind, { routine = false } = {}) {
   const it = entry.item;
   const meta = kind === 'procedure'
@@ -1936,7 +2008,14 @@ function beautyCardHtml(entry, rank, kind, { routine = false } = {}) {
         .map((t) => `<span>${esc(INGREDIENT_TAG_LABELS[t])}</span>`).join('');
   const title = kind === 'procedure' ? it.name : `${it.brand} ${it.name}`;
   const effect = kind === 'procedure' ? it.effect : it.feature;
+  /* 시술 카드 (v83): "이런 분께"와 "뭘 하는 시술인지"를 이름·점수보다 먼저. */
+  const procedureHead = kind === 'procedure' ? `
+    <p class="beauty-for-whom-label">이런 분께</p>
+    <p class="beauty-for-whom">${esc(it.forWhom || effect)}</p>
+    <p class="beauty-what"><span class="muted">뭘 하는 시술인지:</span> ${esc(effect)}</p>
+    <hr class="beauty-card-divider">` : '';
   return `<div class="card beauty-card">
+    ${procedureHead}
     <div class="hair-card-head">
       <span class="hair-card-name">${rank}. ${esc(title)}</span>
       ${routine
@@ -1944,7 +2023,7 @@ function beautyCardHtml(entry, rank, kind, { routine = false } = {}) {
         : `<span class="hair-score">${entry.score}<small>점</small></span>`}
     </div>
     <div class="beauty-meta">${meta}</div>
-    <p class="beauty-effect">${esc(effect)}</p>
+    ${kind === 'procedure' ? '' : `<p class="beauty-effect">${esc(effect)}</p>`}
     ${kind === 'procedure' ? `<p class="muted">적정 평균가 참고: ${esc(PRICE_RANGES[it.id] || '')} (지역·병원·용량별 차이 큼)</p>
     <p class="muted">주의: ${esc(it.caution)}</p>
     ${(() => { const links = hospitalSearchLinks(it.id, weather.loaded ? weather.label : ''); return `<div class="hair-links">
@@ -1965,28 +2044,68 @@ function renderBeauty() {
     typeSet ? PERSONAL_TYPES[profile.typeKey].label : '퍼스널컬러 미선택',
   ].filter(Boolean).join(' · ');
 
+  /* 고민만 먼저, 나머지는 접기 (v83). 저장 값은 그대로. */
   const concernField = `<div class="hair-field">
       <div class="hair-field-label">고민 (복수 선택)</div>
       <div class="hair-options" role="group" aria-label="피부 고민">
         ${BEAUTY_CONCERNS.map(([value, label]) => `<button class="chip-btn beauty-concern ${beautyProfile.concerns.includes(value) ? 'active' : ''}" data-concern="${value}" type="button" aria-pressed="${beautyProfile.concerns.includes(value)}">${esc(label)}</button>`).join('')}
       </div>
+      <p class="muted">복수 선택 가능 · 하나만 골라도 바로 추천</p>
     </div>`;
-  const avoidField = `<div class="hair-field">
-      <div class="hair-field-label">알레르기·기피 성분 (복수 선택)</div>
-      <div class="hair-options" role="group" aria-label="알레르기·기피 성분">
-        ${BEAUTY_AVOID_INGREDIENTS.map(([value, label]) => `<button class="chip-btn beauty-avoid ${beautyProfile.avoidIngredients.includes(value) ? 'active' : ''}" data-avoid="${value}" type="button" aria-pressed="${beautyProfile.avoidIngredients.includes(value)}">${esc(label)}</button>`).join('')}
-      </div>
-      <p class="muted">선택한 성분이 핵심 성분으로 들어간 제품은 루틴에서 제외하고 제품 목록에도 표시합니다. 전성분 전체 확인은 구매 전에 필요합니다.</p>
+  $('beauty-survey').innerHTML = concernField;
+  /* 고민 미선택 시 기본 루틴 예시 먼저 (v83) */
+  $('beauty-basic-routine').innerHTML = beautyProfile.concerns.length ? '' : `
+    <h2 class="section-title">기본 루틴 예시</h2>
+    <div class="card">
+      <p class="beauty-basic-head">아직 고민을 안 골랐을 때 먼저 보여주는 예시</p>
+      <ol class="beauty-basic-list">
+        <li><span class="beauty-basic-num">1</span><strong>세안</strong><span class="muted">아침·저녁, 자극 없이</span></li>
+        <li><span class="beauty-basic-num">2</span><strong>보습</strong><span class="muted">세안 후 바로</span></li>
+        <li><span class="beauty-basic-num">3</span><strong>선크림</strong><span class="muted">아침 마지막 단계</span></li>
+      </ol>
+      <p class="muted">위에서 고민을 고르면 이 예시 대신 맞춤 루틴이 나옵니다.</p>
     </div>`;
-  $('beauty-survey').innerHTML = concernField + BEAUTY_SURVEY.map((field) => `
+  const surveyFields = BEAUTY_SURVEY.map((field) => `
     <div class="hair-field">
       <div class="hair-field-label">${esc(field.label)}</div>
       ${field.hint ? `<p class="muted hair-field-hint">${esc(field.hint)}</p>` : ''}
       <div class="hair-options" role="group" aria-label="${esc(field.label)}">
         ${field.options.map(([value, label]) => `<button class="chip-btn beauty-opt ${beautyProfile[field.key] === value ? 'active' : ''}" data-beauty-key="${field.key}" data-beauty-value="${value}" type="button" aria-pressed="${beautyProfile[field.key] === value}">${esc(label)}</button>`).join('')}
       </div>
-    </div>`).join('') + avoidField;
-  $('beauty-survey').querySelectorAll('.beauty-concern').forEach((b) => b.addEventListener('click', () => {
+    </div>`).join('');
+  const avoidField = `<div class="hair-field">
+      <div class="hair-options" role="group" aria-label="피하고 싶은 성분">
+        ${BEAUTY_AVOID_INGREDIENTS.map(([value, label]) => `<button class="chip-btn beauty-avoid ${beautyProfile.avoidIngredients.includes(value) ? 'active' : ''}" data-avoid="${value}" type="button" aria-pressed="${beautyProfile.avoidIngredients.includes(value)}">${esc(label)}</button>`).join('')}
+      </div>
+      <p class="muted">선택한 성분이 핵심 성분으로 들어간 제품은 루틴에서 제외하고 제품 목록에도 표시합니다. 전체 성분표 확인은 구매 전에 필요합니다.</p>
+    </div>`;
+  $('beauty-more').innerHTML = `
+    <details class="entry-fold" id="beauty-more-fold" ${beautyMoreOpen ? 'open' : ''}>
+      <summary class="entry-fold-summary">
+        <span class="entry-fold-head-text">
+          <span class="entry-fold-title">더 정확하게 맞추기</span>
+          <span class="entry-fold-sub">피부 타입 · 예산 · 회복 기간 · 단계 수</span>
+        </span>
+        <span class="entry-fold-chevron" aria-hidden="true">›</span>
+      </summary>
+      <div class="card">${surveyFields}</div>
+    </details>
+    <details class="entry-fold" id="beauty-avoid-fold" ${beautyAvoidOpen ? 'open' : ''}>
+      <summary class="entry-fold-summary">
+        <span class="entry-fold-head-text">
+          <span class="entry-fold-title">피하고 싶은 성분</span>
+          <span class="entry-fold-sub">해당 없으면 그대로 두세요 · 대부분 해당 없음${beautyProfile.avoidIngredients.length ? ` · ${beautyProfile.avoidIngredients.length}개 선택됨` : ''}</span>
+        </span>
+        <span class="entry-fold-chevron" aria-hidden="true">›</span>
+      </summary>
+      <div class="card">${avoidField}</div>
+    </details>`;
+  const moreFold = $('beauty-more-fold');
+  if (moreFold) moreFold.addEventListener('toggle', () => { beautyMoreOpen = moreFold.open; });
+  const avoidFold = $('beauty-avoid-fold');
+  if (avoidFold) avoidFold.addEventListener('toggle', () => { beautyAvoidOpen = avoidFold.open; });
+  const beautyRoot = $('view-beauty');
+  beautyRoot.querySelectorAll('.beauty-concern').forEach((b) => b.addEventListener('click', () => {
     const concerns = beautyProfile.concerns.includes(b.dataset.concern)
       ? beautyProfile.concerns.filter((c) => c !== b.dataset.concern)
       : [...beautyProfile.concerns, b.dataset.concern];
@@ -1994,12 +2113,12 @@ function renderBeauty() {
     saveJson(BEAUTY_PROFILE_KEY, beautyProfile);
     renderBeauty();
   }));
-  $('beauty-survey').querySelectorAll('.beauty-opt').forEach((b) => b.addEventListener('click', () => {
+  beautyRoot.querySelectorAll('.beauty-opt').forEach((b) => b.addEventListener('click', () => {
     beautyProfile = normalizeBeautyProfile({ ...beautyProfile, [b.dataset.beautyKey]: b.dataset.beautyValue });
     saveJson(BEAUTY_PROFILE_KEY, beautyProfile);
     renderBeauty();
   }));
-  $('beauty-survey').querySelectorAll('.beauty-avoid').forEach((b) => b.addEventListener('click', () => {
+  beautyRoot.querySelectorAll('.beauty-avoid').forEach((b) => b.addEventListener('click', () => {
     const avoidIngredients = beautyProfile.avoidIngredients.includes(b.dataset.avoid)
       ? beautyProfile.avoidIngredients.filter((c) => c !== b.dataset.avoid)
       : [...beautyProfile.avoidIngredients, b.dataset.avoid];
@@ -2023,8 +2142,8 @@ function renderBeauty() {
        <p class="muted">평점·후기는 지도 앱에서 최신순·후기 많은 순으로 직접 확인하세요. 앱은 실시간 평점 데이터를 가져오지 않습니다.</p></div>
        <p class="muted">시술은 의료 행위입니다. 효과·부작용·적합 여부는 반드시 의료진 상담으로 확인하세요.</p>`;
   const weatherNote = weather.loaded
-    ? `<p class="muted">현재 날씨 ${weather.temp}℃ · 습도 ${weather.humidity == null ? '--' : `${Math.round(weather.humidity)}%`}를 약하게 반영했습니다. 건조하면 고보습, 덥고 습하면 가벼운 제형에 가점을 줍니다.</p>`
-    : '<p class="muted">날씨를 불러오면 습도·기온을 제품 제형 추천에 약하게 반영합니다.</p>';
+    ? `<p class="muted">현재 날씨 ${weather.temp}℃ · 습도 ${weather.humidity == null ? '--' : `${Math.round(weather.humidity)}%`}를 약하게 반영했습니다. 건조하면 고보습, 덥고 습하면 가벼운 사용감에 가점을 줍니다.</p>`
+    : '<p class="muted">날씨를 불러오면 습도·기온을 제품 사용감 추천에 약하게 반영합니다.</p>';
   // 루틴 카드는 단계별 1순위 배치라 단계 간 점수 비교가 성립하지 않는다.
   // 점수는 제품 추천·시술 카드에만 표시하고 루틴은 "이 단계 1순위"로 표시.
   const routineSection = (title, entries) => `<h3 class="beauty-routine-title">${title}</h3>`
@@ -2033,8 +2152,8 @@ function renderBeauty() {
     + routineSection('아침 루틴', routines.morning)
     + routineSection('저녁 루틴', routines.evening)
     + (routines.separations.length
-      ? `<div class="card"><p><strong>성분 충돌 분리</strong></p><ul class="hair-tips">${routines.separations.map((x) => `<li>${esc(x.text)}</li>`).join('')}</ul><p class="muted">충돌 규칙은 절대 금지가 아니라 자극을 줄이기 위한 보수적인 배치입니다. 따가움·붉음이 있으면 빈도를 줄이거나 중단하세요.</p></div>`
-      : '<div class="card"><p class="muted">현재 루틴 안에서 같은 시간대에 겹치는 주요 성분 충돌은 없습니다.</p></div>');
+      ? `<div class="card"><p><strong>같이 바르면 자극될 수 있어 아침·저녁으로 나눴어요</strong></p><ul class="hair-tips">${routines.separations.map((x) => `<li>${esc(x.text)}</li>`).join('')}</ul><p class="muted">이 나누기는 절대 금지가 아니라 자극을 줄이기 위한 보수적인 배치입니다. 따가움·붉음이 있으면 빈도를 줄이거나 중단하세요.</p></div>`
+      : '<div class="card"><p class="muted">현재 루틴 안에서 같은 시간대에 겹쳐 자극될 수 있는 성분 조합은 없습니다.</p></div>');
   $('beauty-products').innerHTML = products.map((e, i) => beautyCardHtml(e, i + 1, 'product')).join('');
 }
 
@@ -2511,7 +2630,7 @@ function renderAll() {
 renderAll();
 initSync();
 loadWeather();
-const APP_VERSION = 82;
+const APP_VERSION = 83;
 let swRegistration = null;
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').then((r) => { swRegistration = r; }).catch(() => {});

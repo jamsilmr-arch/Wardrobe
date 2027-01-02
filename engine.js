@@ -1072,7 +1072,7 @@ export function scoreOutfit(items, weather, profile = {}, now = Date.now(), { wa
     reasons.push(`${PERSONAL_TYPES[typeKey].label}${adj} 팔레트 포인트: ${point.colorName}`);
   } else if (point && normalizeSecondTypeKey(profile.secondTypeKey, typeKey)
       && paletteColorOf(point, profile.secondTypeKey, profile.brightness)) {
-    reasons.push(`2순위 ${PERSONAL_TYPES[profile.secondTypeKey].label} 팔레트 포인트: ${point.colorName}`);
+    reasons.push(`두 번째 타입 ${PERSONAL_TYPES[profile.secondTypeKey].label} 포인트 색도 조금 반영: ${point.colorName}`);
   }
 
   // Weather /30: warmth sum vs target + outer type fit + rain
