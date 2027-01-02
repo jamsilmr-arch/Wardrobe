@@ -9,23 +9,24 @@ import {
   SHAPE_SURVEY, normalizeShapeAnswers,
   attributeRanking, metalPatternAdvice, worstColors,
   normalizeSecondTypeKey, attributeAxisAdvice, silhouetteVariant,
-} from './engine.js?v=80';
-import { GARMENT_PHOTOS } from './garment-photos.js?v=80';
+  normalizeLockedItems, LOCKABLE_CATEGORIES, categoryOfSub, DRESS_SUBS,
+} from './engine.js?v=81';
+import { GARMENT_PHOTOS } from './garment-photos.js?v=81';
 import {
   HAIR_SURVEY, normalizeHairProfile, hairProfileAnsweredCount, recommendHair,
   salonScript, referenceLinks, dyeRecommendation, LENGTH_LABELS, CARE_LABELS,
   glassesRecommendation, SALON_ORDER_TIPS,
   TEXTURE_LABELS, FINISH_LABELS,
   FACE_KEY_POINTS, analyzeFacePoints, FACE_SHAPE_LABELS,
-} from './hair.js?v=80';
-import { HAIR_PHOTOS } from './hair-photos.js?v=80';
+} from './hair.js?v=81';
+import { HAIR_PHOTOS } from './hair-photos.js?v=81';
 import {
   BEAUTY_CONCERNS, BEAUTY_SURVEY, BEAUTY_AVOID_INGREDIENTS, INGREDIENT_TAG_LABELS,
   normalizeBeautyProfile, beautyAnsweredCount,
   recommendBeauty, PRICE_RANGES, hospitalSearchLinks, HOSPITAL_CHECKLIST,
-} from './beauty.js?v=80';
-import { mergeSyncData, decideSync, prepareSyncPayload, restoreFromFirestore, syncErrorCode } from './sync.js?v=80';
-import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=80';
+} from './beauty.js?v=81';
+import { mergeSyncData, decideSync, prepareSyncPayload, restoreFromFirestore, syncErrorCode } from './sync.js?v=81';
+import { SILHOUETTE_TEMPLATES } from './silhouette-templates.js?v=81';
 
 // Virtual wardrobe only: every sub-category x color is assumed to exist.
 // There is no item registration or closet; combinations are generated from
@@ -85,6 +86,12 @@ let savedOutfits = (loadJson(SAVED_KEY, []) || [])
   .map(deserializeSavedOutfit).filter(Boolean);
 let exclusions = normalizeExclusions(loadJson(EXCLUDED_KEY, null));
 let wishlist = normalizeWishlist(loadJson(WISHLIST_KEY, []));
+let lockedItems = []; // 아이템 고정 (세션 한정, 저장하지 않음)
+let weeklyForecast = []; // Open-Meteo 7일 일별 예보
+let weeklyPlan = null; // { signature, days: [{date, tpo, outfit}] }
+let weeklyBuilding = false;
+let weeklyBuildToken = 0;
+const weeklyTpoByDate = {}; // 날짜별 목적 (기본 평일 출근·주말 일상)
 const HAIR_PROFILE_KEY = 'jhp-hair-profile';
 let hairProfile = normalizeHairProfile(loadJson(HAIR_PROFILE_KEY, null));
 let selectedHairId = null;
@@ -146,11 +153,16 @@ function visualHtml(item) {
   const visual = garmentPhotoSvg(item, item.hex, GARMENT_PHOTOS[profile.gender]) || '';
   return `<div class="visual silhouette-wrap">${visual}</div>`;
 }
+function isLockedItem(item) {
+  return lockedItems.some((l) => l.subCategory === item.subCategory
+    && l.colorName === item.colorName);
+}
 function outfitItemsHtml(items, excludable = false) {
   return `<div class="outfit-items">${items.map((i) => excludable ? `
-    <button class="outfit-item excludable" type="button" data-sub="${esc(i.subCategory)}" data-color="${esc(i.colorName)}" data-name="${esc(i.name)}" data-hex="${esc(i.hex)}" aria-label="${esc(i.name)} 제외 메뉴 열기">${visualHtml(i)}
+    <button class="outfit-item excludable${isLockedItem(i) ? ' locked' : ''}" type="button" data-sub="${esc(i.subCategory)}" data-color="${esc(i.colorName)}" data-name="${esc(i.name)}" data-hex="${esc(i.hex)}" data-category="${esc(i.category)}" aria-label="${esc(i.name)} 메뉴 열기">${visualHtml(i)}
+      ${isLockedItem(i) ? '<span class="locked-badge">고정</span>' : ''}
       <span class="name"><span class="swatch-dot" style="background:${esc(i.hex)}"></span>${esc(i.name)}</span>
-      <span class="exclude-hint">탭해서 제외</span>
+      <span class="exclude-hint">탭해서 메뉴</span>
     </button>` : `
     <div class="outfit-item">${visualHtml(i)}
       <div class="name"><span class="swatch-dot" style="background:${esc(i.hex)}"></span>${esc(i.name)}</div>
@@ -403,7 +415,7 @@ async function fetchWeather(lat, lon, label) {
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
     + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation'
     + '&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max'
-    + '&timezone=Asia%2FSeoul&forecast_days=1';
+    + '&timezone=Asia%2FSeoul&forecast_days=7';
   const res = await fetch(url);
   if (!res.ok) throw new Error(`weather ${res.status}`);
   const data = await res.json();
@@ -418,6 +430,13 @@ async function fetchWeather(lat, lon, label) {
     loaded: true,
     label,
   };
+  weeklyForecast = (data.daily.time || []).map((date, i) => ({
+    date,
+    min: Math.round(data.daily.temperature_2m_min[i]),
+    max: Math.round(data.daily.temperature_2m_max[i]),
+    precipProb: data.daily.precipitation_probability_max?.[i] ?? 0,
+  }));
+  weeklyPlan = null; // 새 예보로 플래너 재생성
 }
 
 // Coordinates -> Korean place name (free client-side API, no key).
@@ -485,6 +504,7 @@ $('w-refresh').addEventListener('click', loadWeather);
 function renderHome() {
   renderWeather();
   renderRecommendations();
+  renderWeeklyPlanner();
   renderSavedOutfits();
   renderPerfume();
   renderExclusions();
@@ -504,7 +524,8 @@ function recommendationSignature() {
     profile.typeKey, profile.gender, profile.ageGroup, profile.brightness, outfitTpo,
     JSON.stringify(profile.bodyAnswers), JSON.stringify(profile.shapeAnswers),
     wishlist.map((w) => w.subCategory).join(','),
-    exclusions.subs.join(','), exclusions.items.join(',')].join('|');
+    exclusions.subs.join(','), exclusions.items.join(','),
+    lockedItems.map((l) => `${l.subCategory}|${l.colorName}`).join(',')].join('|');
 }
 
 function outfitCardHtml(o, idx) {
@@ -569,7 +590,7 @@ function bindOutfitCard(card) {
     renderSavedOutfits();
   });
   card.querySelectorAll('.outfit-item.excludable').forEach((btn) => btn.addEventListener('click', () => {
-    openExcludeMenu(btn.dataset.sub, btn.dataset.color, btn.dataset.name, btn.dataset.hex);
+    openExcludeMenu(btn.dataset.sub, btn.dataset.color, btn.dataset.name, btn.dataset.hex, btn.dataset.category);
   }));
 }
 
@@ -577,7 +598,7 @@ function bindOutfitCard(card) {
 // penalties from the engine) and append it to the infinite swipe.
 function appendOutfitPage() {
   const page = recommendVirtualOutfits(weather, { ...profile, tpo: outfitTpo, wishlist },
-    { state: outfitPageState, exclusions });
+    { state: outfitPageState, exclusions, locked: lockedItems });
   outfitPageState = page.state;
   outfitBand = page.band;
   outfitTotalCombos = page.totalCombos;
@@ -589,7 +610,42 @@ function appendOutfitPage() {
   return fresh;
 }
 
+function renderLockedBar() {
+  const bar = $('locked-bar');
+  if (!bar) return;
+  if (!lockedItems.length) { bar.hidden = true; bar.innerHTML = ''; return; }
+  bar.hidden = false;
+  bar.innerHTML = `<span class="locked-bar-label">고정 중</span>
+    ${lockedItems.map((l, idx) => `<span class="locked-chip">
+      <span class="swatch-dot" style="background:${esc(l.hex)}"></span>${esc(l.name)}
+      <button class="locked-remove" type="button" data-idx="${idx}" aria-label="${esc(l.name)} 고정 해제">×</button>
+    </span>`).join('')}
+    <button class="locked-clear" type="button">전체 해제</button>`;
+  bar.querySelectorAll('.locked-remove').forEach((btn) => btn.addEventListener('click', () => {
+    lockedItems = lockedItems.filter((_, i) => i !== Number(btn.dataset.idx));
+    resetOutfitPage();
+    renderRecommendations();
+    renderPerfume();
+    toast('고정 해제됨');
+  }));
+  bar.querySelector('.locked-clear').addEventListener('click', () => {
+    lockedItems = [];
+    resetOutfitPage();
+    renderRecommendations();
+    renderPerfume();
+    toast('고정 전체 해제됨');
+  });
+}
+function resetOutfitPage() {
+  outfitPageState = null;
+  outfitPageCache = null;
+  outfitPageNotice = '';
+  loadedOutfits = [];
+  outfitCarouselIndex = 0;
+  perfumeRotate = 0;
+}
 function renderRecommendations() {
+  renderLockedBar();
   document.querySelectorAll('.outfit-tpo-btn').forEach((b) => {
     const active = b.dataset.tpo === outfitTpo;
     b.classList.toggle('active', active);
@@ -863,27 +919,30 @@ function renderSavedOutfits() {
 function applyExclusions(next, message) {
   exclusions = normalizeExclusions(next);
   saveJson(EXCLUDED_KEY, exclusions);
-  outfitPageState = null;
-  outfitPageCache = null;
-  outfitPageNotice = '';
-  loadedOutfits = [];
-  outfitCarouselIndex = 0;
-  perfumeRotate = 0;
+  // 제외된 아이템이 고정 중이면 고정을 함께 푼다.
+  lockedItems = lockedItems.filter((l) => !exclusions.subs.includes(l.subCategory)
+    && !exclusions.items.includes(`${l.subCategory}|${l.colorName}`));
+  resetOutfitPage();
   toast(message);
   renderRecommendations();
   renderPerfume();
   renderExclusions();
 }
 
-function openExcludeMenu(sub, color, name, hex) {
+function openExcludeMenu(sub, color, name, hex, category = categoryOfSub(sub)) {
   closeExcludeMenu();
+  const lockable = LOCKABLE_CATEGORIES.includes(category);
+  const alreadyLocked = lockedItems.some((l) => l.subCategory === sub && l.colorName === color);
   const overlay = document.createElement('div');
   overlay.className = 'exclude-overlay';
   overlay.id = 'exclude-overlay';
   overlay.innerHTML = `
-    <div class="exclude-sheet" role="dialog" aria-modal="true" aria-label="옷 제외 메뉴">
+    <div class="exclude-sheet" role="dialog" aria-modal="true" aria-label="아이템 메뉴">
       <p class="exclude-title">${esc(name)}</p>
-      <p class="muted exclude-sub">위시리스트에 담거나, 관심없으면 제외하세요. 제외하면 이후 모든 추천에서 빠집니다.</p>
+      <p class="muted exclude-sub">${lockable
+        ? '고정하면 이 아이템 기준으로 나머지 슬롯만 다시 추천합니다. 고정 가능: 아우터·상의·하의·신발, 최대 2개.'
+        : '위시리스트에 담거나, 관심없으면 제외하세요. 제외하면 이후 모든 추천에서 빠집니다.'}</p>
+      ${lockable ? `<button class="btn lock-btn" id="lock-item" type="button">${alreadyLocked ? '고정 해제' : '이 아이템 고정'}</button>` : ''}
       <button class="btn primary" id="wishlist-add" type="button">위시리스트에 담기</button>
       <button class="btn" id="exclude-color" type="button">이 색상만 제외</button>
       <button class="btn" id="exclude-sub" type="button">이 종류 전부 제외</button>
@@ -892,6 +951,36 @@ function openExcludeMenu(sub, color, name, hex) {
   document.body.appendChild(overlay);
   overlay.addEventListener('click', (e) => { if (e.target === overlay) closeExcludeMenu(); });
   $('exclude-cancel').addEventListener('click', closeExcludeMenu);
+  $('lock-item')?.addEventListener('click', () => {
+    closeExcludeMenu();
+    if (alreadyLocked) {
+      lockedItems = lockedItems.filter((l) => !(l.subCategory === sub && l.colorName === color));
+      resetOutfitPage();
+      renderRecommendations();
+      renderPerfume();
+      toast(`${name} 고정 해제됨`);
+      return;
+    }
+    const sameSlot = lockedItems.some((l) => l.category === category);
+    if (!sameSlot && lockedItems.length >= 2) {
+      toast('고정은 최대 2개까지입니다. 먼저 하나를 해제하세요');
+      return;
+    }
+    if (DRESS_SUBS.has(sub) && lockedItems.some((l) => l.category === '하의')) {
+      toast('원피스와 하의는 동시에 고정할 수 없습니다');
+      return;
+    }
+    if (category === '하의' && lockedItems.some((l) => DRESS_SUBS.has(l.subCategory))) {
+      toast('원피스와 하의는 동시에 고정할 수 없습니다');
+      return;
+    }
+    lockedItems = normalizeLockedItems([...lockedItems,
+      { category, subCategory: sub, colorName: color, name, hex }]);
+    resetOutfitPage();
+    renderRecommendations();
+    renderPerfume();
+    toast(`${name} 고정됨 — 나머지 슬롯만 다시 추천`);
+  });
   $('wishlist-add').addEventListener('click', () => {
     closeExcludeMenu();
     if (wishlist.some((w) => w.subCategory === sub && w.colorName === color)) {
@@ -976,6 +1065,168 @@ function renderWishlist() {
     renderWishlist();
   }));
 }
+
+
+/* ---------- home: 주간 코디 플래너 ----------
+ * 7일 일별 예보로 날짜별 룩 1개씩 미리 짠다. 같은 아우터+하의 조합은
+ * 7일 내 반복하지 않는다 (엔진 excludeCorePairs). 목적 기본값은
+ * 평일 출근·주말 일상이며 행의 목적 칩을 탭하면 순환 변경된다.
+ * 접힌 섹션이라 펼칠 때 처음 생성하고, 프로필/예보가 바뀌면 다시 짠다. */
+const WEEKLY_TPO_ORDER = ['daily', 'work', 'date', 'workout'];
+function weeklyDefaultTpo(dateStr) {
+  const day = new Date(`${dateStr}T00:00:00`).getDay();
+  return (day === 0 || day === 6) ? 'daily' : 'work';
+}
+function weeklyTpoOf(dateStr) {
+  return weeklyTpoByDate[dateStr] || weeklyDefaultTpo(dateStr);
+}
+function weeklySignature() {
+  return [weeklyForecast.map((d) => `${d.date}:${d.min}/${d.max}/${d.precipProb}`).join(','),
+    profile.typeKey, profile.gender, profile.ageGroup, profile.brightness,
+    JSON.stringify(profile.bodyAnswers), JSON.stringify(profile.shapeAnswers),
+    wishlist.map((w) => w.subCategory).join(','),
+    exclusions.subs.join(','), exclusions.items.join(',')].join('|');
+}
+function corePairOf(outfit) {
+  if (!outfit) return null;
+  const outer = outfit.items.find((i) => i.category === '아우터');
+  const bottom = outfit.items.find((i) => i.category === '하의');
+  return `${outer?.id || ''}|${bottom?.id || ''}`;
+}
+function recommendForDay(day, tpo, excludePairs, seenCodes = [], state = null) {
+  const mid = Math.round((day.min + day.max) / 2);
+  const dayWeather = {
+    temp: mid, feelsLike: mid, min: day.min, max: day.max,
+    precipProb: day.precipProb, humidity: null, precipitation: 0, loaded: true,
+  };
+  const page = recommendVirtualOutfits(dayWeather,
+    { ...profile, tpo, wishlist },
+    { limit: 1, exclusions, excludeCorePairs: excludePairs,
+      state: state || (seenCodes.length ? { seenCodes } : null) });
+  return page;
+}
+// 날짜별 추천 1회씩 순차 생성하며 행을 하나씩 채운다 (한 번에 7회를
+// 돌리면 폰에서 수 초간 화면이 멈춘다).
+async function buildWeeklyPlan() {
+  const token = ++weeklyBuildToken;
+  weeklyBuilding = true;
+  weeklyPlan = { signature: weeklySignature(), days: [] };
+  renderWeeklyPlanner();
+  const usedPairs = [];
+  let planState = null; // 날짜 간 아이템 재사용 감점 누적 (룩 다양성)
+  for (const day of weeklyForecast.slice(0, 7)) {
+    // 계산 전에 한 프레임 양보해 직전 행이 먼저 그려지게 한다.
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    if (token !== weeklyBuildToken) return;
+    const tpo = weeklyTpoOf(day.date);
+    const page = recommendForDay(day, tpo, usedPairs, [], planState);
+    planState = page.state;
+    const outfit = page.outfits[0] || null;
+    const pair = corePairOf(outfit);
+    if (pair) usedPairs.push(pair);
+    weeklyPlan.days.push({ ...day, tpo, outfit });
+    renderWeeklyPlanner();
+  }
+  weeklyBuilding = false;
+  renderWeeklyPlanner();
+}
+function weeklyDayLabel(dateStr, idx) {
+  const d = new Date(`${dateStr}T00:00:00`);
+  const dow = ['일', '월', '화', '수', '목', '금', '토'][d.getDay()];
+  const md = `${d.getMonth() + 1}/${d.getDate()}`;
+  return idx === 0 ? `오늘 ${dow} · ${md}` : idx === 1 ? `내일 ${dow} · ${md}` : `${dow} · ${md}`;
+}
+function weeklyCoreItems(outfit) {
+  if (!outfit) return [];
+  const outer = outfit.items.find((i) => i.category === '아우터');
+  const tops = outfit.items.filter((i) => i.category === '상의');
+  const bottom = outfit.items.find((i) => i.category === '하의');
+  return [outer, tops[tops.length - 1], bottom].filter(Boolean);
+}
+function renderWeeklyPlanner() {
+  const fold = $('weekly-fold');
+  const box = $('weekly-body');
+  if (!fold || !box) return;
+  if (!weather.loaded || !weeklyForecast.length) {
+    box.innerHTML = '<p class="muted">날씨 예보를 불러오면 7일 코디를 미리 짜드립니다.</p>';
+    return;
+  }
+  if (weeklyPlan && weeklyPlan.signature !== weeklySignature()) {
+    weeklyPlan = null;
+    weeklyBuilding = false;
+    weeklyBuildToken += 1; // 진행 중 빌드 취소
+  }
+  if (!weeklyPlan) {
+    box.innerHTML = '<p class="muted">펼치면 7일 예보 기준으로 날짜별 룩을 짜드립니다. 같은 아우터+하의 조합은 반복하지 않습니다.</p>';
+    return;
+  }
+  const loadingRow = weeklyPlan.days.length < Math.min(7, weeklyForecast.length)
+    ? `<p class="muted">주간 코디 짜는 중… (${weeklyPlan.days.length}/7)</p>` : '';
+  box.innerHTML = weeklyPlan.days.map((day, idx) => {
+    const core = weeklyCoreItems(day.outfit);
+    const saved = day.outfit && savedOutfits.some((sv) => sv.id === day.outfit.key);
+    return `<div class="weekly-row">
+      <div class="weekly-row-head">
+        <strong>${esc(weeklyDayLabel(day.date, idx))}</strong>
+        <span class="weekly-temp">${day.max}°/${day.min}°</span>
+        <span class="weekly-precip${day.precipProb >= 60 ? ' rain' : ''}">강수 ${day.precipProb}%</span>
+        <button class="chip-btn weekly-tpo" type="button" data-idx="${idx}"
+          aria-label="${esc(weeklyDayLabel(day.date, idx))} 목적 변경">${esc(outfitTpoLabel(day.tpo))}</button>
+      </div>
+      ${day.outfit ? `<div class="weekly-look">
+        <span class="weekly-swatches">${core.map((i) =>
+          `<span class="weekly-swatch" style="background:${esc(i.hex)}" title="${esc(i.name)}"></span>`).join('')}</span>
+        <span class="weekly-summary">${core.map((i) => esc(i.name)).join(' · ')}</span>
+      </div>` : '<p class="muted">추천할 조합이 없습니다. 블랙리스트를 확인해 주세요.</p>'}
+      <div class="weekly-actions">
+        <button class="weekly-save" type="button" data-idx="${idx}" ${!day.outfit || saved ? 'disabled' : ''}>${saved ? '저장됨' : '저장'}</button>
+        <button class="weekly-reroll" type="button" data-idx="${idx}">다시 추천</button>
+      </div>
+    </div>`;
+  }).join('') + loadingRow;
+  box.querySelectorAll('.weekly-tpo').forEach((btn) => btn.addEventListener('click', () => {
+    const day = weeklyPlan.days[Number(btn.dataset.idx)];
+    const next = WEEKLY_TPO_ORDER[(WEEKLY_TPO_ORDER.indexOf(day.tpo) + 1) % WEEKLY_TPO_ORDER.length];
+    weeklyTpoByDate[day.date] = next;
+    rerollWeeklyDay(Number(btn.dataset.idx), next);
+  }));
+  box.querySelectorAll('.weekly-reroll').forEach((btn) => btn.addEventListener('click', () => {
+    rerollWeeklyDay(Number(btn.dataset.idx));
+  }));
+  box.querySelectorAll('.weekly-save').forEach((btn) => btn.addEventListener('click', () => {
+    const day = weeklyPlan.days[Number(btn.dataset.idx)];
+    if (!day.outfit || savedOutfits.some((sv) => sv.id === day.outfit.key)) return;
+    savedOutfits = [deserializeSavedOutfit(serializeOutfit(day.outfit)), ...savedOutfits];
+    persistSavedOutfits();
+    toast(`${weeklyDayLabel(day.date, Number(btn.dataset.idx))} 룩 룩북에 저장됨`);
+    renderSavedOutfits();
+    renderWeeklyPlanner();
+    renderRecommendations();
+  }));
+}
+function rerollWeeklyDay(idx, tpoOverride = null) {
+  if (weeklyBuilding) { toast('주간 코디를 짜는 중입니다. 잠시만 기다려 주세요'); return; }
+  const day = weeklyPlan.days[idx];
+  const tpo = tpoOverride || day.tpo;
+  const otherPairs = weeklyPlan.days
+    .filter((_, i) => i !== idx).map((d) => corePairOf(d.outfit)).filter(Boolean);
+  const currentPair = corePairOf(day.outfit);
+  // 다른 날짜와 겹치지 않으면서 지금 룩과도 다른 조합을 먼저 찾는다.
+  let outfit = recommendForDay(day, tpo,
+    currentPair ? [...otherPairs, currentPair] : otherPairs).outfits[0] || null;
+  if (!outfit) outfit = recommendForDay(day, tpo, otherPairs,
+    day.outfit ? [day.outfit.code] : []).outfits[0] || null;
+  if (!outfit) outfit = recommendForDay(day, tpo, []).outfits[0] || null;
+  weeklyPlan.days[idx] = { ...day, tpo, outfit: outfit || day.outfit };
+  renderWeeklyPlanner();
+}
+$('weekly-fold')?.addEventListener('toggle', (e) => {
+  if (!e.target.open || !weather.loaded || !weeklyForecast.length) return;
+  if (weeklyBuilding) return;
+  if (weeklyPlan && weeklyPlan.signature === weeklySignature()
+    && weeklyPlan.days.length >= Math.min(7, weeklyForecast.length)) return;
+  buildWeeklyPlan();
+});
 
 /* ---------- home: perfume (weather filter -> OOTD match -> TPO) ---------- */
 function renderPerfume() {
@@ -1216,6 +1467,8 @@ $('quiz-start').addEventListener('click', () => {
 });
 
 function setGender(gender) {
+  lockedItems = []; // 성별 전환 시 고정 해제 (여성 전용 아이템 누수 방지)
+  weeklyPlan = null;
   profile = { ...profile, gender: normalizeGender(gender) };
   saveJson('wardrobe-profile', profile);
   renderAll();
@@ -1999,7 +2252,7 @@ function renderAll() {
 renderAll();
 initSync();
 loadWeather();
-const APP_VERSION = 78;
+const APP_VERSION = 81;
 let swRegistration = null;
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').then((r) => { swRegistration = r; }).catch(() => {});

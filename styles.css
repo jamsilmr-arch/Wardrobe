@@ -832,3 +832,85 @@ button.outfit-item.excludable .name { display: block; }
 .color-menu-chevron {
   background: var(--olive-tint); border: 1px solid var(--olive-border); color: var(--olive);
 }
+
+/* ---------- 아이템 고정 + 주간 코디 플래너 (v81) ---------- */
+.locked-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  margin: 10px 0 4px; padding: 10px 12px;
+  background: var(--olive-tint); border: 1px solid var(--olive-border);
+  border-radius: 12px;
+}
+.locked-bar-label { font-weight: 800; color: var(--olive); font-size: 13px; white-space: nowrap; }
+.locked-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 6px 5px 11px; border: 1px solid var(--olive-border);
+  border-radius: 999px; background: var(--surface); font-size: 13px; font-weight: 600;
+}
+.locked-remove {
+  border: none; background: none; color: var(--muted); cursor: pointer;
+  font-size: 16px; line-height: 1; padding: 2px 5px; min-width: 28px; min-height: 28px;
+}
+.locked-clear {
+  margin-left: auto; border: none; background: none; cursor: pointer;
+  color: #e50914; font-weight: 800; font-size: 13px; padding: 6px 4px;
+  min-height: 36px; white-space: nowrap;
+}
+button.outfit-item.excludable.locked {
+  border: 2px solid var(--olive); border-radius: 14px; padding: 6px 4px;
+  position: relative;
+}
+.locked-badge {
+  position: absolute; top: 6px; right: 6px; z-index: 2;
+  background: var(--olive); color: #fff; font-size: 11px; font-weight: 800;
+  border-radius: 999px; padding: 3px 9px;
+}
+.exclude-sheet .btn.lock-btn {
+  background: var(--olive); border-color: var(--olive); color: #fff; font-weight: 800;
+}
+/* 주간 플래너 접기 행: 향수 접기와 같은 56px 행, 올리브 바 */
+#weekly-fold { margin-top: 22px; }
+#weekly-fold .fold-summary {
+  display: flex; align-items: center; min-height: 56px;
+  margin: 0 0 12px; padding: 0 16px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-left: 4px solid var(--olive); border-radius: 12px;
+}
+#weekly-fold .fold-summary::after {
+  content: '›'; margin-left: auto; padding-left: 0;
+  width: 36px; height: 36px; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 999px; border: 1px solid var(--olive-border);
+  background: var(--olive-tint); color: var(--olive);
+  font-size: 24px; font-weight: 700; line-height: 1;
+  transition: transform 0.2s ease;
+}
+#weekly-fold[open] .fold-summary::after { content: '›'; transform: rotate(90deg); }
+.weekly-row { padding: 12px 2px; border-bottom: 1px solid var(--border); }
+.weekly-row:last-child { border-bottom: none; padding-bottom: 2px; }
+.weekly-row:first-child { padding-top: 2px; }
+.weekly-row-head {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.weekly-row-head strong { white-space: nowrap; }
+.weekly-temp, .weekly-precip { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.weekly-precip.rain { color: var(--olive); font-weight: 800; }
+.weekly-tpo { margin-left: auto; min-height: 36px; padding: 6px 14px; font-size: 13px; }
+.weekly-look {
+  display: flex; align-items: center; gap: 10px; margin-top: 9px;
+}
+.weekly-swatches { display: inline-flex; gap: 5px; flex: none; }
+.weekly-swatch {
+  width: 26px; height: 26px; border-radius: 50%;
+  border: 1px solid rgba(26, 21, 18, 0.18);
+}
+.weekly-summary { font-size: 13.5px; line-height: 1.45; word-break: keep-all; }
+.weekly-actions {
+  display: flex; justify-content: flex-end; gap: 14px; margin-top: 4px;
+}
+.weekly-save, .weekly-reroll {
+  border: none; background: none; cursor: pointer; font: inherit;
+  font-size: 13px; padding: 8px 4px; min-height: 38px;
+}
+.weekly-save { color: #e50914; font-weight: 800; }
+.weekly-save:disabled { color: var(--muted); cursor: default; }
+.weekly-reroll { color: var(--muted); font-weight: 600; }

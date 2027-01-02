@@ -1655,11 +1655,12 @@ test('실루엣 v67 감사 7건: 블레이저 미드·백킹·이너 마스킹·
   assert.match(css, /\.outfit-silhouette \.sil-tote \{\s*transform: scale\(0\.80\); transform-origin: 86% 54%;/);
   assert.match(css, /\.sil-acc-scarf \{ left: 1\.5%; bottom: 0\.5%; width: 32%;/);
   assert.ok(!/\.sil-acc-scarf \{ left: -/.test(css));
-  // 버전 일치 v80
-  assert.match(html, /app-version">v80</);
-  assert.match(html, /styles\.css\?v=80/);
-  assert.match(sw, /wardrobe-v80/);
-  assert.match(app, /hair\.js\?v=80/);
+  // 버전 일치 v81 (푸터·자산 참조·캐시·APP_VERSION 동일 번호)
+  assert.match(html, /app-version">v81</);
+  assert.match(html, /styles\.css\?v=81/);
+  assert.match(sw, /wardrobe-v81/);
+  assert.match(app, /hair\.js\?v=81/);
+  assert.match(app, /const APP_VERSION = 81;/);
   // 얼굴 사진 점 안 찍힘 회귀 방지: EXIF 방향, GPU 실패 시 CPU 재시도, 모델 캐시 교체
   assert.match(app, /imageOrientation: 'from-image'/);
   assert.match(app, /for \(const delegate of \['GPU', 'CPU'\]\)/);

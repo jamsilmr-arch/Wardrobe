@@ -3118,6 +3118,37 @@ export function normalizeWishlist(list) {
   return out;
 }
 
+/** 아이템 고정: 아우터·상의·하의·신발만, 슬롯당 1개, 최대 2개.
+ * 같은 슬롯을 다시 고정하면 교체된다 (호출 쪽에서 새 항목을 뒤에 붙인다).
+ * 목도리·가방은 선택 슬롯이라 고정 대상이 아니다. */
+export const LOCKABLE_CATEGORIES = ['아우터', '상의', '하의', '신발'];
+const SUB_CATEGORY_OF = new Map(Object.entries(TAXONOMY)
+  .flatMap(([cat, mids]) => Object.values(mids).flat().map((sub) => [sub, cat])));
+export function categoryOfSub(subCategory) {
+  return SUB_CATEGORY_OF.get(subCategory) || null;
+}
+export function normalizeLockedItems(list) {
+  if (!Array.isArray(list)) return [];
+  const byCategory = new Map();
+  for (const entry of list) {
+    if (!entry || typeof entry.colorName !== 'string') continue;
+    const category = categoryOfSub(entry.subCategory);
+    if (!category || !LOCKABLE_CATEGORIES.includes(category)) continue;
+    // 원피스(상의+하의 통합)와 하의 고정은 동시에 성립할 수 없다.
+    if (category === '하의' && DRESS_SUBS.has(byCategory.get('상의')?.subCategory)) continue;
+    if (DRESS_SUBS.has(entry.subCategory) && byCategory.has('하의')) continue;
+    byCategory.set(category, {
+      category,
+      subCategory: entry.subCategory,
+      colorName: entry.colorName,
+      name: typeof entry.name === 'string' && entry.name
+        ? entry.name : `${entry.colorName} ${entry.subCategory}`,
+      hex: typeof entry.hex === 'string' ? entry.hex : '#888888',
+    });
+  }
+  return [...byCategory.values()].slice(0, 2);
+}
+
 export function isExcludedItem(item, exclusions) {
   const ex = normalizeExclusions(exclusions);
   return ex.subs.includes(item.subCategory) || ex.items.includes(`${item.subCategory}|${item.colorName}`);
@@ -3300,21 +3331,26 @@ export function optionalSlotRatios(tpo, feelsLike) {
 const quotaInclude = (index, ratio, phase = 0) =>
   ratio > 0 && Math.floor((index + 1) * ratio + phase) > Math.floor(index * ratio + phase);
 
-export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now = Date.now(), state = null, exclusions = null } = {}) {
+export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now = Date.now(), state = null, exclusions = null, locked = null, excludeCorePairs = null } = {}) {
   const started = performance.now();
-  const { band, typeKey, tpo, slots, totalCombos, female } = virtualCandidates(weather, profile, exclusions);
+  const { band, typeKey, tpo, slots, totalCombos: rawTotalCombos, female } = virtualCandidates(weather, profile, exclusions);
+  let totalCombos = rawTotalCombos;
+  const lockedItems = normalizeLockedItems(locked)
+    .filter((l) => female || !FEMALE_ONLY_SUBS.has(l.subCategory));
+  const lockedByCategory = new Map(lockedItems.map((l) => [l.category, l]));
+  const excludedPairs = new Set(Array.isArray(excludeCorePairs) ? excludeCorePairs : []);
   if (!virtualIndexCache) virtualIndexCache = virtualIndex();
   const seenCodes = new Set(state?.seenCodes || []);
   const lastCodes = state?.lastCodes || [];
   const itemUse = state?.itemUse || {};
   const pointUse = state?.pointUse || { slots: {}, colors: {} };
   const subUse = state?.subUse || {};
-  const availableCombos = Math.max(0, totalCombos - seenCodes.size);
+  let availableCombos = Math.max(0, totalCombos - seenCodes.size);
   if (availableCombos < limit && totalCombos > limit && seenCodes.size) {
     // Practically unreachable with the virtual space; restart the cycle
     // excluding only the previous page, keeping freshness penalties.
     const page = recommendVirtualOutfits(weather, profile, {
-      limit, now, exclusions,
+      limit, now, exclusions, locked, excludeCorePairs,
       state: { seenCodes: lastCodes, lastCodes: [], seenColorCodes: state?.seenColorCodes || [], itemUse, pointUse, subUse },
     });
     return { ...page, reset: true };
@@ -3375,14 +3411,38 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
     muteAccent: isAccentItem(item) && (['머스타드', '테라코타', '버건디'].includes(item.colorName)
       || ((hexToHsl(item.hex)?.s ?? 1) < 0.55 && (hexToHsl(item.hex)?.l ?? 1) < 0.6)),
   });
-  const outers = band.outer === 'none' ? [null]
+  const lockedItemOf = (category) => {
+    const lock = lockedByCategory.get(category);
+    if (!lock) return null;
+    const item = virtualById().get(`v:${lock.subCategory}:${lock.colorName}`);
+    if (!item) return null;
+    if (!slots[category].some((i) => i.id === item.id)) slots[category] = [...slots[category], item];
+    return item;
+  };
+  const lockedOuter = lockedItemOf('아우터');
+  const lockedTop = lockedItemOf('상의');
+  const lockedBottom = lockedItemOf('하의');
+  const lockedShoe = lockedItemOf('신발');
+  const outers = lockedOuter ? [wrap(lockedOuter)]
+    : band.outer === 'none' ? [null]
     : band.outer === 'optional' || tpo === 'workout' ? [null, ...slots['아우터'].map(wrap)]
     : slots['아우터'].map(wrap);
-  const tops = slots['상의'].map(wrap);
+  const tops = lockedTop ? [wrap(lockedTop)] : slots['상의'].map(wrap);
   // 원피스 상의는 하의 없이 코어가 된다: null 하의를 후보에 넣고
   // 원피스 아닌 상의와는 조합하지 않는다 (남성 bottoms는 기존과 동일).
-  const bottoms = female && tops.some((w) => w.isDress)
-    ? [null, ...slots['하의'].map(wrap)] : slots['하의'].map(wrap);
+  const bottoms = lockedBottom ? [wrap(lockedBottom)]
+    : lockedTop && DRESS_SUBS.has(lockedTop.subCategory) ? [null]
+    : female && tops.some((w) => w.isDress)
+      ? [null, ...slots['하의'].map(wrap)] : slots['하의'].map(wrap);
+  if (lockedItems.length) {
+    // 고정 시 실제 조합 수로 표시가 맞게 다시 센다.
+    let pairs = 0;
+    for (const top of tops) for (const bottom of bottoms) {
+      if (top.isDress === !bottom) pairs += 1;
+    }
+    totalCombos = outers.length * pairs;
+    availableCombos = Math.max(0, totalCombos - seenCodes.size);
+  }
   const scarfAttach = slots['목도리'].length > 0;
   const seenColorCodes = new Set(state?.seenColorCodes || []);
   const colorCodeOf = (a, b, c) => {
@@ -3551,6 +3611,8 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
       for (const bottom of bottoms) {
         // 원피스는 하의 없이, 그 외 상의는 하의 필수.
         if (top.isDress !== !bottom) continue;
+        if (excludedPairs.size
+          && excludedPairs.has(`${outer?.item.id || ''}|${bottom?.item.id || ''}`)) continue;
         const code = (((outer?.idx || 0) * 10000) + top.idx) * 10000 + (bottom?.idx || 0);
         if (seenCodes.has(code)) continue;
         // No same-color triple (e.g. black coat + black top + black pants).
@@ -3795,6 +3857,7 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
       let best = null;
       for (const cand of slots['미드']) {
         if (cand.subCategory === c.top.item.subCategory) continue;
+        if (c.outer && cand.subCategory === c.outer.item.subCategory) continue;
         // 가디건+크롭 가디건 중복 레이어 금지
         const cardiganPair = ['가디건', '크롭 가디건'];
         if (cardiganPair.includes(cand.subCategory)
@@ -3848,7 +3911,9 @@ export function recommendVirtualOutfits(weather, profile = {}, { limit = 3, now 
       ? `레이어드: ${c.outer.item.subCategory} 안에 ${mid.name} (3중)`
       : `레이어드: 원피스 위에 ${mid.name}`);
     if (scarf) reasons.push(`목도리: ${scarf.name}`);
-    const shoePick = pickShoe(slots['신발'], scoredItems, weather, profile, { now, usedCount: usedShoe });
+    const shoePick = lockedShoe
+      ? { item: lockedShoe, reasons: ['고정한 신발'] }
+      : pickShoe(slots['신발'], scoredItems, weather, profile, { now, usedCount: usedShoe });
     const items = [...scoredItems];
     if (shoePick) {
       usedShoe.set(shoePick.item.id, (usedShoe.get(shoePick.item.id) || 0) + 1);
